@@ -9,27 +9,19 @@ if (!apiOrigin?.startsWith('https://')) {
 // The API project answers only requests that carry this secret, so nobody can go around the limits of this one.
 if (!process.env.ORIGIN_SECRET) throw new Error('Set ORIGIN_SECRET, see docs/deploy.md');
 
-// Vercel checks `config` before it runs this file, and rejects a rule when only a part of it is a computed value. That is why whole lists come from functions.
+// Vercel checks `config` before it runs this file, and rejects a rule when only a part of it is a computed value.
+// That is why the whole list comes from a function.
 export const config = {
   framework: 'vite',
   buildCommand: 'turbo run build',
-  // `/offer/` would otherwise fall through to the agent's page.
-  trailingSlash: false,
-  headers: headerRules(),
-  rewrites: rewriteRules(new URL(apiOrigin).origin),
+  routes: routeRules(new URL(apiOrigin).origin),
 };
 
-function headerRules() {
+// Only `routes` can add a header to a forwarded request, and it cannot be combined with `rewrites` and `headers`.
+// The rules run from top to bottom.
+function routeRules(api: string) {
   return [
-    {
-      source: '/(.*)',
-      headers: Object.entries(securityHeaders).map(([key, value]) => ({ key, value })),
-    },
-  ];
-}
-
-function rewriteRules(api: string) {
-  return [
+    { src: '^/(.*)$', headers: securityHeaders, continue: true },
     {
       src: '^/api/(.*)$',
       dest: `${api}/api/$1`,
@@ -44,8 +36,11 @@ function rewriteRules(api: string) {
         },
       ],
     },
-    { source: '/offer', destination: '/offer.html' },
+    // `/offer/` would otherwise fall through to the agent's page.
+    { src: '^/offer/$', status: 308, headers: { Location: '/offer' } },
+    { handle: 'filesystem' },
+    { src: '^/offer$', dest: '/offer.html' },
     // Everything else that is not a file is a client-side route.
-    { source: '/(.*)', destination: '/index.html' },
+    { src: '^/(.*)$', dest: '/index.html' },
   ];
 }

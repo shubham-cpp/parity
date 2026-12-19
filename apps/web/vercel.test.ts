@@ -6,34 +6,49 @@ beforeEach(() => {
   vi.stubEnv('ORIGIN_SECRET', 'a-secret');
 });
 
-it('sends the security headers with every page', async () => {
+async function rules() {
   const { config } = await import('./vercel.ts');
+  return config.routes;
+}
 
-  const everyPage = config.headers.find(({ source }) => source === '/(.*)');
-  const headers = new Map(everyPage?.headers.map(({ key, value }) => [key, value]));
+it('sends the security headers with every page', async () => {
+  const [everyPage] = await rules();
+  expect(everyPage).toMatchObject({ src: '^/(.*)$', continue: true });
+
+  const headers = new Map(Object.entries(everyPage?.headers ?? {}));
   expect(headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
   expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
   expect(headers.has('Referrer-Policy')).toBe(true);
 });
 
-it('opens the client’s own page before the rule for every other address', async () => {
-  const { config } = await import('./vercel.ts');
-  expect(config.rewrites.map(({ source, src }) => source ?? src)).toEqual([
-    '^/api/(.*)$',
-    '/offer',
-    '/(.*)',
-  ]);
-  expect(config.rewrites[1]?.destination).toBe('/offer.html');
+it.each([
+  ['/api/v1/health', 'https://api.example.test/api/$1'],
+  ['/offer', '/offer.html'],
+  ['/offer/', undefined],
+  ['/clients/1', '/index.html'],
+])('sends %s to %s', async (path, destination) => {
+  const rule = (await rules()).find(
+    ({ src, continue: goesOn }) => src && !goesOn && new RegExp(src).test(path),
+  );
+  expect(rule?.dest).toBe(destination);
+  if (!destination) expect(rule).toMatchObject({ status: 308, headers: { Location: '/offer' } });
+});
+
+it('looks for a file before it sends an address to a page', async () => {
+  const list = await rules();
+  const files = list.findIndex(({ handle }) => handle === 'filesystem');
+  const pages = list.findIndex(({ dest }) => dest?.endsWith('.html'));
+  expect(files).toBeGreaterThan(0);
+  expect(files).toBeLessThan(pages);
 });
 
 it('marks the calls to the API with the secret, without writing its value down', async () => {
-  const { config } = await import('./vercel.ts');
-  expect(config.rewrites[0]?.dest).toBe('https://api.example.test/api/$1');
-  expect(config.rewrites[0]?.transforms?.[0]).toMatchObject({
+  const list = await rules();
+  expect(list.find(({ transforms }) => transforms)?.transforms?.[0]).toMatchObject({
     target: { key: 'x-origin-secret' },
     args: '$ORIGIN_SECRET',
   });
-  expect(JSON.stringify(config)).not.toContain('a-secret');
+  expect(JSON.stringify(list)).not.toContain('a-secret');
 });
 
 it('does not build without the secret', async () => {
