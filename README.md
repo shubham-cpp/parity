@@ -5,7 +5,7 @@ new quotes and lists the cover that would shrink or disappear, so that nobody sw
 policy without knowing what it leaves out.
 
 **Status:** early build. An agent can start a demo, have a sample policy read, see each value beside its
-source, and correct and confirm it. The comparison, the carriers and the rules for binding are written
+source and why it may need a look, and correct and confirm it. The comparison, the carriers and the rules for binding are written
 and tested as plain TypeScript, but the API and web app do not use them yet.
 
 > Personal portfolio project. Not affiliated with any insurer or insurance platform. Carriers,
@@ -65,6 +65,9 @@ packages/reading    PDF text, the Gemini call, and the source check
 packages/samples    sample policies, answer keys, recorded readings, the accuracy test
 packages/ui         theme and shared components
 ```
+
+The browser tests use ports 4173 to 4175. To run them in two checkouts at once, set `E2E_PORT` in one of
+them, for example `E2E_PORT=4200 pnpm test:e2e`, which takes 4200 to 4202.
 
 [Why code decides what changed](docs/decisions/comparison-and-questions.md) explains the comparison and
 how one form serves every carrier.
