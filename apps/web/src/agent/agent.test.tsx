@@ -52,7 +52,8 @@ const source = at('Spoilage $50,000');
 function statedValue(itemId: ItemId): Value {
   const item: CoverageItem = catalogue[itemId];
   if (item.type === 'choice') return { status: 'stated', value: 'replacement_cost' };
-  return { status: 'stated', value: item.type === 'included' ? true : 5_000_00 };
+  const values = { money: 5_000_00, months: 12, hours: 72, included: true } as const;
+  return { status: 'stated', value: values[item.type] };
 }
 
 const plain = { failure: null, claimed: null, extra: [], named: true, mentions: [] };
@@ -413,6 +414,62 @@ it('explains an ended demo, also when it ends while the page is open', async () 
   );
 });
 
+it('says that a value was saved although its reply got lost', async () => {
+  await openPolicy();
+  const ids = Array.from(document.querySelectorAll('[id]'), ({ id }) => id);
+  expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  aMomentLater();
+  const contents = { status: 'stated', value: 7_00 } as const;
+  fireEvent.click(row(/^Business personal property/));
+  fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+  const amount = await screen.findByRole<HTMLInputElement>('textbox');
+  fireEvent.change(amount, { target: { value: '7' } });
+  fetchMock
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(Response.json({ ...policyView({ contents }), revision: 4 }));
+  const confirm = screen.getByRole('button', { name: 'Confirm' });
+  confirm.focus();
+  fireEvent.click(confirm);
+  expect((await screen.findByText(/^The connection was lost for a moment/)).textContent).toBe(
+    'The connection was lost for a moment, but $7 was saved.',
+  );
+  expect(screen.queryByText(/another window|may not have been saved/)).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change' }));
+});
+
+it('gives the form and its item different ids', async () => {
+  await openPolicy();
+  fireEvent.click(row(/^Water backup/));
+  expect(document.querySelectorAll('[id="water_backup"]')).toHaveLength(1);
+});
+
+it.for([
+  ['a limit of nothing', /^Water backup/, '0', /must be more than 0/],
+  ['a wait of more than a year', /^Business income waiting/, '8761', /up to 8,760/],
+] as const)('refuses %s', async ([, item, typed, rule]) => {
+  const view = policyView();
+  view.items.business_income_waiting_period.value = { status: 'unknown' };
+  await openPolicy(view);
+  fireEvent.click(row(item));
+  fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: typed } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText(rule);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('takes a deductible of nothing', async () => {
+  await openPolicy();
+  fireEvent.click(row(/^Property deductible/));
+  fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: '0' } });
+  fetchMock.mockResolvedValueOnce(Response.json(policyView()));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => {
+    expect(sentBody(1)).toMatchObject({ value: { status: 'stated', value: 0 } });
+  });
+});
+
 describe('a policy without values', () => {
   const { id, revision, title, expiresAt } = policyView();
   const waiting = (state: 'unread' | 'reading' | 'failed'): PolicyView => ({
@@ -533,6 +590,30 @@ describe('a policy without values', () => {
     server.stored = policyView();
     await waitFor(() => opened(itemIds[0]), { timeout: 5_000 });
     expect(server.readings).toBe(0);
+  });
+
+  it('keeps the values when an older answer arrives after them', async () => {
+    const server = api(waiting('unread'));
+    await openWaiting();
+    let answerLate = () => {};
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerLate = () => {
+            resolve(Response.json(waiting('reading')));
+          };
+        }),
+    );
+    fireEvent(window, new Event('visibilitychange'));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+    finish(server);
+    await opened(itemIds[0]);
+    answerLate();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('heading', { name: '18 values to find' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirm $5,000' })).toBeTruthy();
   });
 
   it('says why a reading failed, and tries again', async () => {

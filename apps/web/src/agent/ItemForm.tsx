@@ -1,4 +1,4 @@
-import { maxCents } from '@parity/contracts';
+import { maxStated } from '@parity/contracts';
 import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
 import { Button, Form, Input, Radio } from 'antd';
 import { useEffect, useRef } from 'react';
@@ -54,7 +54,7 @@ export function ItemForm({
   return (
     <Form
       form={form}
-      name={itemId} // makes the fields' ids unique
+      name={`${itemId}-form`} // makes the ids of the form and its fields unique
       layout="vertical"
       requiredMark={false}
       scrollToFirstError={{ focus: true }}
@@ -144,9 +144,12 @@ function toValue(item: CoverageItem, { answer, amount }: Fields): Value {
 /** In the item's own unit, so cents for money. Undefined when it is not a valid amount. */
 function parseAmount(item: CoverageItem, text = ''): number | undefined {
   const amount = item.type === 'money' ? parseDollars(text, 10) : parseWhole(text, 4);
-  if (amount === undefined || amount > maxCents) return undefined;
+  if (amount === undefined || amount > maxOf(item)) return undefined;
   return amount === 0 && !allowsZero(item) ? undefined : amount;
 }
+
+const maxOf = ({ type }: CoverageItem) =>
+  type === 'choice' || type === 'included' ? 0 : maxStated[type];
 
 /** Nothing to pay or to wait for is a real value. A limit of nothing is "Not covered". */
 const allowsZero = (item: CoverageItem) => 'better' in item && item.better === 'lower';
@@ -155,7 +158,7 @@ function amountRule(item: CoverageItem): string {
   const kind =
     item.type === 'money'
       ? 'an amount in dollars, such as 25,000, up to 1 billion'
-      : 'a whole number';
+      : `a whole number, up to ${maxOf(item).toLocaleString('en-US')}`;
   return allowsZero(item)
     ? `Enter ${kind}. Use 0 if there is none.`
     : `Enter ${kind}. It must be more than 0.`;

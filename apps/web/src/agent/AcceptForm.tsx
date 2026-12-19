@@ -127,8 +127,11 @@ function Reason({ item, saving, disabled, onSubmit, onCancel }: ReasonProps) {
         )}
       </div>
       <div className="item-actions">
+        {/* Without the keys, React turns the first button into the second during the click on it, and the
+            browser then submits the form at once. */}
         {isOutdated ? (
           <Button
+            key="use"
             ref={next}
             onClick={() => {
               setAbout(item);
@@ -138,7 +141,13 @@ function Reason({ item, saving, disabled, onSubmit, onCancel }: ReasonProps) {
             Use my reason for this
           </Button>
         ) : (
-          <Button type="primary" htmlType="submit" loading={saving} disabled={disabled}>
+          <Button
+            key="submit"
+            type="primary"
+            htmlType="submit"
+            loading={saving}
+            disabled={disabled}
+          >
             Ask the client to accept
           </Button>
         )}

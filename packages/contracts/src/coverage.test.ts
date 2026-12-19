@@ -15,6 +15,8 @@ describe('policySchema', () => {
     ['business_income', 12],
     ['business_income_waiting_period', 0],
     ['business_income_waiting_period', 12],
+    ['business_income', 120],
+    ['business_income_waiting_period', 8_760],
     ['valuation', 'replacement_cost'],
     ['equipment_breakdown', true],
   ])('accepts a stated %s of %s', (itemId, value) => {
@@ -30,6 +32,8 @@ describe('policySchema', () => {
     ['spoilage', '50000'],
     ['property_deductible', -1],
     ['business_income', 0],
+    ['business_income', 121],
+    ['business_income_waiting_period', 8_761],
     ['business_income_waiting_period', -1],
     ['business_income_waiting_period', '24_hours'],
     ['valuation', 'market_value'],

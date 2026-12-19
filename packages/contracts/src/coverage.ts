@@ -12,6 +12,13 @@ import {
 import { z } from 'zod';
 import { maxCents } from './answers.js';
 
+/** The most that a policy can state. Far above any real one, so more is a mistake. */
+export const maxStated = {
+  money: maxCents,
+  months: 120,
+  hours: 8_760, // a year
+} as const;
+
 function statedSchema(item: CoverageItem): z.ZodType {
   switch (item.type) {
     case 'money':
@@ -19,11 +26,11 @@ function statedSchema(item: CoverageItem): z.ZodType {
       return z
         .int()
         .min(item.better === 'lower' ? 0 : 1)
-        .max(maxCents);
+        .max(maxStated.money);
     case 'months':
-      return z.int().positive();
+      return z.int().positive().max(maxStated.months);
     case 'hours':
-      return z.int().nonnegative();
+      return z.int().nonnegative().max(maxStated.hours);
     case 'choice':
       return z.enum(item.worstToBest.map(({ value }) => value));
     case 'included':

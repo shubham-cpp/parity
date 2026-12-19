@@ -1,5 +1,5 @@
 import type { ConfirmRequest, PolicyView, ReadPolicy } from '@parity/contracts';
-import { itemIds, labelOf, type ItemId } from '@parity/coverage';
+import { isSameValue, itemIds, labelOf, type ItemId } from '@parity/coverage';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
@@ -105,6 +105,18 @@ function PolicyCheck({ policy, query }: Props) {
     },
   });
 
+  // A reply can get lost on its way back. The page then loads again, and shows whether the change came.
+  const { itemId: sentFor, value: sent } = confirm.variables ?? {};
+  const stored = sentFor && read?.items[sentFor].confirmed;
+  const savedAnyway =
+    isUnanswered(confirm.error) &&
+    !query.isError &&
+    stored &&
+    sent &&
+    isSameValue(stored.value, sent)
+      ? sentFor
+      : undefined;
+
   // After every render, because the saved policy can arrive one render later than the rest.
   const wentTo = useRef<Open>(null);
   useEffect(() => {
@@ -149,13 +161,14 @@ function PolicyCheck({ policy, query }: Props) {
               openId={openId}
               saving={confirm.isPending}
               failed={
-                confirm.isError
+                confirm.isError && !savedAnyway
                   ? {
                       itemId: confirm.variables.itemId,
                       message: (query.isError ? messageOf : afterReload)(confirm.error),
                     }
                   : undefined
               }
+              savedAnyway={savedAnyway}
               onByHand={() => {
                 setOpen(openAt(read, first, 'item'));
               }}

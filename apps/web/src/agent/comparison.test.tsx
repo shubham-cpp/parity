@@ -37,10 +37,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open(path: string) {
+function open(path: string, client = new QueryClient()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <ParityTheme>
         <RouterProvider router={router} />
       </ParityTheme>
@@ -81,6 +81,7 @@ function formServer(
         : { ...base, type: question.type };
     }),
     answers,
+    printedPremiumCents: 3_476_00,
     example: null,
     ...options,
   });
@@ -577,9 +578,12 @@ describe('the form', () => {
     expect(count.value).toBe('80');
     fireEvent.click(button('Keep my answers'));
     expect(count.value).toBe('80');
+    expect(document.activeElement).toBe(button('Use example answers'));
     fireEvent.click(button('Use example answers'));
     fireEvent.click(button('Replace my answers'));
     expect(count.value).toBe('8');
+    expect(document.activeElement).toBe(button('Use example answers'));
+    expect(screen.getByText(/^Annual premium printed on/).textContent).toContain('$3,476');
   });
 
   it('shows the confirmed value as a hint, and leaves the answer empty', async () => {
@@ -836,8 +840,14 @@ describe('a review', () => {
     expect(screen.queryByRole('button', { name: 'Ask the client to accept' })).toBeNull();
     fireEvent.submit(screen.getByRole('textbox').closest('form') as HTMLFormElement);
     expect(fetchMock).toHaveBeenCalledTimes(calls);
+    // A real click: jsdom then submits the form as a browser does, if the button has become one that does.
+    const use = button('Use my reason for this');
+    act(() => {
+      use.click();
+    });
+    expect(use.isConnected, 'it did not become the button that submits').toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
     fetchMock.mockResolvedValueOnce(Response.json(newer));
-    fireEvent.click(button('Use my reason for this'));
     fireEvent.click(button('Ask the client to accept'));
     await waitFor(() => {
       expect(lastCall()[1]).toContain('acceptances/water_backup?revision=25');
@@ -865,6 +875,25 @@ describe('a review', () => {
     fireEvent(window, new Event('visibilitychange'));
     await screen.findByText(/Accepted with the reason “Another reason\.”/);
     expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe(because);
+  });
+
+  it('has the policy page load again after a decision', async () => {
+    const client = new QueryClient();
+    const { policyId: id, revision, title, expiresAt } = ref;
+    client.setQueryData(['policy', id], {
+      ...{ id, revision, title, expiresAt },
+      state: 'failed',
+      pages: ['The old copy'],
+    });
+    fetchMock.mockResolvedValueOnce(Response.json(start));
+    const router = open('/policies/p1/quotes/d', client);
+    await screen.findByRole('heading', { level: 1, name: 'Dogwood’s quote' });
+    fetchMock.mockResolvedValueOnce(Response.json({ ...start, revision: 19 }));
+    fireEvent.click(button('Add: Spoilage increased to $50,000'));
+    await screen.findByText(/^Endorsement added\./);
+    heldBack(() => Response.json({}));
+    await act(() => router.navigate('/policies/p1'));
+    expect(screen.queryByText('The old copy')).toBeNull();
   });
 
   it('says what happened when the item is no longer a difference', async () => {

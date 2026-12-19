@@ -55,6 +55,7 @@ export class SubmissionsService {
       carriers: this.carriers.map(({ id, name }) => ({ id, name })),
       questions: questionsIn(form, current),
       answers: policy.answers,
+      printedPremiumCents: printedPremium(policy.pages),
       example:
         policy.sha256 === bakery?.sha256
           ? {
@@ -77,6 +78,20 @@ export class SubmissionsService {
     });
     if (issues.length > 0) throw new InvalidRequestException(issues);
   }
+}
+
+/** Null when the text gives no yearly price, or more than one, because nobody can then say which. */
+export function printedPremium(pages: readonly string[]): number | null {
+  const found = pages
+    .join('\n')
+    .matchAll(/\b(?:annual premium|total premium)[^$\n]{0,30}\$(\d[\d,]{0,11})(\.\d\d)?(?!\d)/gi);
+  const amounts = new Set(
+    Array.from(found, ([, dollars = '', cents = '']) =>
+      Math.round(Number(dollars.replaceAll(',', '') + cents) * 100),
+    ),
+  );
+  const [only] = amounts;
+  return amounts.size === 1 && only ? only : null;
 }
 
 function questionsIn({ questions }: Form, current: Policy): SubmissionView['questions'] {

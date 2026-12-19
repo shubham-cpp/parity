@@ -12,6 +12,8 @@ interface Props {
   openId: ItemId | null;
   saving: boolean;
   failed: { itemId: ItemId; message: string } | undefined;
+  /** The item whose value is stored although no reply came. */
+  savedAnyway: ItemId | undefined;
   onByHand: () => void;
   onToggle: (itemId: ItemId) => void;
   onShowInText: (source: Source) => void;
@@ -19,7 +21,16 @@ interface Props {
 }
 
 /** What was read, for the agent to confirm one by one. */
-export function Values({ policy, openId, saving, failed, onByHand, onToggle, ...props }: Props) {
+export function Values({
+  policy,
+  openId,
+  saving,
+  failed,
+  savedAnyway,
+  onByHand,
+  onToggle,
+  ...props
+}: Props) {
   const { items, pages, confirmedPolicy } = policy;
   const left = itemIds.filter((itemId) => items[itemId].confirmed === null).length;
   const nothingFound = itemIds.every((itemId) => items[itemId].failure === 'not_found');
@@ -97,6 +108,7 @@ export function Values({ policy, openId, saving, failed, onByHand, onToggle, ...
             hasCoverage={hasCoverage(itemId, (id) => items[id].confirmed?.value ?? items[id].value)}
             open={openId === itemId}
             saving={saving}
+            wasSaved={savedAnyway === itemId}
             error={failed?.itemId === itemId ? failed.message : undefined}
             onToggle={() => {
               onToggle(itemId);

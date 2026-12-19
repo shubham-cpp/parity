@@ -43,6 +43,8 @@ export const submissionViewSchema = policyRefSchema.extend({
   questions: z.array(questionSchema),
   /** Every stored answer, also those to questions that are not asked now. */
   answers: answersSchema,
+  /** What the current policy's text gives as its yearly price. Only a hint beside that question. */
+  printedPremiumCents: yearlyPriceSchema.nullable(),
   /** Made-up answers, only for the sample business that has them. */
   example: z
     .strictObject({ answers: answersSchema, currentPremiumCents: yearlyPriceSchema })

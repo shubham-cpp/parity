@@ -12,8 +12,10 @@ import {
 import { itemIds, type ItemId, type Policy } from '@parity/coverage';
 import type { Connection } from 'mongoose';
 import type { Test } from 'supertest';
+import { samples } from '@parity/samples';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env.js';
+import { printedPremium } from '../src/comparison/submissions.service.js';
 import { startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
 
@@ -88,6 +90,31 @@ async function conflict(send: Test, code: string) {
   expect(response.body).toMatchObject({ error: { code } });
 }
 const money = (dollars: number) => ({ status: 'stated', value: dollars * 100 }) as const;
+
+describe('the premium printed on a policy', () => {
+  it.each<[string[], number | null]>([
+    [['Annual premium: $3,476'], 3_476_00],
+    [['Total annual premium $3,230', 'For an additional premium of $85 more'], 3_230_00],
+    [['Liability premium: $620. Total premium for all coverages: $1,285.50.'], 1_285_50],
+    [['Annual premium: $3,476', 'Annual premium: $3,500'], null],
+    [['Annual premium:', '$3,476'], null],
+    [['Annual premium: $0'], null],
+    [['Additional premium: $85'], null],
+  ])('%j: %s', (pages, expected) => {
+    expect(printedPremium(pages)).toBe(expected);
+  });
+
+  it('is found in every sample, and is no answer', async () => {
+    for (const { id } of samples) {
+      const { pages } = await visitor.openSample(id);
+      expect(printedPremium(pages), id).toBeGreaterThan(1_000_00);
+    }
+    const view = submissionViewSchema.parse(
+      (await visitor.get(`policies/${policyId}/submission`).expect(200)).body,
+    );
+    expect(view).toMatchObject({ printedPremiumCents: 3_476_00, currentPremiumCents: null });
+  });
+});
 
 describe('the form', () => {
   it('asks 17 questions instead of 33 for the bakery, and shows what the policy says', async () => {

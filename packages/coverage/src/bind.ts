@@ -125,6 +125,9 @@ const factsOf = ({ itemId, result, materiality, reason, current, quote }: Findin
 const plain = (value: Value) =>
   value.status === 'stated' ? [value.status, value.value] : [value.status];
 
+export const isSameValue = (a: Value, b: Value) =>
+  JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+
 /** Whether this was accepted, exactly as it is now. */
 export const isAccepted = (finding: Finding, acceptance: Acceptance | undefined): boolean =>
   acceptance !== undefined &&

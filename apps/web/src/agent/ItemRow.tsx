@@ -13,6 +13,8 @@ export interface ItemProps {
   hasCoverage: boolean;
   saving: boolean;
   error: string | undefined;
+  /** No reply came to the last change, but the value is stored. */
+  wasSaved: boolean;
   onShowInText: (source: Source) => void;
   onConfirm: (value: Value) => void;
 }
@@ -43,7 +45,8 @@ export function ItemRow({
         </button>
       </h3>
       <div id={`${itemId}-panel`} hidden={!open} className="item-panel">
-        {open && <ItemPanel {...props} />}
+        {/* A value that was saved after all starts afresh, without the form it came from. */}
+        {open && <ItemPanel key={props.wasSaved ? 'saved' : 'open'} {...props} />}
       </div>
     </li>
   );

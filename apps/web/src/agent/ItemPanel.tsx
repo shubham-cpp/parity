@@ -12,7 +12,8 @@ const TOO_SOON_MS = 400;
 
 /** The value of one item with its source, and what the agent can do with it. */
 export function ItemPanel(props: ItemProps) {
-  const { itemId, item, pages, hasCoverage, saving, error, onShowInText, onConfirm } = props;
+  const { itemId, item, pages, hasCoverage, saving, error, wasSaved } = props;
+  const { onShowInText, onConfirm } = props;
   const { value, failure, claimed, source, mentions, confirmed } = item;
   const [correcting, setCorrecting] = useState(false);
   const shownAt = useRef(Infinity);
@@ -23,11 +24,20 @@ export function ItemPanel(props: ItemProps) {
   // Enter can only accept a value that stands in the policy. To call something unknown or not covered,
   // the agent has to choose that, because a wrong "Not covered" would hide a loss.
   const mustChoose = value.status !== 'stated' && !confirmed;
+  const [hadToChoose] = useState(mustChoose); // keeps the form when another window confirms the item
   // The page can load what another window confirmed while this form is open.
   const [openedWith] = useState(confirmed);
   const isChangedElsewhere =
     !saving && JSON.stringify(confirmed) !== JSON.stringify(openedWith) && confirmed;
   const about = `${itemId}-about`;
+
+  // The button that had the focus can be gone once the page shows what is stored.
+  const hasNews = Boolean(error) || wasSaved || Boolean(isChangedElsewhere);
+  const actions = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!hasNews || document.activeElement !== document.body) return;
+    actions.current?.querySelector<HTMLElement>('[data-first], input:checked, input')?.focus();
+  }, [hasNews]);
 
   return (
     <>
@@ -53,47 +63,55 @@ export function ItemPanel(props: ItemProps) {
           This is now {describe(itemId, confirmed.value)}. It was changed in another window.
         </p>
       )}
-      {mustChoose || correcting ? (
-        <ItemForm
-          itemId={itemId}
-          canBeAbsent={!hasCoverage}
-          initial={confirmed?.value ?? (mustChoose ? null : value)}
-          autoFocus={correcting}
-          saving={saving}
-          error={error}
-          onConfirm={onConfirm}
-        />
-      ) : (
-        <div className="item-actions">
-          {!confirmed && (
+      {wasSaved && confirmed && (
+        <p role="alert">
+          The connection was lost for a moment, but{' '}
+          <strong>{describe(itemId, confirmed.value)}</strong> was saved.
+        </p>
+      )}
+      <div ref={actions}>
+        {hadToChoose || correcting ? (
+          <ItemForm
+            itemId={itemId}
+            canBeAbsent={!hasCoverage}
+            initial={confirmed?.value ?? (mustChoose ? null : value)}
+            autoFocus={correcting}
+            saving={saving}
+            error={error}
+            onConfirm={onConfirm}
+          />
+        ) : (
+          <div className="item-actions">
+            {!confirmed && (
+              <Button
+                type="primary"
+                data-first
+                aria-describedby={`${itemId}-row ${about}`}
+                loading={saving}
+                onFocus={showWholeItem}
+                onClick={() => {
+                  if (performance.now() - shownAt.current > TOO_SOON_MS) onConfirm(value);
+                }}
+              >
+                Confirm {describe(itemId, value)}
+              </Button>
+            )}
             <Button
-              type="primary"
-              data-first
-              aria-describedby={`${itemId}-row ${about}`}
-              loading={saving}
-              onFocus={showWholeItem}
+              data-first={confirmed ? true : undefined}
               onClick={() => {
-                if (performance.now() - shownAt.current > TOO_SOON_MS) onConfirm(value);
+                setCorrecting(true);
               }}
             >
-              Confirm {describe(itemId, value)}
+              {confirmed ? 'Change' : 'Correct'}
             </Button>
-          )}
-          <Button
-            data-first={confirmed ? true : undefined}
-            onClick={() => {
-              setCorrecting(true);
-            }}
-          >
-            {confirmed ? 'Change' : 'Correct'}
-          </Button>
-          {error && (
-            <p className="field-error" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-      )}
+            {error && (
+              <p className="field-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
 
       {source && (
         <Button

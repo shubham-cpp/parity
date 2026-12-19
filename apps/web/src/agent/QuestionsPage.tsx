@@ -1,7 +1,7 @@
 import type { FormQuestion, SaveSubmission, SubmissionView } from '@parity/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useBeforeUnload, useBlocker, useLocation, useNavigate, useParams } from 'react-router';
 import { getSubmission, messageOf, saveSubmission, sessionEnded } from '../api';
 import { PageLoading } from '../PageStates';
@@ -20,7 +20,7 @@ import {
   type Entry,
 } from './QuestionField';
 import { Steps } from './Steps';
-import { listOf, plural } from './wording';
+import { dollars, listOf, plural } from './wording';
 
 /** How long the agent stops typing before the text is saved. */
 const TYPING_PAUSE_MS = 500;
@@ -333,6 +333,12 @@ function QuestionForm({
                 change(premiumQuestion, entry);
               }}
             >
+              {view.printedPremiumCents !== null && (
+                <p>
+                  Annual premium printed on the current policy:{' '}
+                  <strong>{dollars(view.printedPremiumCents)}</strong>
+                </p>
+              )}
               <p>Optional. Only shows how much each quote differs. No carrier sees it.</p>
             </QuestionField>
           </section>
@@ -435,6 +441,13 @@ const mustStay = (save: SaveState, invalid: readonly FormQuestion[]) =>
 /** Asks first when there are answers that would be replaced. */
 function ExampleAnswers({ hasAnswers, onUse }: { hasAnswers: boolean; onUse: () => void }) {
   const [isAsking, setIsAsking] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+  // Both answers go away, so the focus goes back to the button that asked.
+  useEffect(() => {
+    if (!isAsking && wasAsking.current) opener.current?.focus();
+    wasAsking.current = isAsking;
+  }, [isAsking]);
   return (
     <div className="origin">
       <strong>Example data</strong>
@@ -463,6 +476,7 @@ function ExampleAnswers({ hasAnswers, onUse }: { hasAnswers: boolean; onUse: () 
         </div>
       ) : (
         <Button
+          ref={opener}
           onClick={() => {
             if (hasAnswers) setIsAsking(true);
             else onUse();
