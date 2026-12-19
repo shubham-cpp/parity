@@ -35,7 +35,7 @@ export const antTheme: ThemeConfig = {
   },
 };
 
-export const cssVariables: Record<`--${string}`, string> = {
-  ...Object.fromEntries(Object.entries(colors).map(([name, value]) => [`--${name}`, value])),
-  '--font': fontFamily,
-};
+const variables = Object.entries({ ...colors, font: fontFamily });
+
+/** The same values as CSS variables, e.g. `var(--accent)`. */
+export const rootCss = `:root{${variables.map(([name, value]) => `--${name}:${value}`).join(';')}}`;

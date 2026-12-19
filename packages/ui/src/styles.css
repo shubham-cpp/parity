@@ -8,10 +8,6 @@
 
 body {
   margin: 0;
-}
-
-.parity {
-  min-height: 100dvh;
   background: var(--paper);
   color: var(--ink);
   font: 400 1rem/1.6 var(--font);
@@ -19,22 +15,22 @@ body {
 }
 
 /* Defaults with no specificity, so any class can override them. */
-:where(.parity) :where(h1, h2, h3) {
+:where(h1, h2, h3) {
   margin: 0;
   line-height: 1.15;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
-:where(.parity) :where(p, ol, dl, dd) {
+:where(p, ol, dl, dd) {
   margin: 0;
 }
 
-:where(.parity) :where(a) {
+:where(a) {
   color: var(--accent);
 }
 
-.parity :focus-visible {
+:root :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
