@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { carriers as registered, type Carrier } from '@parity/carriers';
+import { Cases } from './cases/cases.js';
 import { CARRIERS } from './comparison/carriers.js';
 import { ReviewsController } from './comparison/reviews.controller.js';
 import { ReviewsService } from './comparison/reviews.service.js';
@@ -44,6 +45,7 @@ export class AppModule {
         Workspaces,
         PageText,
         PolicyReading,
+        Cases,
         PoliciesService,
         SubmissionsService,
         ReviewsService,

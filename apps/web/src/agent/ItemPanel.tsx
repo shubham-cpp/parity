@@ -1,5 +1,5 @@
 import type { Mention, Source } from '@parity/contracts';
-import { catalogue } from '@parity/coverage';
+import { explanations } from '@parity/coverage';
 import { Button } from 'antd';
 import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { ItemForm } from './ItemForm';
@@ -12,7 +12,7 @@ const TOO_SOON_MS = 400;
 
 /** The value of one item with its source, and what the agent can do with it. */
 export function ItemPanel(props: ItemProps) {
-  const { itemId, item, pages, saving, error, onShowInText, onConfirm } = props;
+  const { itemId, item, pages, hasCoverage, saving, error, onShowInText, onConfirm } = props;
   const { value, failure, claimed, source, mentions, confirmed } = item;
   const [correcting, setCorrecting] = useState(false);
   const shownAt = useRef(Infinity);
@@ -20,8 +20,13 @@ export function ItemPanel(props: ItemProps) {
     shownAt.current = performance.now();
   }, []);
 
-  // Without a value the agent has to choose, so there is nothing that Enter could accept.
-  const mustChoose = value.status === 'unknown' && !confirmed;
+  // Enter can only accept a value that stands in the policy. To call something unknown or not covered,
+  // the agent has to choose that, because a wrong "Not covered" would hide a loss.
+  const mustChoose = value.status !== 'stated' && !confirmed;
+  // The page can load what another window confirmed while this form is open.
+  const [openedWith] = useState(confirmed);
+  const isChangedElsewhere =
+    !saving && JSON.stringify(confirmed) !== JSON.stringify(openedWith) && confirmed;
   const about = `${itemId}-about`;
 
   return (
@@ -33,13 +38,25 @@ export function ItemPanel(props: ItemProps) {
             Value that was refused: <strong>{describe(itemId, claimed)}</strong>
           </p>
         )}
+        {mustChoose && value.status === 'not_included' && (
+          <p>
+            The AI suggests <strong>{describe(itemId, value)}</strong>. Choose the answer yourself:
+            if this is wrong, a loss stays hidden.
+          </p>
+        )}
         {source && <Excerpt pages={pages} source={source} />}
         <Notes {...props} />
       </div>
 
+      {isChangedElsewhere && (
+        <p className="item-failure" role="status">
+          This is now {describe(itemId, confirmed.value)}. It was changed in another window.
+        </p>
+      )}
       {mustChoose || correcting ? (
         <ItemForm
           itemId={itemId}
+          canBeAbsent={!hasCoverage}
           initial={confirmed?.value ?? (mustChoose ? null : value)}
           autoFocus={correcting}
           saving={saving}
@@ -93,7 +110,7 @@ export function ItemPanel(props: ItemProps) {
       {mentions.length > 0 && (
         <OtherLines mentions={mentions} pages={pages} onShowInText={onShowInText} />
       )}
-      <p className="item-explanation">{catalogue[itemId].explanation}</p>
+      <p className="item-explanation">{explanations[itemId]}</p>
     </>
   );
 }

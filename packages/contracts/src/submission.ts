@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { answerChangesSchema, answersSchema, yearlyPriceSchema } from './answers.js';
 import { anyValueSchema, itemIdSchema } from './coverage.js';
+import { revisionSchema } from './policy.js';
 
 /** What every page after the policy check starts with. */
 export const policyRefSchema = z.strictObject({
   policyId: z.string(),
+  revision: revisionSchema,
   title: z.string(),
   expiresAt: z.iso.datetime(),
   /** What the client pays now for a year. Null when the agent has not said. */

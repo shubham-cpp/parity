@@ -1,34 +1,25 @@
-import { hasText, itemIds, type ItemId, type Review, type Signature } from '@parity/coverage';
+import { hasText, itemIds, type Signature } from '@parity/coverage';
 import { z } from 'zod';
-import { anyValueSchema, findingSchema, itemIdSchema, policySchema } from './coverage.js';
+import { anyValueSchema, findingSchema, itemIdSchema } from './coverage.js';
 import { carrierNameSchema, policyRefSchema } from './submission.js';
-
-const { shape } = policySchema;
-
-/**
- * Values an agent got from a carrier that its quote left out, for any of the items.
- * `PUT …/supplied/:itemId` sends one.
- */
-export const suppliedValuesSchema = policySchema.partial();
 
 const textSchema = (max: number) =>
   z.string().trim().max(max).refine(hasText, 'Enter at least one letter or number');
 
-const acceptanceSchema = <I extends ItemId>(itemId: I) =>
-  z.strictObject({
-    reason: textSchema(500),
-    current: shape[itemId],
-    quote: shape[itemId],
-  });
+/** Long enough for a short sentence. Nobody can check that it is a good one. */
+export const reasonLength = { min: 10, max: 500 } as const;
 
-/** The losses a client is asked to accept, by item. `PUT …/acceptances/:itemId` sends one. */
-export const acceptancesSchema = z
-  .strictObject(
-    Object.fromEntries(itemIds.map((itemId) => [itemId, acceptanceSchema(itemId)])) as {
-      [I in ItemId]: ReturnType<typeof acceptanceSchema<I>>;
-    },
-  )
-  .partial() satisfies z.ZodType<Review['accepted']>;
+/**
+ * `PUT …/acceptances/:itemId`: why the client may accept this. What it is about is not sent, because
+ * the revision says which state the agent saw.
+ */
+export const acceptRequestSchema = z.strictObject({
+  reason: textSchema(reasonLength.max).min(
+    reasonLength.min,
+    `Enter at least ${reasonLength.min} characters`,
+  ),
+});
+export type AcceptRequest = z.infer<typeof acceptRequestSchema>;
 
 export const signatureSchema = z.strictObject({
   name: textSchema(100),
@@ -75,6 +66,10 @@ const quoteSummarySchema = z.strictObject({
       counts: countsSchema,
       /** The items that are lost, reduced or unclear, most serious first. */
       problems: z.array(findingSchema),
+      /** The first of them that is not resolved, and the cheapest endorsement that restores it. */
+      worstOpen: z
+        .strictObject({ itemId: itemIdSchema, restoreCents: z.int().nullable() })
+        .nullable(),
       /** Labels of the endorsements that the agent added. The price and the counts include them. */
       endorsements: z.array(z.string()),
       /** How many things the agent still has to resolve. */
@@ -109,7 +104,7 @@ const restoreSchema = z.discriminatedUnion('offered', [
   z.strictObject({
     offered: z.literal(false),
     reason: z.string(),
-    /** The question whose answer decides this cover, if there is one. */
+    /** The question whose answer decides this coverage, if there is one. */
     question: z.string().optional(),
   }),
 ]);
@@ -120,11 +115,11 @@ const reviewItemSchema = z.strictObject({
   canSupply: z.boolean(),
   /** Whether the value of the quote came from the agent. */
   isSupplied: z.boolean(),
-  /** Counts only while the item is not in `blocks`. Otherwise the values have changed since. */
-  acceptance: z
-    .strictObject({ reason: z.string(), current: anyValueSchema, quote: anyValueSchema })
-    .nullable(),
-  /** How to bring the cover back. Null when nothing is lost, reduced or unclear. */
+  /** What the agent supplied for other answers than the ones now. It does not count, only helps. */
+  suppliedBefore: anyValueSchema.nullable(),
+  /** Why the client is asked to accept this, as it is now. Null when nobody asks for that. */
+  acceptedBecause: z.string().nullable(),
+  /** How to bring the coverage back. Null when nothing is lost, reduced or unclear. */
   restore: restoreSchema.nullable(),
 });
 export type ReviewItem = z.infer<typeof reviewItemSchema>;

@@ -1,4 +1,4 @@
-import { catalogue, itemIds } from '@parity/coverage';
+import { itemIds, labelOf } from '@parity/coverage';
 
 /** The items that the AI looks for, in rows as high as those that will hold the values. */
 export function WaitingItems({ isReading }: { isReading: boolean }) {
@@ -25,7 +25,7 @@ export function WaitingItems({ isReading }: { isReading: boolean }) {
         {itemIds.map((itemId) => (
           <li key={itemId} className="item">
             <h3 className="item-row item-waiting">
-              <span className="item-label">{catalogue[itemId].label}</span>
+              <span className="item-label">{labelOf(itemId)}</span>
               <span className="item-value">
                 {isReading && <span aria-hidden className="item-blank" />}
               </span>

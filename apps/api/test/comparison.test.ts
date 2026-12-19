@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { carriers, juniperStreetBakery, type Carrier } from '@parity/carriers';
 import {
   quotesViewSchema,
+  readPolicySchema,
   reviewViewSchema,
   submissionViewSchema,
   type QuotesView,
@@ -68,11 +69,19 @@ function itemOf({ items }: Quoted, itemId: ItemId) {
 }
 const open = ({ blocks }: Quoted) =>
   blocks.map((block) => ('itemId' in block ? block.itemId : block.rule));
-/** What the web app sends: the values it shows, with a reason. */
-const acceptanceOf = (shown: Quoted, itemId: ItemId, reason = 'The client has no cellar') => {
-  const { current, quote } = itemOf(shown, itemId).finding;
-  return { reason, current, quote };
+const because = { reason: 'The client has no cellar' };
+const accept = async (carrierId: string, ...items: ItemId[]) => {
+  for (const itemId of items) {
+    await visitor.put(at(carrierId, `/acceptances/${itemId}`), because).expect(200);
+  }
 };
+/** Changes a confirmed value of the current policy. */
+const correct = async (itemId: ItemId, value: Policy[ItemId], by = visitor) => {
+  const { items } = readPolicySchema.parse((await by.get(`policies/${policyId}`)).body);
+  const change = { itemId, read: items[itemId].value, value };
+  await by.patch(`policies/${policyId}`, change).expect(200);
+};
+const stored = () => database.collection('policies').findOne({ title: 'Juniper Street Bakery' });
 async function conflict(send: Test, code: string) {
   const response = await send;
   expect(response.status).toBe(409);
@@ -112,9 +121,8 @@ describe('the form', () => {
 
   it('asks a follow-up only while its question has that answer', async () => {
     const ids = ({ questions }: Awaited<ReturnType<typeof save>>) => questions.map(({ id }) => id);
-    expect(ids(await save({ answers: { business_type: 'bakery', deep_frying: true } }))).toContain(
-      'fire_suppression',
-    );
+    const cafe = { business_type: 'cafe', deep_frying: true };
+    expect(ids(await save({ answers: cafe }))).toContain('fire_suppression');
     await save({ answers: { fire_suppression: false } });
     const without = await save({ answers: { deep_frying: false } });
     expect(ids(without)).not.toContain('fire_suppression');
@@ -150,19 +158,16 @@ describe('the form', () => {
     expect((await save({ currentPremiumCents: 1 })).answers).toEqual({});
   });
 
-  it('keeps every answer when they arrive together, also the very first', async () => {
-    const entries = Object.entries(answers);
-    await Promise.all(entries.map(([id, answer]) => save({ answers: { [id]: answer ?? null } })));
-    expect((await save({ currentPremiumCents })).answers).toEqual(answers);
-    expect(
-      await database.collection('submissions').countDocuments({ policyId }),
-      'one form for each policy',
-    ).toBe(1);
+  it('gives no hint where the policy does not say', async () => {
+    await save(bakeryAnswers);
+    await correct('contents', { status: 'unknown' });
+    const { questions } = await save({ currentPremiumCents: 1 });
+    expect(questions.find(({ id }) => id === 'contents_value')?.hint).toBeNull();
   });
 });
 
 it('compares nothing until every value of the policy is confirmed', async () => {
-  const { id } = await visitor.addSample('wren-and-alder-studio');
+  const { id, title } = await visitor.addSample('wren-and-alder-studio');
   for (const send of [
     visitor.get(`policies/${id}/submission`),
     visitor.patch(`policies/${id}/submission`, bakeryAnswers),
@@ -172,6 +177,13 @@ it('compares nothing until every value of the policy is confirmed', async () => 
   ]) {
     await conflict(send, 'POLICY_NOT_CONFIRMED');
   }
+  // Answers that were stored all the same would count as soon as the policy is confirmed.
+  expect(
+    await database.collection('policies').findOne({ title }, { sort: { _id: -1 } }),
+  ).toMatchObject({
+    answers: {},
+    revision: 0,
+  });
 });
 
 describe('the quotes for the bakery', () => {
@@ -200,6 +212,7 @@ describe('the quotes for the bakery', () => {
           quote: money(2_500),
         },
       ],
+      worstOpen: { itemId: 'spoilage', restoreCents: 185_00 },
       open: 3,
     });
     expect(brindlemoor).toMatchObject({
@@ -207,6 +220,7 @@ describe('the quotes for the bakery', () => {
       differenceCents: 238_00,
       counts: { lost: 0, reduced: 0, unclear: 0, improved: 1, gained: 0 },
       problems: [],
+      worstOpen: null,
       open: 0,
     });
     expect(ferrowick).toMatchObject({
@@ -214,6 +228,7 @@ describe('the quotes for the bakery', () => {
       differenceCents: -393_00,
       counts: { lost: 0, reduced: 0, unclear: 1, improved: 2, gained: 0 },
       problems: [{ itemId: 'hired_non_owned_auto', result: 'unclear' }],
+      worstOpen: { itemId: 'hired_non_owned_auto', restoreCents: null },
       open: 1,
     });
     const waiting = itemOf(await review('brindlemoor'), 'business_income_waiting_period');
@@ -253,7 +268,7 @@ describe('the quotes for the bakery', () => {
 describe('resolving', () => {
   beforeEach(() => save(bakeryAnswers));
 
-  it('restores a cover for a price that was shown before', async () => {
+  it('restores coverage for a price that was shown before', async () => {
     const before = await review('northgale');
     expect(itemOf(before, 'spoilage').restore).toEqual({
       offered: true,
@@ -290,63 +305,42 @@ describe('resolving', () => {
     expect(removed).toEqual(before);
   });
 
-  it('replaces an endorsement for the same cover, even when both are added at once', async () => {
-    await Promise.all(
-      ['spoilage_25k', 'spoilage_50k', 'property_deductible_1k'].map((id) =>
-        visitor.put(at('northgale', `/endorsements/${id}`)).expect(200),
-      ),
-    );
+  it('replaces an endorsement for the same coverage, and keeps the others', async () => {
+    for (const id of ['spoilage_25k', 'property_deductible_1k', 'spoilage_50k', 'spoilage_50k']) {
+      await visitor.put(at('northgale', `/endorsements/${id}`)).expect(200);
+    }
     const ids = (await review('northgale')).endorsements.map(({ id }) => id);
-    expect(ids).toHaveLength(2);
-    expect(ids).toContain('property_deductible_1k');
+    expect(ids.sort()).toEqual(['property_deductible_1k', 'spoilage_50k']);
   });
 
   it('accepts a loss with a reason, and opens it again when that is withdrawn', async () => {
     const before = await review('northgale');
-    const acceptance = acceptanceOf(before, 'water_backup');
     const path = at('northgale', '/acceptances/water_backup');
-    const after = quoted((await visitor.put(path, acceptance).expect(200)).body);
-    expect(itemOf(after, 'water_backup').acceptance).toEqual(acceptance);
+    const after = quoted((await visitor.put(path, because).expect(200)).body);
+    expect(itemOf(after, 'water_backup').acceptedBecause).toBe(because.reason);
     expect(open(after)).toEqual(['spoilage', 'property_deductible']);
+    const [, , northgale] = await quotes();
+    expect(northgale?.result).toMatchObject({ open: 2, problems: { length: 3 } });
     expect(quoted((await visitor.delete(path).expect(200)).body)).toEqual(before);
   });
 
-  it('asks for the cover or for the acceptance, never for both', async () => {
-    const shown = await review('northgale');
-    await visitor
-      .put(at('northgale', '/acceptances/spoilage'), acceptanceOf(shown, 'spoilage'))
-      .expect(200);
+  it('restores coverage or asks to accept the loss, never both', async () => {
+    await accept('northgale', 'spoilage');
     const after = quoted((await visitor.put(at('northgale', '/endorsements/spoilage_50k'))).body);
-    expect(itemOf(after, 'spoilage').acceptance).toBeNull();
+    expect(itemOf(after, 'spoilage').acceptedBecause).toBeNull();
     // Removing it again must not bring an old acceptance back.
     const removed = await visitor.delete(at('northgale', '/endorsements/spoilage_50k'));
     expect(open(quoted(removed.body))).toContain('spoilage');
   });
 
-  it('refuses an acceptance of other values than the ones now', async () => {
-    const shown = await review('northgale');
-    const path = at('northgale', '/acceptances/spoilage');
-    const acceptance = acceptanceOf(shown, 'spoilage');
-    for (const outdated of [
-      { ...acceptance, quote: money(25_000) },
-      { ...acceptance, current: money(25_000) },
-      { ...acceptance, quote: { status: 'not_included' } },
-    ]) {
-      await conflict(visitor.put(path, outdated), 'VALUES_CHANGED');
-    }
-    expect(open(await review('northgale'))).toContain('spoilage');
-  });
-
   it('refuses to accept what is not a loss', async () => {
-    const northgale = await review('northgale');
-    const ferrowick = await review('ferrowick');
-    for (const [carrierId, shown, itemId] of [
-      ['northgale', northgale, 'contents'],
-      ['northgale', northgale, 'cyber'],
-      ['ferrowick', ferrowick, 'hired_non_owned_auto'],
+    for (const [carrierId, itemId] of [
+      ['northgale', 'contents'],
+      ['northgale', 'cyber'],
+      ['ferrowick', 'hired_non_owned_auto'], // the quote does not say, so the carrier has to
     ] as const) {
       const path = at(carrierId, `/acceptances/${itemId}`);
-      await conflict(visitor.put(path, acceptanceOf(shown, itemId)), 'NOTHING_TO_ACCEPT');
+      await conflict(visitor.put(path, because), 'NOTHING_TO_ACCEPT');
     }
   });
 
@@ -378,6 +372,7 @@ describe('resolving', () => {
     const path = at('ferrowick', '/supplied/hired_non_owned_auto');
     await visitor.put(path, { status: 'unknown' }).expect(400);
     await visitor.put(path, { status: 'stated', value: true }).expect(400);
+    await visitor.put(path, money(1_000_000_001)).expect(400);
   });
 
   it('cannot supply a value that the current policy is missing', async () => {
@@ -390,20 +385,6 @@ describe('resolving', () => {
       canSupply: false,
     });
     await visitor.put(at('northgale', '/supplied/spoilage'), money(50_000)).expect(409);
-  });
-
-  it('keeps every decision when several arrive together', async () => {
-    const shown = await review('northgale');
-    await Promise.all([
-      visitor.put(at('northgale', '/endorsements/spoilage_50k')).expect(200),
-      ...(['water_backup', 'property_deductible'] as const).map((itemId) =>
-        visitor
-          .put(at('northgale', `/acceptances/${itemId}`), acceptanceOf(shown, itemId))
-          .expect(200),
-      ),
-    ]);
-    expect((await review('northgale')).blocks).toEqual([]);
-    expect(await database.collection('reviews').countDocuments({ policyId })).toBe(1);
   });
 
   it('keeps the decisions of each carrier apart', async () => {
@@ -426,34 +407,139 @@ describe('resolving', () => {
     });
   });
 
-  it('stores decisions, and no price or finding', async () => {
+  it('stores decisions, and no price', async () => {
+    await database.collection('policies').deleteMany({});
+    policyId = await visitor.confirmSample(BAKERY);
+    await save(bakeryAnswers);
     await visitor.put(at('northgale', '/endorsements/spoilage_50k')).expect(200);
-    const stored = await database.collection('reviews').findOne({ policyId });
-    expect(Object.keys(stored ?? {}).sort()).toEqual(
-      ['__v', '_id', 'carrierId', 'endorsements', 'expiresAt', 'policyId', 'workspaceId'].sort(),
-    );
+    expect((await stored())?.reviews).toEqual({
+      northgale: { endorsements: ['spoilage_50k'], supplied: {}, accepted: {} },
+    });
+  });
+
+  it('reports a price that cannot be right', async () => {
+    const [northgale] = carriers as [Carrier];
+    const wrong = { ...northgale, rating: { ...northgale.rating, baseCents: -9_000_00 } };
+    wrong.rating.minimumCents = -9_000_00;
+    const other = await startTestApi(mongod.uri, limits, [], [wrong, ...carriers.slice(1)]);
+    try {
+      const response = await visitor.on(other).get(at('northgale'));
+      // The reply itself says that no price is below zero, so this is read without its schema.
+      expect(response.body).toMatchObject({
+        result: { blocks: expect.arrayContaining([{ rule: 'premium_invalid' }]) as unknown },
+      });
+    } finally {
+      await other.close();
+    }
+  });
+});
+
+describe('a policy that does not say what the client has', () => {
+  it('can become ready when the client accepts that, without an invented value', async () => {
+    policyId = await visitor.confirmSample('fernhollow-books');
+    await save({
+      answers: {
+        ...answers,
+        business_type: 'shop',
+        years_trading: 6,
+        annual_sales: 410_000_00,
+        contents_value: 90_000_00,
+        claims_last_3_years: 1,
+      },
+      currentPremiumCents: 1_950_00,
+    });
+    const before = await review('northgale');
+    const item = itemOf(before, 'business_income_waiting_period');
+    expect(item).toMatchObject({
+      finding: { result: 'unclear', current: { status: 'unknown' } },
+      canSupply: false,
+      restore: null,
+    });
+    for (const itemId of open(before) as ItemId[]) {
+      expect(itemOf(before, itemId).canSupply, itemId).toBe(false);
+      await accept('northgale', itemId);
+    }
+    const ready = await review('northgale');
+    expect(ready.blocks).toEqual([]);
+    // It stays as unknown as it was.
+    expect(itemOf(ready, 'business_income_waiting_period').finding).toEqual(item.finding);
+  });
+
+  it('opens again when the insurer has told the agent', async () => {
+    await save(bakeryAnswers);
+    await correct('spoilage', { status: 'unknown' });
+    await accept('northgale', 'spoilage');
+    await correct('spoilage', money(50_000));
+    expect(open(await review('northgale'))).toContain('spoilage');
+  });
+});
+
+describe('a page that shows an older state', () => {
+  /** The same person in a second window, which does not see what the first one does. */
+  let old: Visitor;
+  beforeEach(async () => {
+    await save(bakeryAnswers);
+    old = visitor.on(app);
+    await review('northgale', old);
+  });
+
+  it('cannot undo a corrected policy value, and so hide a loss', async () => {
+    const shown = readPolicySchema.parse((await old.get(`policies/${policyId}`)).body);
+    await correct('spoilage', money(75_000));
+    const { value } = shown.items.spoilage;
+    const undo = old.patch(`policies/${policyId}`, { itemId: 'spoilage', read: value, value });
+    await conflict(undo, 'CASE_CHANGED');
+    expect(itemOf(await review('northgale'), 'spoilage').finding.current).toEqual(money(75_000));
+  });
+
+  it('cannot change anything, whatever it sends', async () => {
+    await save({ answers: { contents_value: 150_000_00 } });
+    const before = await stored();
+    for (const send of [
+      old.patch(`policies/${policyId}/submission`, { answers: { employees: 80 } }),
+      old.put(at('northgale', '/acceptances/spoilage'), because),
+      old.delete(at('northgale', '/acceptances/spoilage')),
+      old.put(at('northgale', '/endorsements/spoilage_50k')),
+      old.delete(at('northgale', '/endorsements/spoilage_50k')),
+      old.put(at('ferrowick', '/supplied/hired_non_owned_auto'), money(1_000_000)),
+      old.delete(at('ferrowick', '/supplied/hired_non_owned_auto')),
+    ]) {
+      await conflict(send, 'CASE_CHANGED');
+    }
+    expect(await stored()).toEqual(before);
+  });
+
+  it('cannot change something after a revision that does not exist yet', async () => {
+    const path = `policies/${policyId}/submission?revision=999`;
+    await conflict(visitor.patch(path, { currentPremiumCents: 1 }), 'CASE_CHANGED');
+  });
+
+  it('loses when both arrive at the same moment, and nothing is half saved', async () => {
+    for (let run = 0; run < 15; run++) {
+      const { answers: before } = await save({ answers: { employees: 8 } });
+      await old.get(`policies/${policyId}/submission`).expect(200);
+      const replies = await Promise.all([
+        visitor.patch(`policies/${policyId}/submission`, { answers: { employees: 9 } }),
+        old.put(at('northgale', '/acceptances/spoilage'), because),
+      ]);
+      expect(replies.map(({ status }) => status).sort()).toEqual([200, 409]);
+      const isAnswered = replies[0].status === 200;
+      const { answers: after } = submissionViewSchema.parse(
+        (await visitor.get(`policies/${policyId}/submission`)).body,
+      );
+      expect(after).toEqual({ ...before, employees: isAnswered ? 9 : 8 });
+      const { acceptedBecause } = itemOf(await review('northgale'), 'spoilage');
+      expect(acceptedBecause !== null).toBe(!isAnswered);
+      await visitor.delete(at('northgale', '/acceptances/spoilage')).expect(200);
+    }
   });
 });
 
 describe('a change after the decisions', () => {
-  const correct = async (itemId: ItemId, value: Policy[ItemId]) => {
-    const body = (await visitor.get(`policies/${policyId}`)).body as {
-      items: Record<ItemId, { value: unknown }>;
-    };
-    await visitor
-      .patch(`policies/${policyId}`, { itemId, read: body.items[itemId].value, value })
-      .expect(200);
-  };
-
   /** Every loss of Northgale accepted, so that nothing is open. */
   beforeEach(async () => {
     await save(bakeryAnswers);
-    const shown = await review('northgale');
-    for (const itemId of ['spoilage', 'water_backup', 'property_deductible'] as const) {
-      await visitor
-        .put(at('northgale', `/acceptances/${itemId}`), acceptanceOf(shown, itemId))
-        .expect(200);
-    }
+    await accept('northgale', 'spoilage', 'water_backup', 'property_deductible');
     expect((await review('northgale')).blocks).toEqual([]);
   });
 
@@ -461,8 +547,34 @@ describe('a change after the decisions', () => {
     await correct('spoilage', money(75_000));
     const after = await review('northgale');
     expect(open(after)).toEqual(['spoilage']);
-    // Kept to show the agent what was accepted before.
-    expect(itemOf(after, 'spoilage').acceptance?.current).toEqual(money(50_000));
+    expect(itemOf(after, 'spoilage').acceptedBecause).toBeNull();
+    // Setting it back must not bring the old acceptance back.
+    await correct('spoilage', money(50_000));
+    expect(open(await review('northgale'))).toEqual(['spoilage']);
+  });
+
+  it('of how much a loss matters opens it, although no amount changed', async () => {
+    await save({ answers: { property_below_ground: true } });
+    const after = await review('northgale');
+    expect(open(after)).toEqual(['water_backup']);
+    expect(itemOf(after, 'water_backup').finding.materiality).toBe('high');
+    await save({ answers: { property_below_ground: false } });
+    expect(open(await review('northgale'))).toEqual(['water_backup']);
+  });
+
+  it('that declines the client ends every acceptance, and a missing answer does not', async () => {
+    await save({ answers: { employees: null } });
+    await save({ answers: { employees: 8 } });
+    expect((await review('northgale')).blocks).toEqual([]);
+    await save({ answers: { sells_alcohol: true } });
+    await save({ answers: { sells_alcohol: false } });
+    expect(open(await review('northgale'))).toHaveLength(3);
+  });
+
+  it('keeps what it does not touch', async () => {
+    await save({ currentPremiumCents: 1_00 });
+    await correct('cyber', money(10_000));
+    expect(open(await review('northgale'))).toEqual([]);
   });
 
   it('of an answer opens what it makes worse, and changes the price', async () => {
@@ -474,8 +586,7 @@ describe('a change after the decisions', () => {
       offered: false,
       question: 'contents_value',
     });
-    const path = at('northgale', '/acceptances/contents');
-    await visitor.put(path, acceptanceOf(after, 'contents')).expect(200);
+    await accept('northgale', 'contents');
     await save({ answers: { contents_value: 120_000_00 } });
     expect(open(await review('northgale'))).toEqual(['contents']);
   });
@@ -483,6 +594,43 @@ describe('a change after the decisions', () => {
   it('of an endorsement opens a loss that was accepted at another value', async () => {
     const shown = quoted((await visitor.put(at('northgale', '/endorsements/spoilage_25k'))).body);
     expect(open(shown)).toEqual(['spoilage']);
+  });
+
+  describe('to a value that the carrier gave', () => {
+    const item = async () => itemOf(await review('ferrowick'), 'hired_non_owned_auto');
+    beforeEach(() =>
+      visitor.put(at('ferrowick', '/supplied/hired_non_owned_auto'), money(1_000_000)).expect(200),
+    );
+
+    it('asks for it again when the carrier would have other answers', async () => {
+      await save({ answers: { employees: 80 } });
+      const unclear = {
+        finding: { result: 'unclear' },
+        canSupply: true,
+        isSupplied: false,
+        suppliedBefore: money(1_000_000),
+      };
+      expect(await item()).toMatchObject(unclear);
+      // The old answer does not bring it back by itself either.
+      await save({ answers: { employees: 8 } });
+      expect(await item()).toMatchObject(unclear);
+      await visitor
+        .put(at('ferrowick', '/supplied/hired_non_owned_auto'), money(1_000_000))
+        .expect(200);
+      expect(await item()).toMatchObject({ isSupplied: true, suppliedBefore: null });
+    });
+
+    it('keeps it when only another carrier asks that, or an endorsement is added', async () => {
+      const [other] = (await save({ currentPremiumCents: 1 })).questions.filter(
+        ({ neededBy, type }) => !neededBy.includes('ferrowick') && type === 'yes_no',
+      );
+      if (!other) throw new Error('Ferrowick asks everything');
+      await save({ answers: { [other.id]: !answers[other.id] } });
+      expect(await item()).toMatchObject({ isSupplied: true });
+      const [endorsement] = carriers.find(({ id }) => id === 'ferrowick')?.endorsements ?? [];
+      await visitor.put(at('ferrowick', `/endorsements/${endorsement?.id ?? ''}`)).expect(200);
+      expect(await item()).toMatchObject({ isSupplied: true });
+    });
   });
 });
 
@@ -498,7 +646,7 @@ describe('who and what may ask', () => {
       other.get(at('northgale')),
       other.put(at('northgale', '/endorsements/spoilage_50k')),
       other.delete(at('northgale', '/endorsements/spoilage_50k')),
-      other.put(at('northgale', '/acceptances/spoilage'), acceptanceOf(shown, 'spoilage')),
+      other.put(at('northgale', '/acceptances/spoilage'), because),
       other.delete(at('northgale', '/acceptances/spoilage')),
       other.put(at('ferrowick', '/supplied/hired_non_owned_auto'), money(1)),
       other.delete(at('ferrowick', '/supplied/hired_non_owned_auto')),
@@ -509,7 +657,7 @@ describe('who and what may ask', () => {
 
   it('answers an unknown carrier, endorsement or item with a 4xx', async () => {
     await save(bakeryAnswers);
-    const body = acceptanceOf(await review('northgale'), 'spoilage');
+    const body = because;
     for (const [send, status] of [
       [visitor.get(at('nobody')), 404],
       [visitor.get(at('__proto__')), 404],
@@ -534,21 +682,30 @@ describe('who and what may ask', () => {
 
   it('refuses a body that is too big or has the wrong form', async () => {
     await save(bakeryAnswers);
-    const shown = await review('northgale');
     const path = at('northgale', '/acceptances/spoilage');
-    for (const reason of ['', '   ', '...', 'a'.repeat(501)]) {
-      await visitor.put(path, acceptanceOf(shown, 'spoilage', reason)).expect(400);
+    for (const reason of ['', ' '.repeat(20), '.'.repeat(20), 'Too short', 'a'.repeat(501)]) {
+      await visitor.put(path, { reason }).expect(400);
     }
     await visitor.put(path, {}).expect(400);
-    await visitor.put(path, { ...acceptanceOf(shown, 'spoilage'), extra: 1 }).expect(400);
+    await visitor.put(path, { ...because, extra: 1 }).expect(400);
     const huge = 'a'.repeat(200_000);
-    await visitor.put(path, acceptanceOf(shown, 'spoilage', huge)).expect(413);
+    await visitor.put(path, { reason: huge }).expect(413);
     await visitor
       .patch(`policies/${policyId}/submission`, { answers: { business_type: huge } })
       .expect(413);
     const many = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`q${i}`, 1]));
     await visitor.patch(`policies/${policyId}/submission`, { answers: many }).expect(400);
   });
+});
+
+it('answers 400 when a body is missing', async () => {
+  await save(bakeryAnswers);
+  for (const path of [
+    at('northgale', '/acceptances/spoilage'),
+    at('ferrowick', '/supplied/hired_non_owned_auto'),
+  ]) {
+    await visitor.putNothing(path).expect(400);
+  }
 });
 
 describe('another set of carriers', () => {

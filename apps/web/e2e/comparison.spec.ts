@@ -5,13 +5,17 @@ import { checkPage, watchCsp } from './page-checks.ts';
 test.beforeEach(({ page }) => watchCsp(page));
 
 /** A policy with every value confirmed as it was read. The pages for that have their own tests. */
+// Each confirmation names the revision that the one before it returned.
 async function confirmedPolicy(page: Page, sampleId: string) {
   await page.request.post('/api/v1/demo');
   const reply = await page.request.post('/api/v1/policies', { data: { sampleId } });
-  const { id, items } = (await reply.json()) as ReadPolicy;
+  const { id, items, ...read } = (await reply.json()) as ReadPolicy;
+  let { revision } = read;
   for (const [itemId, { value }] of Object.entries(items)) {
     const data = { itemId, read: value, value };
-    expect((await page.request.patch(`/api/v1/policies/${id}`, { data })).ok()).toBe(true);
+    const saved = await page.request.patch(`/api/v1/policies/${id}?revision=${revision}`, { data });
+    expect(saved.ok()).toBe(true);
+    ({ revision } = (await saved.json()) as ReadPolicy);
   }
   return `/policies/${id}`;
 }
@@ -63,6 +67,9 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   await checkPage(page);
 
   await button(page, 'Use example answers').click();
+  await expect(button(page, 'Replace my answers')).toBeFocused();
+  await checkPage(page);
+  await button(page, 'Replace my answers').click();
   await expect(page.getByText('17 of 17 questions answered')).toBeVisible();
   await expect(page.getByText('17 questions instead of 33')).toBeVisible();
   await button(page, 'See the quotes').click();
@@ -72,7 +79,8 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   await expect(card(page, 'Brindlemoor')).toContainText('$3,714 a year$238 more than today');
   await expect(card(page, 'Ferrowick')).toContainText('$3,083 a year$393 less than today');
   await expect(card(page, 'Northgale')).toContainText('$2,576 a year$900 less than today');
-  await expect(card(page, 'Northgale')).toContainText('$50,000 today, $10,000 in this quote');
+  await expect(card(page, 'Northgale')).toContainText(/Spoilage.*\$50,000.*\$10,000/);
+  await expect(card(page, 'Northgale')).toContainText('Restore for $185 a year.');
   await fits(page);
 
   // The waiting period is better at Brindlemoor, and nothing is open there.
@@ -91,17 +99,20 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   await button(page, 'Add: Spoilage increased to $50,000').click();
   await expect(page.getByRole('status').first()).toContainText('The price is now $2,761 a year');
   await expect(page.getByRole('heading', { name: 'Water backup' })).toBeFocused();
-  await button(page, 'Add: Property deductible lowered to $1,000').click();
-  await expect(page.getByRole('heading', { name: 'Water backup' })).toBeFocused();
   await button(page, 'Ask the client to accept this: Water backup').click();
   const reason = page.getByRole('textbox', { name: 'Why is this acceptable for the client?' });
   await expect(reason).toBeFocused();
   await reason.fill('Nothing is kept below ground.');
   await checkPage(page);
   await page.getByRole('button', { name: 'Ask the client to accept', exact: true }).click();
+  const deductible = page.getByRole('heading', { name: 'Property deductible' });
+  await expect(deductible).toBeFocused();
+  await expect(deductible).toBeInViewport();
+  await button(page, 'Add: Property deductible lowered to $1,000').click();
   const ready = page.getByRole('region', { name: 'Ready for the client to review and sign' });
   await expect(ready).toBeFocused();
   await expect(ready).toBeInViewport();
+  await expect(page.getByText('$2,901').first()).toBeVisible();
   await fits(page);
 
   await button(page, 'Withdraw: Water backup').click();
@@ -150,7 +161,10 @@ test('declines and missing answers stay with their own carrier', async ({ page }
   await expect(card(page, 'Northgale')).toContainText('that sell or serve alcohol');
 });
 
-test('a corrected policy value opens an accepted loss again', async ({ page }) => {
+test('a corrected policy value opens an accepted loss again, also for an old window', async ({
+  page,
+  context,
+}) => {
   const policy = await confirmedPolicy(page, 'juniper-street-bakery');
   await page.goto(`${policy}/questions`);
   await button(page, 'Use example answers').click();
@@ -160,6 +174,10 @@ test('a corrected policy value opens an accepted loss again', async ({ page }) =
   await page.getByRole('textbox').fill('The client sells out every day.');
   await page.getByRole('button', { name: 'Ask the client to accept', exact: true }).click();
   await expect(button(page, 'Withdraw: Spoilage')).toBeVisible();
+  const old = await context.newPage();
+  await old.goto(`${policy}/quotes/northgale`);
+  await button(old, 'Ask the client to accept this: Water backup').click();
+  await old.getByRole('textbox').fill('Nothing is kept below ground.');
 
   await page.goto(`${policy}#spoilage`);
   await button(page, 'Change').click();
@@ -168,8 +186,111 @@ test('a corrected policy value opens an accepted loss again', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
   await page.getByRole('link', { name: 'Quotes' }).click();
   await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
-  await expect(page.getByText(/Open again: a value changed/)).toBeVisible();
+  await expect(button(page, 'Ask the client to accept this: Spoilage')).toBeVisible();
   await expect(button(page, 'Withdraw: Spoilage')).toHaveCount(0);
+
+  // The old window still shows the accepted loss. Its decision is refused, and it catches up.
+  await old.getByRole('button', { name: 'Ask the client to accept', exact: true }).click();
+  await expect(old.getByText(/^Not saved, because something about this client/)).toBeVisible();
+  await expect(old.getByRole('textbox')).toHaveValue('Nothing is kept below ground.');
+  await expect(button(old, 'Withdraw: Spoilage')).toHaveCount(0);
+  await expect(card(old, 'Spoilage').first()).toContainText('$75,000');
+});
+
+test('a policy that is silent about a value can still become ready', async ({ page }) => {
+  const policy = await confirmedPolicy(page, 'fernhollow-books');
+  await page.goto(`${policy}/questions`);
+  const choose = (question: string | RegExp, answer: string) =>
+    page
+      .getByRole('radiogroup', { name: question })
+      .getByRole('radio', { name: answer, exact: true })
+      .check();
+  const fill = (question: string | RegExp, answer: string) =>
+    page.getByRole('textbox', { name: question }).fill(answer);
+  await choose('What kind of business is it?', 'Retail store');
+  await expect(page.getByRole('radiogroup', { name: 'Is food deep-fried on site?' })).toHaveCount(
+    0,
+  );
+  await fill('How many full years has the client been in business?', '6');
+  await fill('What were total sales in the last 12 months?', '410,000');
+  await fill('What would it cost to replace all equipment', '90,000');
+  await fill('How many insurance claims', '1');
+  await fill('How many trips a week', '0');
+  await fill('How many people work for the business?', '4');
+  await choose('Does the business rent all of its premises?', 'Yes');
+  for (const question of [
+    /card payments/,
+    /alcohol/,
+    /Would work stop/,
+    /below ground/,
+    /markets/,
+  ]) {
+    await choose(question, 'No');
+  }
+  await fill(/refrigerated and frozen/, '0');
+  await button(page, 'See the quotes').click();
+  await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
+
+  const silent = card(page, 'Business income waiting period');
+  await expect(silent).toContainText('Unclear');
+  await expect(silent).toContainText('The current policy does not say');
+  await checkPage(page);
+  await button(page, 'Add: Property deductible lowered to $1,000').click();
+  // Nobody has to invent a value: the client accepts in writing what the policy leaves open.
+  for (const item of [
+    'Business income waiting period',
+    'Water backup',
+    'Cyber incident',
+    'Hired and non-owned auto',
+  ]) {
+    await expect(page.getByRole('heading', { name: item, exact: true })).toBeFocused();
+    await button(page, `Ask the client to accept this: ${item}`).click();
+    await page.getByRole('textbox').fill('The old policy is silent. The client knows this quote.');
+    await page.getByRole('button', { name: 'Ask the client to accept', exact: true }).click();
+  }
+  await expect(page.getByText('Ready for the client to review and sign')).toBeVisible();
+  await expect(page.getByText('The client has to accept 4 changes in writing:')).toBeVisible();
+  await expect(silent).toContainText('Unclear');
+  await checkPage(page);
+});
+
+test('what has the focus is never out of sight', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  const policy = await confirmedPolicy(page, 'juniper-street-bakery');
+  await page.goto(`${policy}/questions`);
+  await button(page, 'Use example answers').click();
+  await button(page, 'See the quotes').click();
+  await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
+  // On a narrow page the bar at the bottom must not lie over it.
+  await page.setViewportSize({ width: 768, height: 700 });
+  await page.getByRole('heading', { level: 1 }).click();
+  const bar = page.getByRole('link', { name: 'Next one' });
+  let reached = 0;
+  while (reached < 50 && !(await bar.evaluate((link) => link === document.activeElement))) {
+    await page.keyboard.press('Tab');
+    const isCovered = await page.evaluate(() => {
+      const focused = document.activeElement;
+      const cover = document.querySelector('.review-bar');
+      if (!focused || !cover || cover.contains(focused)) return false;
+      return focused.getBoundingClientRect().bottom > cover.getBoundingClientRect().top;
+    });
+    expect(isCovered, await page.locator(':focus').innerText()).toBe(false);
+    reached++;
+  }
+  expect(reached).toBeGreaterThan(8);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const [item, next] of [
+    ['Spoilage', 'Water backup'],
+    ['Water backup', 'Property deductible'],
+  ] as const) {
+    await button(page, `Ask the client to accept this: ${item}`).click();
+    await page.getByRole('textbox').fill('The client agreed to this by phone.');
+    await page.getByRole('button', { name: 'Ask the client to accept', exact: true }).click();
+    const heading = page.getByRole('heading', { name: next, exact: true });
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('the pages say what is wrong when there is nothing to compare', async ({ page }) => {

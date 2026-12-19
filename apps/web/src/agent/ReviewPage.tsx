@@ -1,11 +1,11 @@
-import type { ReviewItem, ReviewView } from '@parity/contracts';
-import { catalogue, type ItemId } from '@parity/coverage';
+import type { AgentBlock, ReviewItem, ReviewView } from '@parity/contracts';
+import { labelOf, type ItemId } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { decide, getReview, messageOf, RequestError, sessionEnded, type Decision } from '../api';
+import { decide, getReview, messageOf, sessionEnded, type Decision } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { allSaved } from './drafts';
@@ -14,7 +14,16 @@ import { LoadProblem } from './LoadProblem';
 import { NoQuote } from './NoQuote';
 import { alwaysFresh } from './queries';
 import { Steps } from './Steps';
-import { changeText, describe, differenceText, dollars, plural, resultText } from './wording';
+import {
+  afterReload,
+  changeText,
+  describe,
+  differenceText,
+  dollars,
+  hasCoverage,
+  plural,
+  resultText,
+} from './wording';
 
 const reviewKey = (policyId: string, carrierId: string) => ['review', policyId, carrierId];
 
@@ -43,7 +52,12 @@ export function ReviewPage() {
         <PageTitle className="page-title">{carrier.name}’s quote</PageTitle>
       </header>
       {result.status === 'quoted' ? (
-        <Review key={`${id}/${carrierId}`} view={data} quoted={result} />
+        <Review
+          key={`${id}/${carrierId}`}
+          view={data}
+          quoted={result}
+          isReloadFailed={review.isRefetchError}
+        />
       ) : (
         <NoQuote policyId={id} result={result} onRetry={() => void review.refetch()} />
       )}
@@ -69,38 +83,53 @@ interface Made {
   itemId?: ItemId;
 }
 
-function Review({ view, quoted }: { view: ReviewView; quoted: Quoted }) {
-  const { policyId, carrier } = view;
+interface ReviewProps {
+  view: ReviewView;
+  quoted: Quoted;
+  isReloadFailed: boolean;
+}
+
+function Review({ view, quoted, isReloadFailed }: ReviewProps) {
+  const { policyId, carrier, revision } = view;
   const queryClient = useQueryClient();
   const key = reviewKey(policyId, carrier.id);
   const open = openItems(quoted);
   const [news, setNews] = useState('');
-  /** The element to go to once it is on the page. */
-  const goTo = useRef<string | null>(null);
+  /** The element to go to, once the page shows the state that the decision led to. */
+  const goTo = useRef<{ id: string; revision: number } | null>(null);
 
   const decision = useMutation({
-    mutationFn: ({ made }: Made) => decide(policyId, carrier.id, made),
-    // One after the other, so that an old reply never replaces a newer one.
-    scope: { id: key.join('/') },
+    mutationFn: ({ made }: Made) => decide(policyId, carrier.id, revision, made),
     onSuccess: async (updated, { made, itemId }) => {
       // A reload that started earlier would bring the old state back.
       await queryClient.cancelQueries({ queryKey: key });
       queryClient.setQueryData(key, updated);
+      // The policy page has to load the new revision.
+      queryClient.removeQueries({ queryKey: ['policy', policyId] });
       if (updated.result.status !== 'quoted') return;
-      goTo.current = nextItem(quoted, updated.result, itemId) ?? 'ready';
+      const id = nextItem(quoted, updated.result, itemId) ?? 'ready';
+      goTo.current = { id, revision: updated.revision };
       setNews(newsOf(made, quoted, updated.result));
     },
-    onError: (error) => {
-      // The page shows something that is no longer true, or the demo has ended.
-      if (error instanceof RequestError && error.status !== 0) {
-        void queryClient.invalidateQueries({ queryKey: key });
-      }
-    },
+    // The page shows something that is no longer true, or the demo has ended. Waits for the newest state
+    // before it says what happened.
+    onError: () => queryClient.invalidateQueries({ queryKey: key }),
   });
+  const decideNow = async (change: Made) => {
+    // A second decision would be about a state that the first one is just changing.
+    if (decision.isPending) return false;
+    try {
+      await decision.mutateAsync(change);
+      return true;
+    } catch {
+      return false; // the message is on the page
+    }
+  };
 
   // After every render, because the new state can arrive one render later than the reply.
   useEffect(() => {
-    const target = goTo.current && document.getElementById(goTo.current);
+    if (!goTo.current || revision < goTo.current.revision) return;
+    const target = document.getElementById(goTo.current.id);
     if (!target) return;
     goTo.current = null;
     target.scrollIntoView({ block: 'start' });
@@ -111,13 +140,26 @@ function Review({ view, quoted }: { view: ReviewView; quoted: Quoted }) {
   const unchanged = quoted.items.filter(isUnchanged);
   const { made, itemId: madeFor } = decision.variables ?? {};
   const pending = decision.isPending ? made : undefined;
-  const error = decision.isError ? messageOf(decision.error) : undefined;
+  const error = decision.isError
+    ? (isReloadFailed ? messageOf : afterReload)(decision.error)
+    : undefined;
+  // The item or the endorsement may be gone from the newest state.
+  const hasPlace = madeFor
+    ? different.some(({ finding }) => finding.itemId === madeFor)
+    : quoted.endorsements.some(({ id }) => id === made?.id);
+  const quoteOf = new Map(quoted.items.map(({ finding }) => [finding.itemId, finding.quote]));
+  const valueOf = (itemId: ItemId) => quoteOf.get(itemId) ?? { status: 'unknown' as const };
 
   return (
     <>
       <p className="visually-hidden" role="status">
         {news}
       </p>
+      {error && !hasPlace && (
+        <p className="field-error review-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="review">
         <aside className="review-aside" aria-label="This quote">
           <p className="quote-price">
@@ -153,8 +195,9 @@ function Review({ view, quoted }: { view: ReviewView; quoted: Quoted }) {
                       size="small"
                       aria-label={`Remove: ${label}`}
                       loading={pending?.id === id}
+                      disabled={pending !== undefined && pending.id !== id}
                       onClick={() => {
-                        decision.mutate({ made: { kind: 'endorsements', id, undo: true } });
+                        void decideNow({ made: { kind: 'endorsements', id, undo: true } });
                       }}
                     >
                       Remove
@@ -182,9 +225,9 @@ function Review({ view, quoted }: { view: ReviewView; quoted: Quoted }) {
                   'itemId' in block ? (
                     <li key={block.itemId}>
                       <a href={`#${block.itemId}`} onClick={jump}>
-                        {catalogue[block.itemId].label}
+                        {labelOf(block.itemId)}
                       </a>{' '}
-                      {block.rule === 'value_unclear' ? 'needs a value' : 'is worse than today'}
+                      {blockText(quoted, block)}
                     </li>
                   ) : (
                     <li key={block.rule}>The price of this quote is not valid.</li>
@@ -202,11 +245,6 @@ function Review({ view, quoted }: { view: ReviewView; quoted: Quoted }) {
                 ? 'No item differs from today'
                 : `${plural(different.length, 'difference')}, most serious first`}
             </h2>
-            {different.length > 0 && (
-              <p className="section-note">
-                The reasons are worded for the client, so “you” is them.
-              </p>
-            )}
             <ul className="findings">
               {different.map((item) => (
                 <FindingCard
@@ -215,14 +253,10 @@ function Review({ view, quoted }: { view: ReviewView; quoted: Quoted }) {
                   policyId={policyId}
                   carrierName={carrier.name}
                   isOpen={open.includes(item.finding.itemId)}
+                  hasCoverage={hasCoverage(item.finding.itemId, valueOf)}
                   pending={pending}
                   error={madeFor === item.finding.itemId ? error : undefined}
-                  onDecide={(made) =>
-                    decision.mutateAsync({ made, itemId: item.finding.itemId }).then(
-                      () => true,
-                      () => false,
-                    )
-                  }
+                  onDecide={(made) => decideNow({ made, itemId: item.finding.itemId })}
                 />
               ))}
             </ul>
@@ -234,7 +268,7 @@ function Review({ view, quoted }: { view: ReviewView; quoted: Quoted }) {
               <ul>
                 {unchanged.map(({ finding: { itemId, result, current, quote, reason } }) => (
                   <li key={itemId}>
-                    <strong>{catalogue[itemId].label}</strong>
+                    <strong>{labelOf(itemId)}</strong>
                     <span>
                       {result === 'same'
                         ? `${describe(itemId, quote)}, as today`
@@ -273,27 +307,31 @@ function unchangedText(items: readonly ReviewItem[]): string {
     .join(', ');
 }
 
+/** Why an item is open, in a few words. */
+function blockText({ items }: Quoted, block: AgentBlock & { itemId: ItemId }): string {
+  if (block.rule === 'value_unclear') return 'needs a value';
+  const result = items.find(({ finding }) => finding.itemId === block.itemId)?.finding.result;
+  return result === 'unclear' ? 'is not known today' : 'is worse than today';
+}
+
 /** What the client will see next. Sending it to them is a later step. */
 function Ready({ quoted }: { quoted: Quoted }) {
-  const accepted = quoted.items.filter(
-    ({ finding, acceptance }) =>
-      acceptance && (finding.result === 'lost' || finding.result === 'reduced'),
-  );
+  const accepted = quoted.items.filter(({ acceptedBecause }) => acceptedBecause !== null);
   return (
     <section id="ready" tabIndex={-1} className="ready" aria-labelledby="ready-title">
       <h2 id="ready-title" className="aside-title">
         <StatusLabel tone="good">Ready for the client to review and sign</StatusLabel>
       </h2>
       {accepted.length === 0 ? (
-        <p>There is no lost or reduced cover for the client to accept.</p>
+        <p>There is no lost or reduced coverage for the client to accept.</p>
       ) : (
         <>
-          <p>The client has to accept {plural(accepted.length, 'loss', 'losses')} in writing:</p>
+          <p>The client has to accept {plural(accepted.length, 'change')} in writing:</p>
           <ul className="blocks">
             {accepted.map(({ finding: { itemId } }) => (
               <li key={itemId}>
                 <a href={`#${itemId}`} onClick={jump}>
-                  {catalogue[itemId].label}
+                  {labelOf(itemId)}
                 </a>
               </li>
             ))}
@@ -343,7 +381,7 @@ function newsOf(made: Decision, before: Quoted, after: Quoted): string {
 function done(made: Decision): string {
   if (made.kind === 'endorsements')
     return 'undo' in made ? 'Endorsement removed.' : 'Endorsement added.';
-  const { label } = catalogue[made.id];
+  const label = labelOf(made.id);
   if (made.kind === 'acceptances') {
     return 'undo' in made
       ? `${label}: the client is no longer asked to accept this.`

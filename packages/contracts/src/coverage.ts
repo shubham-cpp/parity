@@ -10,12 +10,16 @@ import {
   type Value,
 } from '@parity/coverage';
 import { z } from 'zod';
+import { maxCents } from './answers.js';
 
 function statedSchema(item: CoverageItem): z.ZodType {
   switch (item.type) {
     case 'money':
       // A limit of nothing is `not_included`. A deductible of nothing is a real, stated value.
-      return item.better === 'lower' ? z.int().nonnegative() : z.int().positive();
+      return z
+        .int()
+        .min(item.better === 'lower' ? 0 : 1)
+        .max(maxCents);
     case 'months':
       return z.int().positive();
     case 'hours':

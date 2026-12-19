@@ -30,7 +30,7 @@ beforeEach(async () => {
 });
 
 /** Everything that belongs to a workspace. */
-const collections = ['workspaces', 'policies', 'submissions', 'reviews'];
+const collections = ['workspaces', 'policies'];
 
 const cookieOf = (response: request.Response) => response.get('Set-Cookie')?.[0] ?? '';
 

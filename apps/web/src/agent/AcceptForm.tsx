@@ -1,57 +1,94 @@
-import { catalogue, hasText, type ItemId } from '@parity/coverage';
+import { reasonLength, type ReviewItem } from '@parity/contracts';
+import { hasText, labelOf } from '@parity/coverage';
 import { Button, Input } from 'antd';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { changeText, materialityText, plural } from './wording';
 
 interface Props {
-  itemId: ItemId;
+  item: ReviewItem;
   title: string;
-  /** The reason from before, when a changed value opened the item again. */
-  initial: string;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
   saving: boolean;
-  onSubmit: (reason: string) => Promise<boolean>;
+  /** Whether another decision is being saved. */
+  disabled: boolean;
+  onSubmit: (reason: string) => void;
 }
 
-const MAX_LENGTH = 500;
-
 /** Asks for the reason that the client will read before accepting a loss. */
-export function AcceptForm({ itemId, title, initial, saving, onSubmit }: Props) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [reason, setReason] = useState(initial);
-  const [tried, setTried] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
+export function AcceptForm(props: Props) {
+  const { item, title, isOpen, onOpenChange, saving, disabled, onSubmit } = props;
+  const label = labelOf(item.finding.itemId);
   const opener = useRef<HTMLButtonElement>(null);
-  const closed = useRef(false);
-  const isMissing = tried && !hasText(reason);
+  const wasOpen = useRef(false);
 
-  // The focus follows the agent into the form, and back to the button after Cancel.
+  // The focus goes back to the button after Cancel.
   useEffect(() => {
-    if (isOpen) form.current?.querySelector('textarea')?.focus();
-    else if (closed.current) opener.current?.focus();
-    closed.current = isOpen;
+    if (!isOpen && wasOpen.current) opener.current?.focus();
+    wasOpen.current = isOpen;
   }, [isOpen]);
 
-  if (!isOpen) {
+  if (isOpen) {
     return (
-      <div className="resolve-part">
-        <h4>{title}</h4>
-        <Button
-          ref={opener}
-          aria-label={`Ask the client to accept this: ${catalogue[itemId].label}`}
-          onClick={() => {
-            setIsOpen(true);
-          }}
-        >
-          Ask the client to accept this
-        </Button>
-      </div>
+      <Reason
+        item={item}
+        saving={saving}
+        disabled={disabled}
+        onSubmit={onSubmit}
+        onCancel={() => {
+          onOpenChange(false);
+        }}
+      />
     );
   }
+  return (
+    <div className="resolve-part">
+      <h4>{title}</h4>
+      <Button
+        ref={opener}
+        aria-label={`Ask the client to accept this: ${label}`}
+        onClick={() => {
+          onOpenChange(true);
+        }}
+      >
+        Ask the client to accept this
+      </Button>
+    </div>
+  );
+}
+
+type ReasonProps = Pick<Props, 'item' | 'saving' | 'disabled' | 'onSubmit'> & {
+  onCancel: () => void;
+};
+
+function Reason({ item, saving, disabled, onSubmit, onCancel }: ReasonProps) {
+  const { itemId } = item.finding;
+  const [reason, setReason] = useState('');
+  const [tried, setTried] = useState(false);
+  /** What the reason is being written about. The page can load something newer meanwhile. */
+  const [about, setAbout] = useState(item);
+  const before = factsOf(about).filter((fact) => !factsOf(item).includes(fact));
+  const now = factsOf(item).filter((fact) => !factsOf(about).includes(fact));
+  const isOutdated =
+    !saving && before.length + now.length > 0 && item.acceptedBecause !== reason.trim();
+  const form = useRef<HTMLFormElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const error = tried ? problemOf(reason) : undefined;
+
+  const focusText = () => form.current?.querySelector('textarea')?.focus();
+  useEffect(() => {
+    focusText();
+  }, []);
+  // The button that had the focus goes away.
+  useEffect(() => {
+    if (isOutdated && document.activeElement === document.body) next.current?.focus();
+  }, [isOutdated]);
 
   function submit(event: SyntheticEvent) {
     event.preventDefault();
     setTried(true);
-    if (hasText(reason)) void onSubmit(reason);
-    else form.current?.querySelector('textarea')?.focus();
+    if (problemOf(reason) || isOutdated) focusText();
+    else if (!disabled) onSubmit(reason);
   }
 
   return (
@@ -60,35 +97,72 @@ export function AcceptForm({ itemId, title, initial, saving, onSubmit }: Props) 
       <Input.TextArea
         id={`${itemId}-reason`}
         value={reason}
-        maxLength={MAX_LENGTH}
+        maxLength={reasonLength.max}
         rows={3}
-        status={isMissing ? 'error' : ''}
-        aria-invalid={isMissing ? true : undefined}
-        aria-describedby={`${itemId}-reason-help${isMissing ? ` ${itemId}-reason-error` : ''}`}
+        status={error ? 'error' : ''}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={`${itemId}-reason-help${error ? ` ${itemId}-reason-error` : ''}`}
         onChange={(event) => {
           setReason(event.target.value);
         }}
       />
-      {isMissing && (
+      {error && (
         <p id={`${itemId}-reason-error`} className="field-error">
-          Enter a reason.
+          {error}
         </p>
       )}
       <p id={`${itemId}-reason-help`} className="section-note">
         The client reads this before signing.
       </p>
+      <div role="alert">
+        {isOutdated && (
+          <div className="accept-outdated">
+            <p>
+              <strong>This changed while you were writing.</strong> Your reason is kept, but not
+              saved.
+            </p>
+            {before.length > 0 && <p>Before: {before.join(' ')}</p>}
+            <p>Now: {now.join(' ')}</p>
+          </div>
+        )}
+      </div>
       <div className="item-actions">
-        <Button type="primary" htmlType="submit" loading={saving}>
-          Ask the client to accept
-        </Button>
-        <Button
-          onClick={() => {
-            setIsOpen(false);
-          }}
-        >
-          Cancel
-        </Button>
+        {isOutdated ? (
+          <Button
+            ref={next}
+            onClick={() => {
+              setAbout(item);
+              focusText();
+            }}
+          >
+            Use my reason for this
+          </Button>
+        ) : (
+          <Button type="primary" htmlType="submit" loading={saving} disabled={disabled}>
+            Ask the client to accept
+          </Button>
+        )}
+        <Button onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
+}
+
+function problemOf(reason: string): string | undefined {
+  if (!hasText(reason)) return 'Enter a reason.';
+  const missing = reasonLength.min - reason.trim().length;
+  return missing > 0
+    ? `Say a little more: at least ${plural(missing, 'more character')}.`
+    : undefined;
+}
+
+/** Everything that the reason is about, in sentences. */
+function factsOf({ finding, acceptedBecause }: ReviewItem): string[] {
+  const { itemId, current, quote, materiality, reason } = finding;
+  return [
+    `${changeText(itemId, current, quote)}.`,
+    `${materialityText[materiality]}.`,
+    reason,
+    acceptedBecause ? `Accepted with the reason “${acceptedBecause}”.` : 'Not accepted yet.',
+  ];
 }

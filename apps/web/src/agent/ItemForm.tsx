@@ -1,3 +1,4 @@
+import { maxCents } from '@parity/contracts';
 import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
 import { Button, Form, Input, Radio } from 'antd';
 import { useEffect, useRef } from 'react';
@@ -7,9 +8,12 @@ import { notIncludedLabel } from './wording';
 interface Props {
   itemId: ItemId;
   initial: Value | null;
+  /** False for a term whose coverage is there: it then has a value, even if nobody knows it. */
+  canBeAbsent: boolean;
   /** Whether the agent just asked for this form. */
   autoFocus: boolean;
   saving: boolean;
+  disabled?: boolean;
   error: string | undefined;
   question?: string;
   /** The answer for a value that cannot be found. Null when there has to be a value. */
@@ -27,8 +31,10 @@ interface Fields {
 export function ItemForm({
   itemId,
   initial,
+  canBeAbsent,
   autoFocus,
   saving,
+  disabled = false,
   error,
   question = 'What does the policy say?',
   unknownLabel = 'I cannot tell from this policy',
@@ -52,7 +58,10 @@ export function ItemForm({
       layout="vertical"
       requiredMark={false}
       scrollToFirstError={{ focus: true }}
-      initialValues={toFields(item, initial)}
+      initialValues={toFields(
+        item,
+        initial?.status === 'not_included' && !canBeAbsent ? null : initial,
+      )}
       onFinish={(fields) => {
         onConfirm(toValue(item, fields));
       }}
@@ -68,7 +77,7 @@ export function ItemForm({
           className="answers"
           options={[
             ...statedOptions(item),
-            { value: 'not_included', label: notIncludedLabel(itemId) },
+            ...(canBeAbsent ? [{ value: 'not_included', label: notIncludedLabel(itemId) }] : []),
             ...(unknownLabel ? [{ value: 'unknown', label: unknownLabel }] : []),
           ]}
         />
@@ -102,7 +111,7 @@ export function ItemForm({
           {error}
         </p>
       )}
-      <Button type="primary" htmlType="submit" loading={saving}>
+      <Button type="primary" htmlType="submit" loading={saving} disabled={disabled}>
         {submitLabel}
       </Button>
     </Form>
@@ -134,7 +143,8 @@ function toValue(item: CoverageItem, { answer, amount }: Fields): Value {
 
 /** In the item's own unit, so cents for money. Undefined when it is not a valid amount. */
 function parseAmount(item: CoverageItem, text = ''): number | undefined {
-  const amount = item.type === 'money' ? parseDollars(text, 12) : parseWhole(text, 4);
+  const amount = item.type === 'money' ? parseDollars(text, 10) : parseWhole(text, 4);
+  if (amount === undefined || amount > maxCents) return undefined;
   return amount === 0 && !allowsZero(item) ? undefined : amount;
 }
 
@@ -142,7 +152,10 @@ function parseAmount(item: CoverageItem, text = ''): number | undefined {
 const allowsZero = (item: CoverageItem) => 'better' in item && item.better === 'lower';
 
 function amountRule(item: CoverageItem): string {
-  const kind = item.type === 'money' ? 'an amount in dollars, such as 25,000' : 'a whole number';
+  const kind =
+    item.type === 'money'
+      ? 'an amount in dollars, such as 25,000, up to 1 billion'
+      : 'a whole number';
   return allowsZero(item)
     ? `Enter ${kind}. Use 0 if there is none.`
     : `Enter ${kind}. It must be more than 0.`;

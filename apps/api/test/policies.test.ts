@@ -132,11 +132,15 @@ describe('adding a policy', () => {
       [
         '__v',
         '_id',
+        'answers',
         'confirmed',
+        'currentPremiumCents',
         'expiresAt',
         'extracted',
         'origin',
         'pages',
+        'revision',
+        'reviews',
         'sha256',
         'title',
         'workspaceId',
@@ -145,7 +149,7 @@ describe('adding a policy', () => {
     expect(JSON.stringify(stored)).not.toContain('%PDF');
   });
 
-  it('recognises a sample that was downloaded and uploaded again', async () => {
+  it('recognizes a sample that was downloaded and uploaded again', async () => {
     const visitor = await Visitor.withDemo(await api());
     const response = await visitor.upload(bakery.pdf).expect(201);
     expect(policyViewSchema.parse(response.body).title).toBe('Juniper Street Bakery');
@@ -596,7 +600,7 @@ describe('confirming', () => {
     };
     const stored = async () =>
       readPolicySchema.parse((await visitor.get(`policies/${policy.id}`)).body).items;
-    return { policy, send, confirm, stored };
+    return { visitor, policy, send, confirm, stored };
   }
   const openItems = (items: PolicyItems) =>
     itemIds.filter((itemId) => items[itemId].confirmed === null);
@@ -665,10 +669,25 @@ describe('confirming', () => {
     expect(back.items.contents.confirmed).toMatchObject({ how: 'accepted' });
   });
 
-  it('keeps every confirmation when several requests arrive together', async () => {
-    const { confirm, stored } = await bakeryPolicy();
-    await Promise.all(itemIds.map(async (itemId) => confirm(itemId)));
-    expect(openItems(await stored())).toEqual([]);
+  it('takes one of several changes to the same state, and says so to the others', async () => {
+    const { policy, send, stored } = await bakeryPolicy();
+    const replies = await Promise.all(
+      itemIds.map(async (itemId) => send(confirmation(policy, itemId))),
+    );
+    const refused = replies.filter(({ status }) => status === 409);
+    expect(refused).toHaveLength(itemIds.length - 1);
+    expect(refused[0]?.body).toMatchObject({ error: { code: 'CASE_CHANGED' } });
+    const saved = replies.findIndex(({ status }) => status === 200);
+    expect(openItems(await stored())).toEqual(itemIds.filter((_, index) => index !== saved));
+  });
+
+  it('refuses a change that does not say which state it is about', async () => {
+    const { policy, visitor, stored } = await bakeryPolicy();
+    for (const query of ['?', '?revision=', '?revision=-1', '?revision=0&revision=0']) {
+      const path = `policies/${policy.id}${query}`;
+      expect((await visitor.patch(path, confirmation(policy, 'contents'))).status).toBe(400);
+    }
+    expect(openItems(await stored())).toEqual(itemIds);
   });
 
   it('gives the policy to compare only once every item is confirmed', async () => {
@@ -697,6 +716,7 @@ describe('confirming', () => {
     const { policy, send } = await bakeryPolicy();
     for (const body of [
       confirmation(policy, 'contents', { status: 'stated', value: -1 }),
+      confirmation(policy, 'contents', { status: 'stated', value: 1_000_000_001_00 }),
       confirmation(policy, 'contents', { status: 'stated', value: 'replacement_cost' }),
       confirmation(policy, 'valuation', { status: 'stated', value: 100 }),
       confirmation(policy, 'contents', { status: 'stated' }),

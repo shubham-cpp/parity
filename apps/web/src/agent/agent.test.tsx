@@ -93,6 +93,7 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
     id: 'p1',
     title: 'Juniper Street Bakery',
     expiresAt: '2026-12-20T12:00:00.000Z',
+    revision: 3,
     origin: origin ?? { kind: 'recorded', because: 'no_key', model: 'some-model' },
     pages,
     items,
@@ -210,7 +211,7 @@ it('shows why a value was refused, marks its source, and needs a choice', async 
   await openPolicy();
   fireEvent.click(row(/^Water backup.*Unknown.*Refused/));
   aMomentLater();
-  expect(screen.getByText(/names another cover and not this one/)).toBeTruthy();
+  expect(screen.getByText(/names another coverage and not this one/)).toBeTruthy();
   expect(screen.getByText('$50,000', { selector: 'strong' })).toBeTruthy();
   expect(document.querySelector('mark')?.textContent).toBe('Spoilage $50,000');
   expect(screen.getAllByRole<HTMLInputElement>('radio').some(({ checked }) => checked)).toBe(false);
@@ -305,7 +306,7 @@ it('says that a file without any item does not look like a policy', async () => 
 
 it('keeps what was typed when saving fails, and says why', async () => {
   await openPolicy();
-  fireEvent.click(row(/^Contents/));
+  fireEvent.click(row(/^Business personal property/));
   fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
   const amount = await screen.findByRole<HTMLInputElement>('textbox');
   fireEvent.change(amount, { target: { value: '7' } });
@@ -313,6 +314,84 @@ it('keeps what was typed when saving fails, and says why', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   expect(await screen.findByText('Please try again shortly.')).toBeTruthy();
   expect(amount.value).toBe('7');
+});
+
+it('wants an explicit choice before it believes that something is not covered', async () => {
+  const view = policyView();
+  Object.assign(view.items.cyber, { value: { status: 'not_included' } });
+  await openPolicy(view);
+  fireEvent.click(row(/^Cyber incident.*Not covered/));
+  expect(screen.getByText(/a loss stays hidden/)).toBeTruthy();
+  aMomentLater();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText('Choose an answer.');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  fetchMock.mockResolvedValueOnce(Response.json(view));
+  fireEvent.click(screen.getByRole('radio', { name: 'Not covered' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => {
+    expect(sentBody(1)).toMatchObject({ value: { status: 'not_included' } });
+  });
+});
+
+it('offers "Does not apply" for a term only when its coverage is not there', async () => {
+  const spoilage = { status: 'not_included' } as const;
+  for (const [values, count] of [
+    [{}, 2],
+    [{ spoilage }, 3],
+  ] as const) {
+    await openPolicy(policyView(values));
+    fireEvent.click(row(/^Spoilage deductible/));
+    fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+    expect(screen.getAllByRole('radio')).toHaveLength(count);
+    expect(screen.queryAllByRole('radio', { name: 'Does not apply' })).toHaveLength(count - 2);
+    cleanup();
+  }
+});
+
+it('refuses more than a billion dollars, as the API does', async () => {
+  await openPolicy();
+  fireEvent.click(row(/^Water backup/));
+  fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));
+  const amount = await screen.findByRole('textbox', { name: 'Amount in dollars' });
+  fireEvent.change(amount, { target: { value: '1,000,000,001' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText(/up to 1 billion/);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it.for<[string, () => Promise<Response>, RegExp]>([
+  [
+    'another window was faster',
+    () => Promise.resolve(refusal(409, 'CASE_CHANGED', 'Nothing was saved.')),
+    /^Not saved, because something about this client was changed/,
+  ],
+  [
+    'no reply came',
+    () => Promise.reject(new TypeError('Failed to fetch')),
+    /^The connection was lost/,
+  ],
+])('loads the newest values when %s, and keeps what was typed', async ([, reply, text]) => {
+  await openPolicy();
+  fireEvent.click(row(/^Business personal property/));
+  fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+  const amount = await screen.findByRole<HTMLInputElement>('textbox');
+  fireEvent.change(amount, { target: { value: '7' } });
+  const contents = { status: 'stated', value: 9_00 } as const;
+  fetchMock
+    .mockImplementationOnce(reply)
+    .mockResolvedValueOnce(Response.json({ ...policyView({ contents }), revision: 9 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText(text);
+  expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/policies/p1?revision=3');
+  expect(screen.getByText(/^This is now \$9\./)).toBeTruthy();
+  expect(amount.value).toBe('7');
+
+  saved('contents');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => {
+    expect(fetchMock.mock.lastCall?.[0]).toBe('/api/v1/policies/p1?revision=9');
+  });
 });
 
 it('shows policy text as text', async () => {
@@ -335,10 +414,11 @@ it('explains an ended demo, also when it ends while the page is open', async () 
 });
 
 describe('a policy without values', () => {
-  const { id, title, expiresAt } = policyView();
+  const { id, revision, title, expiresAt } = policyView();
   const waiting = (state: 'unread' | 'reading' | 'failed'): PolicyView => ({
     state,
     id,
+    revision,
     title,
     expiresAt,
     pages,

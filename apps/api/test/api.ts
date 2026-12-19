@@ -30,9 +30,13 @@ export async function startTestApi(
   return app;
 }
 
-/** One visitor: keeps the session cookie between requests, as a browser does. */
+/**
+ * One visitor: keeps the session cookie between requests, as a browser does. A change names the last
+ * revision that this visitor saw, as a page does. Write `?revision=` in the path to send another.
+ */
 export class Visitor {
   private cookie = '';
+  private readonly revisions = new Map<string, number>();
 
   constructor(private readonly app: NestExpressApplication) {}
 
@@ -54,6 +58,8 @@ export class Visitor {
   post = (path: string, body: object) => this.send('post', path).send(body);
   patch = (path: string, body: object) => this.send('patch', path).send(body);
   put = (path: string, body: object = {}) => this.send('put', path).send(body);
+  /** Without a body, not even an empty one. */
+  putNothing = (path: string) => this.send('put', path);
   delete = (path: string) => this.send('delete', path);
   upload = (pdf: Buffer) =>
     this.send('post', 'policies').attach('file', pdf, {
@@ -87,9 +93,20 @@ export class Visitor {
   }
 
   private send(method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string) {
-    const test = request(this.app.getHttpServer())[method](`/api/v1/${path}`);
+    const [, policyId = ''] = /^policies\/([^/?]+)/.exec(path) ?? [];
+    const changes = policyId !== '' && !['get', 'post'].includes(method) && !path.includes('?');
+    const query = changes ? `?revision=${this.revisions.get(policyId) ?? 0}` : '';
+    const test = request(this.app.getHttpServer())[method](`/api/v1/${path}${query}`);
+    test.on('response', this.keepRevision);
     return this.cookie ? test.set('Cookie', this.cookie) : test;
   }
+
+  private keepRevision = ({ body }: request.Response) => {
+    const { id, policyId = id, revision } = (body ?? {}) as Record<string, unknown>;
+    if (typeof policyId === 'string' && typeof revision === 'number') {
+      this.revisions.set(policyId, revision);
+    }
+  };
 
   private keepCookie = (response: request.Response) => {
     const [cookie] = response.get('Set-Cookie') ?? [];

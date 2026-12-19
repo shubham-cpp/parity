@@ -36,8 +36,8 @@ async function holdReading(page: Page) {
   await page.route('**/api/v1/policies', async (route) => {
     const response = await route.fetch();
     read = (await response.json()) as ReadPolicy;
-    const { id, title, expiresAt, pages } = read;
-    stored = { id, title, expiresAt, pages, state: 'unread' };
+    const { id, revision, title, expiresAt, pages } = read;
+    stored = { id, revision, title, expiresAt, pages, state: 'unread' };
     await route.fulfill({ response, json: stored });
   });
   await page.route('**/api/v1/policies/*/reading', (route) => {

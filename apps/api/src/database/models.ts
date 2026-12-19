@@ -2,8 +2,8 @@
    Mongoose types a field's options as a class, but is meant to be given plain objects. */
 import { MongooseModule } from '@nestjs/mongoose';
 import type { Confirmed, Extracted, Origin } from '@parity/contracts';
-import type { SuppliedValues } from '@parity/carriers';
-import type { ItemId, Review } from '@parity/coverage';
+import type { Answers } from '@parity/carriers';
+import type { ItemId, Review, Value } from '@parity/coverage';
 import { Schema, type Types } from 'mongoose';
 
 // Our own Zod schemas check this data on the way in, so Mongoose only stores it. `Mixed` also keeps
@@ -20,6 +20,7 @@ export interface Workspace {
   expiresAt: Date;
 }
 
+/** One client: their policy, the answers about them and the decisions about each quote. */
 export interface StoredPolicy {
   _id: Types.ObjectId;
   workspaceId: Types.ObjectId;
@@ -38,33 +39,34 @@ export interface StoredPolicy {
   extracted?: Extracted;
   /** What the agent confirmed, how and when. Only this counts as the policy. */
   confirmed: { [I in ItemId]?: Confirmed<I> };
-  expiresAt: Date;
-}
-
-/** The agent's answers about the client. One for each policy. */
-export interface StoredSubmission {
-  _id: Types.ObjectId;
-  workspaceId: Types.ObjectId;
-  policyId: string;
-  answers?: Record<string, boolean | number | string>;
-  currentPremiumCents?: number;
+  /** The agent's answers about the client, by question. */
+  answers: Record<string, boolean | number | string>;
+  currentPremiumCents: number | null;
+  /** By carrier id. A carrier that nothing was decided about is missing. */
+  reviews: Record<string, Decisions>;
+  /** Goes up by one with every change to `confirmed` and what follows it. See `Cases.change`. */
+  revision: number;
   expiresAt: Date;
 }
 
 /**
- * The agent's decisions about one carrier's quote. Prices and findings are never stored: they are
- * worked out from this, the answers and the policy each time.
+ * The agent's decisions about one carrier's quote. Prices are never stored: they are worked out from
+ * this, the answers and the policy each time.
  */
-export interface StoredReview {
-  _id: Types.ObjectId;
-  workspaceId: Types.ObjectId;
-  policyId: string;
-  carrierId: string;
-  /** Objects and not lists, so that one operation can add one and remove another. */
-  endorsements?: Record<string, true>;
-  supplied?: SuppliedValues;
-  accepted?: Review['accepted'];
-  expiresAt: Date;
+export interface Decisions {
+  /** Ids of the ones added. */
+  endorsements: string[];
+  supplied: { [I in ItemId]?: Supplied };
+  accepted: Review['accepted'];
+}
+
+export interface Supplied {
+  value: Value;
+  /**
+   * The answers that the carrier had when it gave the value. Null when they have changed since: the
+   * value no longer counts then, and is only offered to be confirmed.
+   */
+  answers: Answers | null;
 }
 
 export interface Counter {
@@ -93,33 +95,15 @@ export const models = MongooseModule.forFeature([
         origin: Mixed,
         extracted: Mixed,
         confirmed: { type: Mixed, required },
+        answers: { type: Mixed, required },
+        currentPremiumCents: { type: Number, default: null },
+        reviews: { type: Mixed, required },
+        revision: { type: Number, required },
         expiresAt,
       },
-      { minimize: false }, // keeps `confirmed: {}`
+      { minimize: false }, // keeps `{}`
       // A demo has each PDF once, also when two requests for it arrive together.
     ).index({ workspaceId: 1, sha256: 1 }, { unique: true }),
-  },
-  {
-    name: 'Submission',
-    schema: new Schema<StoredSubmission>({
-      workspaceId: { type: ObjectId, required },
-      policyId: { type: String, required },
-      answers: Mixed,
-      currentPremiumCents: Number,
-      expiresAt,
-    }).index({ workspaceId: 1, policyId: 1 }, { unique: true }),
-  },
-  {
-    name: 'Review',
-    schema: new Schema<StoredReview>({
-      workspaceId: { type: ObjectId, required },
-      policyId: { type: String, required },
-      carrierId: { type: String, required },
-      endorsements: Mixed,
-      supplied: Mixed,
-      accepted: Mixed,
-      expiresAt,
-    }).index({ workspaceId: 1, policyId: 1, carrierId: 1 }, { unique: true }),
   },
   {
     name: 'Counter',

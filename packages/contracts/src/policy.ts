@@ -90,8 +90,20 @@ export type PolicyItems = {
   [I in ItemId]: ExtractedItem<I> & { confirmed: Confirmed<I> | null };
 };
 
+/**
+ * Counts the changes to one policy, its answers and its decisions. Every change says as `?revision=`
+ * which state the page showed. If that is not the stored one, the answer is 409 and nothing changes.
+ */
+export const revisionSchema = z.int().nonnegative();
+/** The same in an address. */
+export const revisionQuerySchema = z
+  .string()
+  .regex(/^\d{1,9}$/, 'Say which revision the page showed')
+  .transform(Number);
+
 const openedShape = {
   id: z.string(),
+  revision: revisionSchema,
   title: z.string(),
   expiresAt: z.iso.datetime(),
   /** The text of each page. It is untrusted: show it as text, never as HTML. */

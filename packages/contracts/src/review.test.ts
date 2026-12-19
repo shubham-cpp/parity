@@ -1,44 +1,42 @@
 import { compare, fingerprint, itemIds, type Review } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
-import { acceptancesSchema, policySchema, signatureSchema, suppliedValuesSchema } from './index.js';
+import {
+  acceptRequestSchema,
+  policySchema,
+  revisionQuerySchema,
+  signatureSchema,
+} from './index.js';
 
-const stated = (value: unknown) => ({ status: 'stated', value });
-
-describe('suppliedValuesSchema', () => {
-  it.each<[unknown, boolean]>([
-    [{}, true],
-    [{ hired_non_owned_auto: stated(1_000_000_00) }, true],
-    [{ hired_non_owned_auto: stated('a lot') }, false],
-    [{ earthquake: stated(1) }, false],
-  ])('%j: %s', (values, expected) => {
-    expect(suppliedValuesSchema.safeParse(values).success).toBe(expected);
-  });
-});
-
-describe('acceptancesSchema', () => {
-  const spoilage = {
-    reason: 'Stock is never above $10,000.',
-    current: stated(50_000_00),
-    quote: stated(10_000_00),
-  };
-
-  it('accepts a loss with its reason and values, and trims the reason', () => {
-    expect(acceptancesSchema.parse({})).toEqual({});
-    const padded = { spoilage: { ...spoilage, reason: ` ${spoilage.reason} ` } };
-    expect(acceptancesSchema.parse(padded)).toEqual({ spoilage });
+describe('acceptRequestSchema', () => {
+  it('trims the reason', () => {
+    const reason = 'No cellar.';
+    expect(acceptRequestSchema.parse({ reason: `  ${reason} ` })).toEqual({ reason });
   });
 
   it.each<[string, unknown]>([
-    ['a blank reason', { spoilage: { ...spoilage, reason: '  ' } }],
-    ['an invisible reason', { spoilage: { ...spoilage, reason: '\u200B' } }],
-    ['a very long reason', { spoilage: { ...spoilage, reason: 'x'.repeat(501) } }],
-    ['no values', { spoilage: { reason: 'Fine.' } }],
-    ['a value of another item', { spoilage: { ...spoilage, quote: stated('replacement_cost') } }],
-    ['an extra field', { spoilage: { ...spoilage, approved: true } }],
-    ['an item it does not know', { earthquake: spoilage }],
-  ])('rejects %s', (_, accepted) => {
-    expect(acceptancesSchema.safeParse(accepted).success).toBe(false);
+    ['nothing', undefined],
+    ['a short reason', { reason: 'Is fine.' }],
+    ['a short reason with spaces around it', { reason: '   Is fine.   ' }],
+    ['a reason without a letter or number', { reason: '.'.repeat(20) }],
+    ['an invisible reason', { reason: '\u200B'.repeat(20) }],
+    ['a very long reason', { reason: 'x'.repeat(501) }],
+    ['an extra field', { reason: 'No cellar here.', approved: true }],
+  ])('rejects %s', (_, request) => {
+    expect(acceptRequestSchema.safeParse(request).success).toBe(false);
   });
+});
+
+it.each<[unknown, number | undefined]>([
+  ['0', 0],
+  ['41', 41],
+  ['-1', undefined],
+  ['1.5', undefined],
+  ['', undefined],
+  ['9'.repeat(10), undefined],
+  [undefined, undefined],
+  [['1', '2'], undefined],
+])('revisionQuerySchema reads %j as %s', (query, revision) => {
+  expect(revisionQuerySchema.safeParse(query).data).toBe(revision);
 });
 
 describe('signatureSchema', () => {
@@ -57,14 +55,14 @@ describe('signatureSchema', () => {
     const policy = policySchema.parse(
       Object.fromEntries(itemIds.map((itemId) => [itemId, { status: 'unknown' }])),
     );
-    const value = { status: 'stated', value: 1_000_000_000_00 } as const;
+    const findings = compare(policy, policy, {});
     const reason = `a${'\u0001'.repeat(499)}`; // takes six characters each in JSON
     const review: Review = {
       carrierId: 'northgale',
       premiumCents: 1_000_000_000_00,
-      findings: compare(policy, policy, {}),
+      findings,
       accepted: Object.fromEntries(
-        itemIds.map((itemId) => [itemId, { reason, current: value, quote: value }]),
+        findings.map((finding) => [finding.itemId, { reason, finding }]),
       ),
     };
     const longest = { ...signature, fingerprint: fingerprint(review), acknowledged: itemIds };

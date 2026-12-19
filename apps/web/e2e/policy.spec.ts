@@ -19,6 +19,19 @@ const confirmed = (page: Page, count: number) =>
 const look = (page: Page) => page.waitForTimeout(450);
 const openItem = (page: Page) => page.locator('.item-open');
 
+/** Agrees with the AI. A suggested "Not covered" needs a choice first, because a wrong one hides a loss. */
+async function agree(page: Page) {
+  const confirm = openItem(page).getByRole('button', { name: /^Confirm/ });
+  if ((await confirm.textContent()) === 'Confirm') {
+    await confirm.press('Enter');
+    await expect(page.getByText('Choose an answer.')).toBeVisible();
+    await openItem(page)
+      .getByRole('radio', { name: /^(Not covered|Does not apply)$/ })
+      .check();
+  }
+  await confirm.press('Enter');
+}
+
 test('an agent reads the bakery policy, corrects it and confirms it', async ({
   page,
   isMobile,
@@ -65,9 +78,7 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   for (let count = 1; count < 18; count++) {
     await confirmed(page, count);
     await look(page);
-    await openItem(page)
-      .getByRole('button', { name: /^Confirm / })
-      .click();
+    await agree(page);
   }
   await confirmed(page, 18);
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
@@ -78,7 +89,9 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeVisible();
 });
 
-test('an agent who agrees with every value presses Enter once for each', async ({ page }) => {
+test('an agent who agrees presses Enter once for each value that the policy states', async ({
+  page,
+}) => {
   await read(page, 'Harbor Thistle Grill');
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   await page.keyboard.press('Tab');
@@ -86,13 +99,16 @@ test('an agent who agrees with every value presses Enter once for each', async (
   for (let count = 0; count < 18; count++) {
     await confirmed(page, count);
     // All that the agent needs is on the screen: the value, its source, the notes and the button.
-    await expect(openItem(page).getByRole('button', { name: /^Confirm / })).toBeFocused();
+    const confirm = openItem(page).getByRole('button', { name: /^Confirm / });
+    const firstAnswer = openItem(page).getByRole('radio').first();
+    await expect(confirm.or(firstAnswer)).toBeFocused();
     for (const part of ['.item-row', '.excerpt', '.notes', '.ant-btn-primary']) {
       const found = openItem(page).locator(part);
       if (await found.count()) await expect(found).toBeInViewport({ ratio: 0.99 });
     }
     await look(page);
-    await page.keyboard.press('Enter');
+    if (await confirm.count()) await page.keyboard.press('Enter');
+    else await agree(page);
   }
   await confirmed(page, 18);
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();

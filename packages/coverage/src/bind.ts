@@ -5,11 +5,11 @@ export interface Review {
   carrierId: string;
   premiumCents: number;
   /**
-   * The latest comparison. Restoring cover means adding an endorsement, quoting again and comparing
+   * The latest comparison. Restoring coverage means adding an endorsement, quoting again and comparing
    * again, so a restored item is simply no longer `lost` or `reduced` here.
    */
   findings: readonly Finding[];
-  /** Losses the client is asked to accept. */
+  /** What the client is asked to accept. See `canBeAccepted`. */
   accepted: { readonly [I in ItemId]?: Acceptance | undefined };
   signature?: Signature;
 }
@@ -17,16 +17,15 @@ export interface Review {
 export interface Acceptance {
   /** The agent's reason, shown to the owner. */
   reason: string;
-  /** The finding's values when it was accepted. If either changes, the acceptance stops counting. */
-  current: Value;
-  quote: Value;
+  /** The finding as it was then. If anything in it changes, the acceptance stops counting. */
+  finding: Finding;
 }
 
 export interface Signature {
   name: string;
   /** `fingerprint` of the review the owner saw. */
   fingerprint: string;
-  /** The accepted losses the owner ticked. */
+  /** The accepted items the owner ticked. */
   acknowledged: readonly ItemId[];
 }
 
@@ -39,6 +38,16 @@ export type BindBlock =
   | { rule: 'signature_outdated' };
 
 export type BindDecision = { allowed: true } | { allowed: false; blocks: BindBlock[] };
+
+/**
+ * Whether the client can agree to this in writing: to a loss, or to a change that nobody can name
+ * because the current policy does not say what it gives today. A value that the quote leaves out can
+ * not be accepted. The carrier has to say it.
+ */
+export function canBeAccepted({ result, current, quote }: Finding): boolean {
+  if (result === 'lost' || result === 'reduced') return true;
+  return result === 'unclear' && current.status === 'unknown' && quote.status !== 'unknown';
+}
 
 /**
  * Whether the new policy may be bound and, if not, everything that still has to be done.
@@ -58,7 +67,7 @@ export function canBind(review: Review): BindDecision {
   for (const finding of findings) {
     const { itemId, result } = finding;
     if (!blocksBinding(result)) continue;
-    if (result !== 'lost' && result !== 'reduced') blocks.push({ rule: 'value_unclear', itemId });
+    if (!canBeAccepted(finding)) blocks.push({ rule: 'value_unclear', itemId });
     else if (!isAccepted(finding, accepted[itemId])) {
       blocks.push({ rule: 'loss_not_resolved', itemId });
     } else if (!signature?.acknowledged.includes(itemId)) {
@@ -94,16 +103,10 @@ export function fingerprint({
   return JSON.stringify([
     carrierId,
     premiumCents,
-    findings
-      .map(({ itemId, result, materiality, reason, current, quote }) =>
-        JSON.stringify([itemId, result, materiality, reason, plain(current), plain(quote)]),
-      )
-      .sort(),
+    findings.map(factsOf).sort(),
     itemIds.map((itemId) => {
       const acceptance = accepted[itemId];
-      return acceptance
-        ? [itemId, acceptance.reason, plain(acceptance.current), plain(acceptance.quote)]
-        : null;
+      return acceptance ? [itemId, acceptance.reason, factsOf(acceptance.finding)] : null;
     }),
   ]);
 }
@@ -115,12 +118,15 @@ export function fingerprint({
 export const hasText = (text: string) =>
   /[[\p{L}\p{N}]--\p{Default_Ignorable_Code_Point}]/v.test(text);
 
+/** Everything that an acceptance or a signature is about, so that neither outlives a change in it. */
+const factsOf = ({ itemId, result, materiality, reason, current, quote }: Finding) =>
+  JSON.stringify([itemId, result, materiality, reason, plain(current), plain(quote)]);
+
 const plain = (value: Value) =>
   value.status === 'stated' ? [value.status, value.value] : [value.status];
 
-function isAccepted(finding: Finding, acceptance: Acceptance | undefined): boolean {
-  if (!acceptance || !hasText(acceptance.reason)) return false;
-  const values = (of: Pick<Finding, 'current' | 'quote'>) =>
-    JSON.stringify([plain(of.current), plain(of.quote)]);
-  return values(finding) === values(acceptance);
-}
+/** Whether this was accepted, exactly as it is now. */
+export const isAccepted = (finding: Finding, acceptance: Acceptance | undefined): boolean =>
+  acceptance !== undefined &&
+  hasText(acceptance.reason) &&
+  factsOf(finding) === factsOf(acceptance.finding);

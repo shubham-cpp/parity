@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiOperation } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { ApiBody, ApiOkResponse, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import {
   saveSubmissionSchema,
   submissionViewSchema,
@@ -8,6 +8,7 @@ import {
 } from '@parity/contracts';
 import type { Workspace } from '../database/models.js';
 import { openApiSchema } from '../http/open-api-schema.js';
+import { revisionPipe, revisionQuery } from '../http/revision.js';
 import { ZodPipe } from '../http/zod.pipe.js';
 import { CurrentWorkspace, SessionGuard } from '../session/session.guard.js';
 import { SubmissionsService } from './submissions.service.js';
@@ -35,13 +36,15 @@ export class SubmissionsController {
     summary: 'Save the answers that changed, and return the questions to ask now',
     description: 'Only what is sent changes. Null removes an answer.',
   })
+  @ApiQuery(revisionQuery)
   @ApiBody({ schema: openApiSchema(saveSubmissionSchema) })
   @ApiOkResponse({ schema: openApiSchema(submissionViewSchema) })
   save(
     @CurrentWorkspace() workspace: Workspace,
     @Param('policyId') policyId: string,
+    @Query('revision', revisionPipe) revision: number,
     @Body(new ZodPipe(saveSubmissionSchema)) changes: SaveSubmission,
   ): Promise<SubmissionView> {
-    return this.submissions.save(workspace, policyId, changes);
+    return this.submissions.save(workspace, policyId, revision, changes);
   }
 }

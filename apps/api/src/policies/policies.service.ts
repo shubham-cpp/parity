@@ -1,16 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import {
-  policySchema,
-  type ConfirmRequest,
-  type PolicyItems,
-  type PolicyView,
-} from '@parity/contracts';
-import { itemIds, type Policy } from '@parity/coverage';
+import type { ConfirmRequest, PolicyItems, PolicyView } from '@parity/contracts';
+import { itemIds } from '@parity/coverage';
 import { assertPdfFile, PdfError, type PdfProblem } from '@parity/reading';
 import { samples, sha256, type Sample } from '@parity/samples';
 import { mongo, type Model } from 'mongoose';
+import { Cases, confirmedPolicy, notRead, ownedBy } from '../cases/cases.js';
 import type { StoredPolicy, Workspace } from '../database/models.js';
 import { ENV, type Env } from '../env.js';
 import { ApiException } from '../http/api.exception.js';
@@ -45,6 +41,7 @@ export class PoliciesService {
   constructor(
     @InjectModel('Policy') private readonly policies: Model<StoredPolicy>,
     @Inject(ENV) private readonly env: Env,
+    private readonly cases: Cases,
     private readonly limits: Limits,
     private readonly pageText: PageText,
     private readonly reading: PolicyReading,
@@ -143,6 +140,10 @@ export class PoliciesService {
       workspaceId: workspace._id,
       sha256: hash,
       confirmed: {},
+      answers: {},
+      currentPremiumCents: null,
+      reviews: {},
+      revision: 0,
       expiresAt: workspace.expiresAt,
     });
     return viewOf(stored.toObject());
@@ -153,7 +154,7 @@ export class PoliciesService {
   }
 
   async get(workspace: Workspace, id: string): Promise<PolicyView> {
-    return viewOf(await this.find(workspace, id));
+    return viewOf(await this.cases.find(workspace, id));
   }
 
   /**
@@ -162,7 +163,7 @@ export class PoliciesService {
    * function may stop right after it.
    */
   async read(workspace: Workspace, id: string): Promise<PolicyView> {
-    await this.find(workspace, id);
+    await this.cases.find(workspace, id);
     const readingUntil = new Date(Date.now() + READING_MS);
     const policy = await this.policies
       .findOneAndUpdate(
@@ -189,76 +190,35 @@ export class PoliciesService {
     return this.get(workspace, id);
   }
 
-  async confirm(workspace: Workspace, id: string, request: ConfirmRequest): Promise<PolicyView> {
-    const { itemId, read, value } = request;
-    const { extracted } = await this.find(workspace, id);
-    if (!extracted) throw notRead();
-    const stored = extracted[itemId].value;
-    if (!isDeepStrictEqual(read, stored)) {
-      throw new ApiException(
-        409,
-        'OTHER_VALUE',
-        'This page shows another value than the one that was read. Load the page again.',
-      );
-    }
-    const how = isDeepStrictEqual(value, stored) ? 'accepted' : 'corrected';
-    const confirmation = { value, how, at: new Date().toISOString() };
-    const policy = await this.policies
-      .findOneAndUpdate(
-        ownedBy(workspace, id),
-        { $set: { [`confirmed.${itemId}`]: confirmation } },
-        { returnDocument: 'after' },
-      )
-      .lean<StoredPolicy>();
-    if (!policy) throw new NotFoundException('There is no such policy');
-    return viewOf(policy);
-  }
-
-  /** The policy to compare with quotes: one with every value confirmed. */
-  async findConfirmed(
+  async confirm(
     workspace: Workspace,
     id: string,
-  ): Promise<{ policy: StoredPolicy; current: Policy }> {
-    const policy = await this.find(workspace, id);
-    const current = confirmedPolicy(policy);
-    if (current) return { policy, current };
-    if (!policy.extracted) throw notRead();
-    throw new ApiException(
-      409,
-      'POLICY_NOT_CONFIRMED',
-      'Confirm every value of the current policy first. Only confirmed values are compared.',
-    );
+    revision: number,
+    { itemId, read, value }: ConfirmRequest,
+  ): Promise<PolicyView> {
+    const policy = await this.cases.change(workspace, id, revision, ({ extracted, confirmed }) => {
+      if (!extracted) throw notRead();
+      const stored = extracted[itemId].value;
+      if (!isDeepStrictEqual(read, stored)) {
+        throw new ApiException(
+          409,
+          'OTHER_VALUE',
+          'This page shows another value than the one that was read. Load the page again.',
+        );
+      }
+      const how = isDeepStrictEqual(value, stored) ? 'accepted' : 'corrected';
+      return {
+        confirmed: { ...confirmed, [itemId]: { value, how, at: new Date().toISOString() } },
+      };
+    });
+    return viewOf(policy);
   }
-
-  private async find(workspace: Workspace, id: string): Promise<StoredPolicy> {
-    const policy = /^[0-9a-f]{24}$/.test(id)
-      ? await this.policies.findOne(ownedBy(workspace, id)).lean<StoredPolicy>()
-      : null;
-    // The same answer for a policy of someone else, so that nobody can find out which ids exist.
-    if (!policy) throw new NotFoundException('There is no such policy');
-    return policy;
-  }
-}
-
-const notRead = () =>
-  new ApiException(
-    409,
-    'POLICY_NOT_READ',
-    'This policy has not been read yet. Open it, wait for its values and confirm them first.',
-  );
-
-const ownedBy = (workspace: Workspace, id: string) => ({ _id: id, workspaceId: workspace._id });
-
-/** The policy as the agent confirmed it. Null while any item is still open. */
-export function confirmedPolicy({ confirmed }: Pick<StoredPolicy, 'confirmed'>): Policy | null {
-  const values = Object.entries(confirmed).map(([itemId, { value }]) => [itemId, value]);
-  const complete = policySchema.safeParse(Object.fromEntries(values));
-  return complete.success ? complete.data : null;
 }
 
 function viewOf(policy: StoredPolicy): PolicyView {
   const { _id, title, expiresAt, origin, pages, extracted, confirmed, readingUntil } = policy;
-  const opened = { id: _id.toString(), title, expiresAt: expiresAt.toISOString(), pages };
+  const { revision } = policy;
+  const opened = { id: _id.toString(), revision, title, expiresAt: expiresAt.toISOString(), pages };
   if (!origin || !extracted) {
     if (!readingUntil) return { ...opened, state: 'unread' };
     return { ...opened, state: readingUntil > new Date() ? 'reading' : 'failed' };

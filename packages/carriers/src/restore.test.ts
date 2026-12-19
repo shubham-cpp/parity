@@ -183,13 +183,9 @@ describe('a value the agent supplies', () => {
       allowed: false,
       blocks: [{ rule: 'loss_not_resolved', itemId: 'hired_non_owned_auto' }],
     });
-    const accepted = {
-      hired_non_owned_auto: {
-        reason: 'Two short trips a week.',
-        current: stated(1_000_000_00),
-        quote: stated(500_000_00),
-      },
-    };
+    const finding = review.findings.find(({ itemId }) => itemId === 'hired_non_owned_auto');
+    if (!finding) throw new Error('Expected a finding');
+    const accepted = { hired_non_owned_auto: { reason: 'Two short trips a week.', finding } };
     expect(canBind(sign({ ...review, accepted }, ['hired_non_owned_auto']))).toEqual({
       allowed: true,
     });

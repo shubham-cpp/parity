@@ -1,5 +1,5 @@
 import type { Counts, QuotesView, QuoteSummary } from '@parity/contracts';
-import { catalogue, itemIds } from '@parity/coverage';
+import { itemIds, labelOf, type Finding } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
@@ -12,7 +12,16 @@ import { LoadProblem } from './LoadProblem';
 import { NoQuote } from './NoQuote';
 import { alwaysFresh } from './queries';
 import { Steps } from './Steps';
-import { changeText, differenceText, dollars, listOf, plural, resultLabel } from './wording';
+import {
+  describe,
+  differenceText,
+  dollars,
+  listOf,
+  materialityText,
+  plural,
+  quoteText,
+  resultLabel,
+} from './wording';
 
 export function QuotesPage() {
   const { id = '' } = useParams();
@@ -34,6 +43,7 @@ export function QuotesPage() {
 function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
   const { policyId, title, currentPremiumCents, quotes } = view;
   const quoted = quotes.filter(({ result }) => result.status === 'quoted').length;
+  const isWaiting = quotes.some(({ result }) => result.status === 'incomplete');
   return (
     <>
       <title>{`Quotes for ${title} | Parity`}</title>
@@ -42,7 +52,9 @@ function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">
           {quoted === 0
-            ? 'No carrier can give a quote'
+            ? isWaiting
+              ? 'No quotes yet: some answers are missing'
+              : 'No carrier gives a quote'
             : `${plural(quoted, 'quote')} beside today’s policy`}
         </PageTitle>
         <p className="page-lede">
@@ -85,6 +97,28 @@ const countLabels: Record<keyof Counts, string> = {
   gained: 'new',
 };
 
+/** The open item that matters most, with both values, so that a low price does not hide it. */
+function Worst({ finding, restoreCents }: { finding: Finding; restoreCents: number | null }) {
+  const { itemId, result, materiality, current, quote } = finding;
+  return (
+    <div className="worst">
+      <h3>
+        {labelOf(itemId)}{' '}
+        <span className={`quote-result worst-${result}`}>{resultLabel(itemId, result)}</span>
+      </h3>
+      <p className="worst-values">
+        {current.status === 'unknown' ? 'Not known' : describe(itemId, current)}{' '}
+        <span aria-hidden>→</span>
+        <span className="visually-hidden">today, in this quote</span> {quoteText(itemId, quote)}
+      </p>
+      <p>
+        {materialityText[materiality]}.
+        {restoreCents !== null && <> Restore for {dollars(restoreCents)} a year.</>}
+      </p>
+    </div>
+  );
+}
+
 interface CardProps {
   policyId: string;
   carrier: QuoteSummary['carrier'];
@@ -92,7 +126,9 @@ interface CardProps {
 }
 
 function QuoteCard({ policyId, carrier, result }: CardProps) {
-  const { premiumCents, differenceCents, counts, problems, endorsements, open } = result;
+  const { premiumCents, differenceCents, counts, problems, worstOpen, endorsements, open } = result;
+  const worst = problems.find(({ itemId }) => itemId === worstOpen?.itemId);
+  const others = problems.filter((finding) => finding !== worst);
   const kinds = Object.entries(counts) as [keyof Counts, number][];
   const different = kinds.reduce((sum, [, count]) => sum + count, 0);
   return (
@@ -117,21 +153,21 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
         </ul>
       </div>
       <div className="quote-problems">
-        <h3>Lost, reduced or unclear</h3>
-        {problems.length === 0 ? (
-          <p>No item in this quote.</p>
-        ) : (
-          <ul>
-            {problems.map(({ itemId, result, current, quote }) => (
-              <li key={itemId}>
-                <span className="quote-item">{catalogue[itemId].label}</span>
-                <span className="quote-values">
-                  {resultLabel(itemId, result)}. {changeText(itemId, current, quote)}
-                </span>
-              </li>
-            ))}
-          </ul>
+        {worst && worstOpen && <Worst finding={worst} restoreCents={worstOpen.restoreCents} />}
+        {others.length > 0 && (
+          <>
+            <h3>{worst ? 'Also worse or unclear' : 'Worse or unclear, and resolved'}</h3>
+            <ul>
+              {others.map(({ itemId, result }) => (
+                <li key={itemId}>
+                  {labelOf(itemId)}{' '}
+                  <span className="quote-result">{resultLabel(itemId, result)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
+        {problems.length === 0 && <p>Nothing is lost, reduced or unclear.</p>}
         {endorsements.length > 0 && (
           <p className="quote-added">You added: {listOf(endorsements)}</p>
         )}

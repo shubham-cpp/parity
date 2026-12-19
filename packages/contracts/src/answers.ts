@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-const maxCents = 1_000_000_000_00;
+/** One billion dollars, for every amount that anybody enters. Far above any real one. */
+export const maxCents = 1_000_000_000_00;
 const questionIdSchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 const answerSchema = z.union([z.boolean(), z.int().min(0).max(maxCents), z.string().max(100)]);
 

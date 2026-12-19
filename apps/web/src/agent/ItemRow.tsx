@@ -1,6 +1,6 @@
 import { DownOutlined } from '@ant-design/icons';
 import type { PolicyItems, Source } from '@parity/contracts';
-import { catalogue, type ItemId, type Value } from '@parity/coverage';
+import { labelOf, type ItemId, type Value } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { ItemPanel } from './ItemPanel';
 import { describe } from './wording';
@@ -9,6 +9,8 @@ export interface ItemProps {
   itemId: ItemId;
   item: PolicyItems[ItemId];
   pages: string[];
+  /** Whether this is a term of a coverage that the policy has. */
+  hasCoverage: boolean;
   saving: boolean;
   error: string | undefined;
   onShowInText: (source: Source) => void;
@@ -34,7 +36,7 @@ export function ItemRow({
           aria-controls={`${itemId}-panel`}
           onClick={onToggle}
         >
-          <span className="item-label">{catalogue[itemId].label}</span>
+          <span className="item-label">{labelOf(itemId)}</span>
           <span className="item-value">{describe(itemId, confirmed?.value ?? value)}</span>
           <span className="item-status">{status(item)}</span>
           <DownOutlined aria-hidden className="item-arrow" />

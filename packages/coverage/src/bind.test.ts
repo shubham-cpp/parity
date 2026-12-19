@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   blocksBinding,
+  canBeAccepted,
   canBind,
   compare,
   fingerprint,
@@ -27,8 +28,9 @@ function reviewOf(
 ): Review {
   const findings = compare(now, quoted, business);
   const accepted: Partial<Record<ItemId, Acceptance>> = {};
-  for (const { itemId, current, quote } of findings) {
-    if (accept.includes(itemId)) accepted[itemId] = { reason: 'Agreed by phone.', current, quote };
+  for (const finding of findings) {
+    const { itemId } = finding;
+    if (accept.includes(itemId)) accepted[itemId] = { reason: 'Agreed by phone.', finding };
   }
   return { carrierId: 'northgale', premiumCents: 2_576_00, findings, accepted };
 }
@@ -47,9 +49,12 @@ const unsigned = reviewOf(quote, ['spoilage']);
 const ready = sign(unsigned);
 const { signature } = ready;
 /** The one acceptance in `ready`, with another reason. */
-const because = (reason: string): Review['accepted'] => ({
-  spoilage: { reason, current: stated(50_000_00), quote: stated(10_000_00) },
-});
+const because = (reason: string): Review['accepted'] => {
+  const finding = unsigned.findings.find(({ itemId }) => itemId === 'spoilage');
+  if (!finding) throw new Error('Expected a finding');
+  return { spoilage: { reason, finding } };
+};
+const silent = policyWith({ business_income_waiting_period: { status: 'unknown' } });
 
 const blocksFor = (review: Review): BindBlock[] => {
   const decision = canBind(review);
@@ -95,7 +100,20 @@ describe('canBind', () => {
     expect(canBind(ready)).toEqual({ allowed: true });
   });
 
-  it('needs no acceptance when cover was restored, but still needs a signature', () => {
+  it('allows a current value that the policy does not say, once it is accepted like a loss', () => {
+    const item = 'business_income_waiting_period';
+    const review = reviewOf(policyWith({}), [item], silent);
+    expect(blocksFor(sign(reviewOf(policyWith({}), [], silent)))).toEqual([
+      { rule: 'loss_not_resolved', itemId: item },
+    ]);
+    expect(blocksFor(review)).toEqual([
+      { rule: 'loss_not_acknowledged', itemId: item },
+      { rule: 'not_signed' },
+    ]);
+    expect(canBind(sign(review))).toEqual({ allowed: true });
+  });
+
+  it('needs no acceptance when coverage was restored, but still needs a signature', () => {
     expect(blocksFor(reviewOf(current))).toEqual([{ rule: 'not_signed' }]);
     expect(canBind(sign(reviewOf(current)))).toEqual({ allowed: true });
   });
@@ -125,6 +143,11 @@ describe('canBind', () => {
       'an unclear value, even if someone accepted it',
       sign(reviewOf(policyWith({ cyber: { status: 'unknown' } }), ['cyber'])),
       [{ rule: 'value_unclear', itemId: 'cyber' }],
+    ],
+    [
+      'a value that neither policy says, even if someone accepted it',
+      sign(reviewOf(silent, ['business_income_waiting_period'], silent)),
+      [{ rule: 'value_unclear', itemId: 'business_income_waiting_period' }],
     ],
     [
       'an item that was never compared',
@@ -273,14 +296,39 @@ describe('a signature only counts for exactly what was signed', () => {
   });
 });
 
-describe('an acceptance only counts for the values it was given for', () => {
+describe('canBeAccepted', () => {
+  it.each([
+    ['lost', { status: 'not_included' }, true],
+    ['reduced', stated(10_000_00), true],
+    ['unclear', { status: 'unknown' }, false],
+    ['same', stated(50_000_00), false],
+    ['improved', stated(60_000_00), false],
+  ] as const)('%s: %j', (result, spoilage, expected) => {
+    const findings = compare(current, policyWith({ spoilage }), {});
+    const finding = findings.find(({ itemId }) => itemId === 'spoilage');
+    expect(finding).toMatchObject({ result });
+    expect(finding && canBeAccepted(finding)).toBe(expected);
+  });
+});
+
+describe('an acceptance only counts for what it was given for', () => {
   it.each<[string, Review]>([
     ['the quote got worse', reviewOf({ ...quote, spoilage: stated(5_000_00) })],
     [
       'the current value was corrected',
       reviewOf(quote, [], { ...current, spoilage: stated(75_000_00) }),
     ],
-    ['the cover is now gone', reviewOf({ ...quote, spoilage: { status: 'not_included' } })],
+    ['the coverage is now gone', reviewOf({ ...quote, spoilage: { status: 'not_included' } })],
+    ['it now matters less, for another reason', reviewOf(quote, [], current, {})],
+    [
+      'the reason it matters changed',
+      {
+        ...unsigned,
+        findings: unsigned.findings.map((finding) =>
+          finding.itemId === 'spoilage' ? { ...finding, reason: 'Another reason.' } : finding,
+        ),
+      },
+    ],
   ])('%s', (_, changed) => {
     // Even freshly signed, the old acceptance does not carry over.
     const review = sign({ ...changed, accepted: ready.accepted });

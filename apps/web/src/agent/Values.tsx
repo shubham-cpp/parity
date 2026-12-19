@@ -5,6 +5,7 @@ import { Button } from 'antd';
 import { useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import { ItemRow } from './ItemRow';
+import { hasCoverage } from './wording';
 
 interface Props {
   policy: ReadPolicy;
@@ -93,6 +94,7 @@ export function Values({ policy, openId, saving, failed, onByHand, onToggle, ...
             itemId={itemId}
             item={items[itemId]}
             pages={pages}
+            hasCoverage={hasCoverage(itemId, (id) => items[id].confirmed?.value ?? items[id].value)}
             open={openId === itemId}
             saving={saving}
             error={failed?.itemId === itemId ? failed.message : undefined}

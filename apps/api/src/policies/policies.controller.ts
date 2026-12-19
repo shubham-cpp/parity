@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -17,6 +18,7 @@ import {
   ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiQuery,
 } from '@nestjs/swagger';
 import {
   confirmRequestSchema,
@@ -28,6 +30,7 @@ import {
 } from '@parity/contracts';
 import type { Workspace } from '../database/models.js';
 import { openApiSchema } from '../http/open-api-schema.js';
+import { revisionPipe, revisionQuery } from '../http/revision.js';
 import { ZodPipe } from '../http/zod.pipe.js';
 import { CurrentWorkspace, SessionGuard } from '../session/session.guard.js';
 import { PoliciesService } from './policies.service.js';
@@ -85,13 +88,15 @@ export class PoliciesController {
     description:
       'Nothing confirms several items at once. `read` is the read value that the agent saw. If it is not the stored one, the answer is 409 and nothing is confirmed.',
   })
+  @ApiQuery(revisionQuery)
   @ApiBody({ schema: openApiSchema(confirmRequestSchema) })
   @ApiOkResponse({ schema: openApiSchema(policyViewSchema) })
   confirm(
     @CurrentWorkspace() workspace: Workspace,
     @Param('id') id: string,
+    @Query('revision', revisionPipe) revision: number,
     @Body(new ZodPipe(confirmRequestSchema)) request: ConfirmRequest,
   ): Promise<PolicyView> {
-    return this.policies.confirm(workspace, id, request);
+    return this.policies.confirm(workspace, id, revision, request);
   }
 }

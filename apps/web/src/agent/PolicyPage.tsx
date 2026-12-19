@@ -1,10 +1,18 @@
 import type { ConfirmRequest, PolicyView, ReadPolicy } from '@parity/contracts';
-import { catalogue, itemIds, type ItemId } from '@parity/coverage';
+import { itemIds, labelOf, type ItemId } from '@parity/coverage';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { confirmPolicy, getPolicy, messageOf, RequestError, sessionEnded } from '../api';
+import {
+  confirmPolicy,
+  getPolicy,
+  isConflict,
+  isUnanswered,
+  messageOf,
+  RequestError,
+  sessionEnded,
+} from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { LoadProblem } from './LoadProblem';
@@ -15,7 +23,7 @@ import { useIsBusy } from './useIsBusy';
 import { useReading, type Reading } from './useReading';
 import { Values } from './Values';
 import { WaitingItems } from './WaitingItems';
-import { originText } from './wording';
+import { afterReload, originText } from './wording';
 
 /** How often to ask for a reading that another request does. */
 const ASK_AGAIN_MS = 2_000;
@@ -78,7 +86,7 @@ function PolicyCheck({ policy, query }: Props) {
   const openId = open?.itemId ?? null;
 
   const confirm = useMutation({
-    mutationFn: (change: ConfirmRequest) => confirmPolicy(policy.id, change),
+    mutationFn: (change: ConfirmRequest) => confirmPolicy(policy.id, read?.revision ?? 0, change),
     onSuccess: (updated, { itemId }) => {
       queryClient.setQueryData(['policy', policy.id], updated);
       // The next item that is still open, and after the last one those that were skipped.
@@ -88,10 +96,11 @@ function PolicyCheck({ policy, query }: Props) {
       );
       setOpen(openAt(updated, next ?? null, next ? 'item' : 'done'));
     },
-    onError: (error) => {
-      // Reading the policy again brings up the page for an ended demo.
-      if (sessionEnded(error)) {
-        void queryClient.invalidateQueries({ queryKey: ['policy', policy.id] });
+    onError: async (error) => {
+      // The page shows something that may no longer be true, or the demo has ended. The message waits
+      // for the reload, and what was typed stays in the form.
+      if (isConflict(error) || isUnanswered(error) || sessionEnded(error)) {
+        await queryClient.invalidateQueries({ queryKey: ['policy', policy.id] });
       }
     },
   });
@@ -141,7 +150,10 @@ function PolicyCheck({ policy, query }: Props) {
               saving={confirm.isPending}
               failed={
                 confirm.isError
-                  ? { itemId: confirm.variables.itemId, message: messageOf(confirm.error) }
+                  ? {
+                      itemId: confirm.variables.itemId,
+                      message: (query.isError ? messageOf : afterReload)(confirm.error),
+                    }
                   : undefined
               }
               onByHand={() => {
@@ -154,6 +166,7 @@ function PolicyCheck({ policy, query }: Props) {
                 setOpen({ itemId: openId, shown: { source, jump: true } });
               }}
               onConfirm={(itemId, value) => {
+                if (confirm.isPending) return;
                 confirm.mutate({ itemId, read: read.items[itemId].value, value });
               }}
             />
@@ -169,7 +182,7 @@ function PolicyCheck({ policy, query }: Props) {
         <PolicyText
           pages={policy.pages}
           shown={open?.shown ?? null}
-          itemLabel={openId && catalogue[openId].label}
+          itemLabel={openId && labelOf(openId)}
           onBack={() => {
             document.getElementById(`${openId}-row`)?.focus();
           }}

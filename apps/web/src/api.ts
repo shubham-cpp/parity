@@ -8,11 +8,12 @@ import {
   reviewViewSchema,
   samplesSchema,
   submissionViewSchema,
+  type AcceptRequest,
   type ConfirmRequest,
   type Health,
   type SaveSubmission,
 } from '@parity/contracts';
-import type { Acceptance, ItemId, Value } from '@parity/coverage';
+import type { ItemId, Value } from '@parity/coverage';
 import type { z } from 'zod';
 
 type Signal = { signal: AbortSignal };
@@ -40,6 +41,13 @@ export class RequestError extends Error {
 
 export const messageOf = (error: unknown) =>
   error instanceof RequestError ? error.message : 'Something went wrong. Please try again.';
+
+/** Something was changed since the page was loaded, so this change was refused. */
+export const isConflict = (error: unknown) =>
+  error instanceof RequestError && error.code === 'CASE_CHANGED';
+
+/** No answer came. The server may have done what was asked, or may still do it. */
+export const isUnanswered = (error: unknown) => error instanceof RequestError && error.status === 0;
 
 /** The demo has ended, or was never started in this browser. */
 export const sessionEnded = (error: unknown) =>
@@ -111,16 +119,21 @@ export const readPolicy = (id: string) =>
 export const getPolicy = (id: string, { signal }: Signal) =>
   request(policyViewSchema, `policies/${encodeURIComponent(id)}`, { signal });
 
-export const confirmPolicy = (id: string, change: ConfirmRequest) =>
-  request(readPolicySchema, `policies/${encodeURIComponent(id)}`, json('PATCH', change));
+// Each change names the revision that the page showed. The API refuses it when that is an old one.
+export const confirmPolicy = (id: string, revision: number, change: ConfirmRequest) =>
+  request(
+    readPolicySchema,
+    `policies/${encodeURIComponent(id)}?revision=${revision}`,
+    json('PATCH', change),
+  );
 
 const at = (policyId: string, rest: string) => `policies/${encodeURIComponent(policyId)}/${rest}`;
 
-export const getSubmission = (policyId: string, { signal }: Signal) =>
-  request(submissionViewSchema, at(policyId, 'submission'), { signal });
+export const getSubmission = (policyId: string, init: Partial<Signal> = {}) =>
+  request(submissionViewSchema, at(policyId, 'submission'), init);
 
-export const saveSubmission = (policyId: string, changes: SaveSubmission) =>
-  request(submissionViewSchema, at(policyId, 'submission'), {
+export const saveSubmission = (policyId: string, revision: number, changes: SaveSubmission) =>
+  request(submissionViewSchema, at(policyId, `submission?revision=${revision}`), {
     ...json('PATCH', changes),
     // Lets the last change arrive when the agent closes the page right after it.
     keepalive: true,
@@ -138,15 +151,15 @@ export const getReview = (policyId: string, carrierId: string, { signal }: Signa
 /** One decision about a quote. `undo` takes back the same decision. */
 export type Decision =
   | { kind: 'endorsements'; id: string; undo?: true }
-  | { kind: 'acceptances'; id: ItemId; body: Acceptance }
+  | { kind: 'acceptances'; id: ItemId; body: AcceptRequest }
   | { kind: 'supplied'; id: ItemId; body: Value }
   | { kind: 'acceptances' | 'supplied'; id: ItemId; undo: true };
 
-export function decide(policyId: string, carrierId: string, decision: Decision) {
+export function decide(policyId: string, carrierId: string, revision: number, decision: Decision) {
   const path = reviewAt(
     policyId,
     carrierId,
-    `/${decision.kind}/${encodeURIComponent(decision.id)}`,
+    `/${decision.kind}/${encodeURIComponent(decision.id)}?revision=${revision}`,
   );
   if ('undo' in decision) return request(reviewViewSchema, path, { method: 'DELETE' });
   const init = 'body' in decision ? json('PUT', decision.body) : { method: 'PUT' };

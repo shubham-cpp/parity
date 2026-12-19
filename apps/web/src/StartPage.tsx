@@ -10,7 +10,7 @@ export function StartPage() {
           <PageTitle>See what a cheaper policy leaves out</PageTitle>
           <p className="lede">
             Parity is a coverage check for business insurance. It compares a client’s current policy
-            with new quotes and lists the cover that would shrink or disappear, before anyone
+            with new quotes and lists the coverage that would shrink or disappear, before anyone
             switches.
           </p>
           <Link to="/policies/new" className="cta">
@@ -19,7 +19,7 @@ export function StartPage() {
           <p className="cta-note">No account needed. Everything is deleted after 24 hours.</p>
         </div>
         <figure className="gap">
-          <div className="gap-now">Cover now</div>
+          <div className="gap-now">Coverage now</div>
           <div className="gap-quote">
             <span>New quote</span>
             <span className="gap-missing">Missing</span>
@@ -40,7 +40,7 @@ export function StartPage() {
           </li>
           <li>
             <h3>Settle every loss</h3>
-            <p>Lost cover is restored, or the business owner accepts it in writing.</p>
+            <p>Lost coverage is restored, or the business owner accepts it in writing.</p>
           </li>
         </ol>
         <p className="note">

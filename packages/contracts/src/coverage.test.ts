@@ -10,6 +10,7 @@ const accepts = (itemId: string, value: unknown) =>
 describe('policySchema', () => {
   it.each([
     ['spoilage', 50_000_00],
+    ['spoilage', 1_000_000_000_00],
     ['property_deductible', 0],
     ['business_income', 12],
     ['business_income_waiting_period', 0],
@@ -21,6 +22,8 @@ describe('policySchema', () => {
   });
 
   it.each([
+    ['spoilage', 1_000_000_000_01], // one cent above the most that anybody can enter
+    ['property_deductible', 1_000_000_000_01],
     ['spoilage', 0], // that is `not_included`
     ['spoilage', -1],
     ['spoilage', 10.5],
