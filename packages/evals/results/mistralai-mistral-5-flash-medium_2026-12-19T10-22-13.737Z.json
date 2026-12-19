@@ -1,0 +1,17 @@
+{
+  "model": "mistralai/mistral-5-flash@medium",
+  "ranAt": "2026-12-19T10:22:13.737Z",
+  "answers": [
+    {
+      "caseId": "insurance-terms",
+      "fingerprint": "0be7203b93bb0a39",
+      "output": "{\n  \"answers\": [\n    {\"number\": 1, \"answer\": \"B\"},\n    {\"number\": 2, \"answer\": \"B\"},\n    {\"number\": 3, \"answer\": \"B\"},\n    {\"number\": 4, \"answer\": \"A\"},\n    {\"number\": 5, \"answer\": \"B\"},\n    {\"number\": 6, \"answer\": \"B\"}\n  ]\n}",
+      "milliseconds": 1023,
+      "inputTokens": 322,
+      "outputTokens": 118,
+      "thinkingTokens": 28,
+      "dollars": 0.00006921,
+      "retries": 0
+    }
+  ]
+}
