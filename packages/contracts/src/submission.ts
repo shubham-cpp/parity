@@ -1,0 +1,62 @@
+import { z } from 'zod';
+import { answerChangesSchema, answersSchema, yearlyPriceSchema } from './answers.js';
+import { anyValueSchema, itemIdSchema } from './coverage.js';
+
+/** What every page after the policy check starts with. */
+export const policyRefSchema = z.strictObject({
+  policyId: z.string(),
+  title: z.string(),
+  expiresAt: z.iso.datetime(),
+  /** What the client pays now for a year. Null when the agent has not said. */
+  currentPremiumCents: yearlyPriceSchema.nullable(),
+});
+
+export const carrierNameSchema = z.strictObject({ id: z.string(), name: z.string() });
+export type CarrierName = z.infer<typeof carrierNameSchema>;
+
+const questionBase = {
+  id: z.string(),
+  text: z.string(),
+  /** Ids of the carriers that need the answer. */
+  neededBy: z.array(z.string()),
+  /** What the confirmed policy says about the same thing. Never used as the answer. */
+  hint: z.strictObject({ itemId: itemIdSchema, value: anyValueSchema }).nullable(),
+};
+
+/** One question to show. The web app knows these types, and no question by name. */
+export const questionSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...questionBase, type: z.enum(['yes_no', 'money', 'count']) }),
+  z.strictObject({
+    ...questionBase,
+    type: z.literal('choice'),
+    options: z.array(z.strictObject({ value: z.string(), label: z.string() })),
+  }),
+]);
+export type FormQuestion = z.infer<typeof questionSchema>;
+
+/** `GET /policies/:id/submission` */
+export const submissionViewSchema = policyRefSchema.extend({
+  carriers: z.array(carrierNameSchema),
+  /** What to ask now. It changes with the answers. */
+  questions: z.array(questionSchema),
+  /** Every stored answer, also those to questions that are not asked now. */
+  answers: answersSchema,
+  /** Made-up answers, only for the sample business that has them. */
+  example: z
+    .strictObject({ answers: answersSchema, currentPremiumCents: yearlyPriceSchema })
+    .nullable(),
+});
+export type SubmissionView = z.infer<typeof submissionViewSchema>;
+
+/** `PATCH /policies/:id/submission`. What is left out stays as it is. Null removes a value. */
+export const saveSubmissionSchema = z
+  .strictObject({
+    answers: answerChangesSchema.optional(),
+    currentPremiumCents: yearlyPriceSchema.nullable().optional(),
+  })
+  .refine(
+    ({ answers = {}, currentPremiumCents }) =>
+      Object.keys(answers).length > 0 || currentPremiumCents !== undefined,
+    'There is nothing to save',
+  );
+export type SaveSubmission = z.infer<typeof saveSubmissionSchema>;

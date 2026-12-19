@@ -4,8 +4,8 @@ import { questionsOf } from './merge.js';
 import { isAnswerTo, type Condition, type Question } from './questions.js';
 import { coverFor } from './quote.js';
 
-/** The ids that `answersSchema` accepts as keys. */
-const questionId = /^[a-z][a-z0-9_]{0,63}$/;
+/** Ids are used in addresses, and as names of database fields, where a dot has a meaning. */
+const plainId = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
  * Checks definitions when they are loaded, so that a mistake in one stops the program from starting
@@ -18,6 +18,7 @@ export function register(carriers: readonly Carrier[]): readonly Carrier[] {
       if (!isRight) throw new Error(`${carrier.name}: ${problem}`);
     };
     const isUsed = carriers.slice(0, index).some(({ id }) => id === carrier.id);
+    check(plainId.test(carrier.id), `the id "${carrier.id}" must be like "northgale"`);
     check(!isUsed, `the id "${carrier.id}" is already used`);
     const asked = checkQuestions(carrier, definitions, check);
     checkRating(carrier, asked, check);
@@ -43,7 +44,7 @@ function checkQuestions(carrier: Carrier, definitions: Map<string, Question>, ch
   const asked = new Map<string, Question>();
   for (const { ask, when } of questionsOf(carrier)) {
     const { id, derivedFrom } = ask;
-    check(questionId.test(id), `the question id "${id}" must be like "annual_sales"`);
+    check(plainId.test(id), `the question id "${id}" must be like "annual_sales"`);
     // Only questions above this one are in `asked` yet, so conditions can never form a circle.
     if (when) checkCondition(when, asked, check);
     check(!asked.has(id), `"${id}" is asked twice`);
@@ -98,6 +99,7 @@ function checkCover(carrier: Carrier, asked: Asked, check: Check) {
   }
   const ids = carrier.endorsements.map(({ id }) => id);
   for (const id of ids) {
+    check(plainId.test(id), `the endorsement id "${id}" must be like "spoilage_25k"`);
     check(ids.indexOf(id) === ids.lastIndexOf(id), `two endorsements have the id "${id}"`);
   }
 

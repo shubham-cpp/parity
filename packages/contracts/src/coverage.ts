@@ -35,6 +35,18 @@ const valueSchema = <I extends ItemId>(itemId: I) =>
     z.strictObject({ status: z.literal('unknown') }),
   ]) as unknown as z.ZodType<Value<I>>;
 
+export const itemIdSchema = z.enum(itemIds);
+
+/** A value of any item, for showing only: it does not check that the value fits an item. */
+export const anyValueSchema = z.union([
+  z.strictObject({
+    status: z.literal('stated'),
+    value: z.union([z.number(), z.string(), z.literal(true)]),
+  }),
+  z.strictObject({ status: z.literal('not_included') }),
+  z.strictObject({ status: z.literal('unknown') }),
+]) as unknown as z.ZodType<Value>;
+
 /** A value for every catalogue item. A missing item is an error, not `not_included`. */
 export const policySchema = z.strictObject(
   Object.fromEntries(itemIds.map((itemId) => [itemId, valueSchema(itemId)])) as unknown as {

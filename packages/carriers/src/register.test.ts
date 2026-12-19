@@ -174,6 +174,12 @@ describe('register: cover', () => {
     expect(() => register([carrierWith(changes)])).toThrow(message);
   });
 
+  it.each(['a.b', '$set', 'A b', '__proto__'])('refuses "%s" as an id', (id) => {
+    expect(() => register([carrierWith({ id })])).toThrow('must be like "northgale"');
+    const endorsements = [{ ...adds({ cyber: stated(1_00) }), id }];
+    expect(() => register([carrierWith({ endorsements })])).toThrow('must be like "spoilage_25k"');
+  });
+
   it('refuses two endorsements with one id', () => {
     const endorsements = [adds({ cyber: stated(1_00) }), adds({ cyber: stated(2_00) })];
     expect(() => register([carrierWith({ endorsements })])).toThrow(

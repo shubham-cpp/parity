@@ -53,6 +53,7 @@ export const shared = {
     id: 'contents_value',
     text: 'What would it cost to replace all equipment, furniture and stock?',
     type: 'money',
+    hintFrom: 'contents',
   },
   claims_last_3_years: {
     id: 'claims_last_3_years',
@@ -71,12 +72,14 @@ export const shared = {
     id: 'keeps_perishables',
     text: 'Is any stock kept in a fridge or freezer?',
     type: 'yes_no',
+    hintFrom: 'spoilage',
     derivedFrom: { question: 'perishable_stock_value', bands: yesIfAny },
   },
   perishable_stock_value: {
     id: 'perishable_stock_value',
     text: 'At the busiest time of year, what is the refrigerated and frozen stock worth?',
     type: 'money',
+    hintFrom: 'spoilage',
   },
   refrigeration_contract: {
     id: 'refrigeration_contract',
@@ -87,12 +90,14 @@ export const shared = {
     id: 'staff_drive',
     text: 'Do staff drive their own or hired vehicles for deliveries or errands?',
     type: 'yes_no',
+    hintFrom: 'hired_non_owned_auto',
     derivedFrom: { question: 'staff_trips_per_week', bands: yesIfAny },
   },
   staff_trips_per_week: {
     id: 'staff_trips_per_week',
     text: 'How many trips a week do staff make for work in their own or hired vehicles?',
     type: 'count',
+    hintFrom: 'hired_non_owned_auto',
   },
   driver_checks: {
     id: 'driver_checks',
@@ -119,5 +124,6 @@ export const shared = {
     id: 'takes_property_off_site',
     text: 'Is stock or equipment taken to markets, events or customers?',
     type: 'yes_no',
+    hintFrom: 'off_premises_property',
   },
 } as const satisfies Record<string, Question>;

@@ -141,7 +141,8 @@ function findEndorsements(carrier: Carrier, ids: readonly string[]): Endorsement
   return found;
 }
 
-function overlaps(a: Endorsement, b: Endorsement): boolean {
+/** Whether both set the same item. A policy can have only one of them. */
+export function overlaps(a: Endorsement, b: Endorsement): boolean {
   return Object.keys(a.sets).some((itemId) => itemId in b.sets);
 }
 

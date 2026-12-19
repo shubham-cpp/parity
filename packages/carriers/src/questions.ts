@@ -1,3 +1,5 @@
+import type { ItemId } from '@parity/coverage';
+
 /** Yes or no, a whole number, integer cents, or the value of a choice. */
 export type Answer = boolean | number | string;
 export type Answers = Readonly<Record<string, Answer | undefined>>;
@@ -8,6 +10,8 @@ export type Question = {
   text: string;
   /** Set when a more detailed question already answers this one. */
   derivedFrom?: Derivation;
+  /** The policy item whose value helps to answer this. Only a hint, never an answer. */
+  hintFrom?: ItemId;
 } & (
   | { type: 'yes_no' | 'money' | 'count' }
   | { type: 'choice'; options: readonly { value: string; label: string }[] }
