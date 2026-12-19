@@ -1,5 +1,4 @@
-import type { Offer, OfferView } from '@parity/contracts';
-
+import type { Offer, OfferState, OfferView } from '@parity/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -39,6 +38,11 @@ export function OfferPage() {
     return <LoadProblem what="offer" policyId={id} query={query} />;
   }
   const { data } = query;
+  if (!data.offer && data.sent) {
+    return (
+      <Outdated view={data} state={data.sent.state} failure={failure} onFailure={setFailure} />
+    );
+  }
   if (!data.offer) {
     const isTakenBackAnyway = failure?.step === 'take back' && isUnanswered(failure.error);
     return (
@@ -68,7 +72,7 @@ export function OfferPage() {
   );
 }
 
-const titles: Record<Offer['state'], string> = {
+const titles: Record<OfferState, string> = {
   sent: 'Sent to the client',
   opened: 'The link was opened', // nobody knows by whom: the agent can open it too
   signed: 'The client signed',
@@ -85,40 +89,92 @@ interface Props {
   onFailure: (failure: Failure) => void;
 }
 
-function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
-  const { policyId, title, revision, sent } = view;
-  const { snapshot, state, signature, bound } = offer;
-  const { carrier } = snapshot;
+/** What the agent can do with an offer. `backTo` is where they go on after taking it back. */
+function useSteps(
+  { policyId, revision }: OfferView,
+  backTo: string,
+  onFailure: Props['onFailure'],
+) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const key = ['offer', policyId];
-
   // Whatever the server refused or did without us hearing of it, the page then shows what is stored.
   const follow = (step: NonNullable<Failure>['step']) => ({
     onMutate: () => {
       onFailure(null);
     },
-    onSuccess,
+    onSuccess: async (updated: OfferView) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      // The policy page has to load the new revision.
+      queryClient.removeQueries({ queryKey: ['policy', policyId] });
+      if (updated.offer) queryClient.setQueryData(key, updated);
+      else await navigate(`/policies/${policyId}${backTo}`);
+    },
     onError: async (error: Error) => {
       await queryClient.invalidateQueries({ queryKey: key });
       onFailure({ step, error });
     },
   });
-  const onSuccess = async (updated: OfferView) => {
-    await queryClient.cancelQueries({ queryKey: key });
-    // The policy page has to load the new revision.
-    queryClient.removeQueries({ queryKey: ['policy', policyId] });
-    if (updated.offer) queryClient.setQueryData(key, updated);
-    else await navigate(`/policies/${policyId}/quotes/${carrier.id}`);
-  };
   const takeBack = useMutation({
     mutationFn: () => takeBackOffer(policyId, revision),
     ...follow('take back'),
   });
   const bind = useMutation({ mutationFn: () => bindOffer(policyId, revision), ...follow('bind') });
-  const isBusy = takeBack.isPending || bind.isPending;
   // `isPending` is known only after the next render, which is too late for a second quick click.
   const isIdle = () => queryClient.isMutating() === 0;
+  return { takeBack, bind, isIdle };
+}
+
+type OutdatedProps = Pick<Props, 'view' | 'failure' | 'onFailure'> & { state: OfferState };
+
+/** Another release stored this offer in another format, so nothing of it can be shown. */
+function Outdated({ view, state, failure, onFailure }: OutdatedProps) {
+  const { policyId, title, sent } = view;
+  const { takeBack, isIdle } = useSteps(view, '/quotes', onFailure);
+  const isBound = state === 'bound';
+  const heading = isBound ? titles.bound : 'This offer can no longer be used';
+  return (
+    <>
+      <title>{`${heading}: ${title} | Parity`}</title>
+      <Steps policyId={policyId} current="offer" sent={sent} />
+      <header className="page-head">
+        <p className="case-name">{title}</p>
+        <PageTitle className="page-title">{heading}</PageTitle>
+        <p className="page-lede">
+          {isBound
+            ? 'Parity was updated after that, so the confirmation can no longer be shown.'
+            : 'Parity was updated after you sent it. The client’s link does not work any more, and nothing can be signed or bound. Take the offer back, then send it again.'}
+        </p>
+      </header>
+      {failure && (
+        <p className="field-error offer-page-error" role="alert">
+          {afterReload(failure.error)}
+        </p>
+      )}
+      {isBound ? (
+        <p>
+          <Link to="/policies/new">Start again with another policy</Link>
+        </p>
+      ) : (
+        <TakeBack
+          state={state}
+          isPending={takeBack.isPending}
+          isBusy={takeBack.isPending}
+          onTakeBack={() => {
+            if (isIdle()) takeBack.mutate();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
+  const { policyId, title, sent } = view;
+  const { snapshot, state, signature, bound } = offer;
+  const { carrier } = snapshot;
+  const { takeBack, bind, isIdle } = useSteps(view, `/quotes/${carrier.id}`, onFailure);
+  const isBusy = takeBack.isPending || bind.isPending;
   const error = failure && !bound && (staleSince === null ? afterReload : messageOf)(failure.error);
   const isBoundAnyway = bound && failure?.step === 'bind' && isUnanswered(failure.error);
 
@@ -333,7 +389,7 @@ function BindPanel({ offer: { snapshot, blocks }, isBinding, isBusy, onBind }: B
 }
 
 interface TakeBackProps {
-  state: Offer['state'];
+  state: OfferState;
   isPending: boolean;
   isBusy: boolean;
   onTakeBack: () => void;

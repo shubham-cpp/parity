@@ -114,6 +114,7 @@ describe('register', () => {
             ask: {
               id: 'modern',
               text: 'Modern?',
+              clientText: 'Modern?',
               type: 'yes_no',
               derivedFrom: { question: 'takes_cards', bands: [{ from: 0, answer: true }] },
             },

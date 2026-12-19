@@ -51,7 +51,7 @@ export function ReviewPage() {
         <PageTitle className="page-title">{carrier.name}’s quote</PageTitle>
         <LockedNote policyId={id} sent={sent} />
       </header>
-      {returned && <Returned returned={returned} />}
+      {returned && <Returned returned={returned} from={carrier.name} />}
       {result.status === 'quoted' ? (
         <Review
           key={`${id}/${carrierId}`}
@@ -372,8 +372,8 @@ function Ready({ view, quoted, isBusy }: ReadyProps) {
                 }}
               />
               <p id="message-help" className="section-note">
-                They sent this quote back. The new offer shows them that, and what you write here.
-                The same offer can only go out again with an answer.
+                They sent {quoteName(returned, carrier.name)} back. The new offer shows them that,
+                and what you write here. The same offer can only go out again with an answer.
               </p>
             </div>
           )}
@@ -403,16 +403,19 @@ function Ready({ view, quoted, isBusy }: ReadyProps) {
   );
 }
 
-/** What the client said when they last sent this quote back. */
-function Returned({
-  returned: { items, note },
-}: {
-  returned: NonNullable<ReviewView['returned']>;
-}) {
+type ReturnedView = NonNullable<ReviewView['returned']>;
+
+/** The agent may go on with the quote of another carrier than the one that came back. */
+const quoteName = ({ carrier }: ReturnedView, shown: string) =>
+  carrier === shown ? 'this quote' : `${carrier}’s quote`;
+
+/** What the client said when they last sent an offer back. `from` is the carrier on this page. */
+function Returned({ returned, from }: { returned: ReturnedView; from: string }) {
+  const { items, note } = returned;
   return (
     <section className="returned" aria-labelledby="returned">
       <h2 id="returned" className="aside-title">
-        The client sent this quote back
+        The client sent {quoteName(returned, from)} back
       </h2>
       {items.length > 0 && (
         <>

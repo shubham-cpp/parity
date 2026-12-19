@@ -18,7 +18,12 @@ const fourth: Carrier = {
     { ask: shared.contents_value },
     { ask: shared.keeps_perishables },
     {
-      ask: { id: 'has_generator', text: 'Is there a backup generator?', type: 'yes_no' },
+      ask: {
+        id: 'has_generator',
+        text: 'Is there a backup generator?',
+        clientText: 'Do you have a backup generator?',
+        type: 'yes_no',
+      },
       when: { question: 'keeps_perishables', is: true },
     },
   ],

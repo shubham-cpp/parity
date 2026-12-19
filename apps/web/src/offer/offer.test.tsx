@@ -252,6 +252,16 @@ it('says that a signature came too late, also one with another name', async () =
   conflict().getByText(/You tried to sign as Ana Lopez.*already been signed as Maria Lopez/);
 });
 
+it('says that another refusal came first when only the note differs', async () => {
+  await open(clientOffer());
+  choose(/Water backup/, 'I don’t accept this');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Please add it again.' } });
+  await answerTooLate(sentBackByClient);
+  conflict().getByText(/You tried to send this offer back.*already been sent back/);
+  conflict().getByText('Please add it again.');
+  screen.getByText('We had a flood.');
+});
+
 it('says nothing when the stored answer is the same one', async () => {
   await open(
     clientOffer(),
@@ -308,7 +318,7 @@ it('says what the client sent back last, how it stands now, and what the agent w
     ] satisfies NonNullable<ClientOffer['snapshot']['previous']>['items'],
   };
   await open(clientOffer({ snapshot: { ...snapshot, previous, message: 'As agreed.' } }));
-  const section = within(screen.getByRole('region', { name: 'You sent the last offer back' }));
+  const section = within(screen.getByRole('region', { name: 'You sent an offer back' }));
   section.getByText(/Brindlemoor’s offer/);
   section.getByText('We had a flood.');
   section.getByText('Then: Not covered');
@@ -316,7 +326,7 @@ it('says what the client sent back last, how it stands now, and what the agent w
   section.getByText('As agreed.');
   cleanup();
   await open(clientOffer());
-  expect(screen.queryByText(/last offer/)).toBeNull();
+  expect(screen.queryByText(/an offer back/)).toBeNull();
 });
 
 it('forgets what was entered once there is an answer', async () => {
@@ -359,6 +369,20 @@ it('says that a signed offer was withdrawn, also after the page was loaded again
   expect(title().textContent).toBe('This offer was withdrawn');
   cleanup();
 
+  // It is about this one link.
+  replies(gone());
+  render(<OfferPage token="another-link" />);
+  await screen.findByRole('heading', { name: 'This link does not work' });
+  cleanup();
+
+  // A bound policy was not withdrawn, whatever happens to the link later.
+  const bound = { policyNumber: 'DEMO-12345678', at: '2026-12-19T14:00:00.000Z' };
+  await open(clientOffer({ ...signedByClient, expiresAt, state: 'bound', bound }));
+  cleanup();
+  await open(gone());
+  expect(title().textContent).toBe('This link does not work');
+  cleanup();
+
   // After the demo has ended nobody knows what came of it.
   sessionStorage.clear();
   await open(clientOffer({ ...signedByClient, expiresAt: '2020-01-01T00:00:00.000Z' }), gone());
@@ -398,13 +422,20 @@ it('says when the new policy starts, and not to cancel the old one', async () =>
 
 it('puts everything that was signed into the record', async () => {
   const added = [{ id: 'more', label: 'More spoilage', priceCents: 18_500 }];
-  await open(clientOffer({ ...signedByClient, snapshot: { ...snapshot, endorsements: added } }));
+  const signed = {
+    ...snapshot,
+    items: [...snapshot.items, items.waiting],
+    endorsements: added,
+    message: 'As agreed on the phone.',
+  };
+  await open(clientOffer({ ...signedByClient, snapshot: signed }));
   const record = within(screen.getByRole('article'));
   const headings = record.getAllByRole('heading', { level: 3 }).map((each) => each.textContent);
   expect(headings).toEqual([
     'Accepted changes',
     'The rest of the coverage',
     'Added to the quote',
+    'What the agent wrote',
     'Answers about the business',
     'Signature',
   ]);
@@ -413,7 +444,10 @@ it('puts everything that was signed into the record', async () => {
   expect(record.getAllByText(/Agent’s reason: /).map((each) => each.textContent)).toEqual([
     `Agent’s reason: ${items.water.acceptedBecause}`,
     `Agent’s reason: ${items.deductible.acceptedBecause}`,
+    `Agent’s reason: ${items.waiting.acceptedBecause}`,
   ]);
+  record.getByText('As agreed on the phone.');
+  record.getByText(items.waiting.words.accepting ?? 'missing');
   record.getByText('Fingerprint');
   record.getByText('ffff ffff ffff');
 });

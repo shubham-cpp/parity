@@ -7,7 +7,10 @@ export type Answers = Readonly<Record<string, Answer | undefined>>;
 export type Question = {
   /** Carriers that need the same fact use the same id, so it is asked once. */
   id: string;
+  /** As the agent reads it. */
   text: string;
+  /** As the client reads it in an offer, next to the answer that they confirm. */
+  clientText: string;
   /** Set when a more detailed question already answers this one. */
   derivedFrom?: Derivation;
   /** The policy item whose value helps to answer this. Only a hint, never an answer. */

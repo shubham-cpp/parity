@@ -6,7 +6,12 @@ import type { Policy } from '@parity/coverage';
 import type { Model } from 'mongoose';
 import { CARRIERS } from '../comparison/carriers.js';
 import { settle, type Client } from '../comparison/evaluate.js';
-import type { StoredOffer, StoredPolicy, Workspace } from '../database/models.js';
+import {
+  isOutdated,
+  type StoredOffer,
+  type StoredPolicy,
+  type Workspace,
+} from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 
 /** What an agent changes, and what is locked while an offer is out. All of it is in one document, so that one update can check all of it. */
@@ -116,7 +121,9 @@ export function stateOf({ openedAt, signature, sentBack, bound }: StoredOffer): 
 }
 
 export const sentOf = ({ offer }: StoredPolicy): Sent =>
-  offer ? { carrierId: offer.snapshot.carrier.id, state: stateOf(offer) } : null;
+  offer
+    ? { carrierId: isOutdated(offer) ? null : offer.snapshot.carrier.id, state: stateOf(offer) }
+    : null;
 
 export const notRead = () =>
   new ApiException(

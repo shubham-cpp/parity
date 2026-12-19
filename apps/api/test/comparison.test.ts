@@ -751,7 +751,16 @@ describe('another set of carriers', () => {
     ...(carriers[0] as Carrier),
     id: 'fourth',
     name: 'Fourth',
-    questions: [{ ask: { id: 'has_generator', text: 'Is there a generator?', type: 'yes_no' } }],
+    questions: [
+      {
+        ask: {
+          id: 'has_generator',
+          text: 'Is there a generator?',
+          clientText: 'Do you have a generator?',
+          type: 'yes_no',
+        },
+      },
+    ],
     declines: [],
     cover: { ...(carriers[0] as Carrier).cover, contents: money(180_000) },
     rating: { baseCents: 1_000_00, perThousand: [], adjustments: [], minimumCents: 0 },

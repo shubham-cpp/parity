@@ -181,6 +181,37 @@ it('says what is lost before it takes an offer back', async () => {
   expect(changes).toEqual(['DELETE /api/v1/policies/p1/offer?revision=21']);
 });
 
+it('can take back an offer that another release sent and this one cannot show', async () => {
+  const outdated = (state: 'signed' | 'bound') => ({
+    ...offerView(),
+    offer: null,
+    sent: { carrierId: null, state },
+  });
+  const { state, changes } = server(outdated('signed'));
+  const router = await open();
+  expect(title()).toBe('This offer can no longer be used');
+  screen.getByText(/link does not work any more/);
+  expect(screen.queryByRole('button', { name: /bind/ })).toBeNull();
+  state.change = () => {
+    state.view = { ...offerView(), sent: null, offer: null };
+    return Response.json(state.view);
+  };
+  fireEvent.click(button('Take the offer back'));
+  fireEvent.click(button('Take it back'));
+  await vi.waitFor(() => {
+    expect(router.state.location.pathname).toBe('/policies/p1/quotes');
+  });
+  expect(changes).toEqual(['DELETE /api/v1/policies/p1/offer?revision=20']);
+  cleanup();
+
+  // A bound policy stays bound.
+  state.view = outdated('bound');
+  await open();
+  expect(title()).toBe('The policy is bound');
+  screen.getByText(/can no longer be shown/);
+  expect(screen.queryByRole('button', { name: 'Take the offer back' })).toBeNull();
+});
+
 it('keeps saying why when the offer is gone', async () => {
   const { state } = server(signed());
   await open();
@@ -319,7 +350,9 @@ it('is locked as soon as an offer is out, even if nobody heard of it', async () 
 });
 
 it('can write the client an answer after a refusal, and only then', async () => {
-  const { state } = server(review({ returned: { items: [], note: 'Too expensive.' } }));
+  const { state } = server(
+    review({ returned: { carrier: 'Northgale', items: [], note: 'Too expensive.' } }),
+  );
   await openReview();
   const field = screen.getByRole('textbox', { name: /Answer to the client/ });
   state.change = () =>
@@ -346,9 +379,18 @@ it('can write the client an answer after a refusal, and only then', async () => 
 });
 
 it('keeps in sight why the client sent the last offer back', async () => {
-  server(review({ returned: { items: ['water_backup'], note: 'We had a flood.' } }));
+  const returned = { items: ['water_backup' as const], note: 'We had a flood.' };
+  const { state } = server(review({ returned: { ...returned, carrier: 'Northgale' } }));
   await openReview();
   const said = within(screen.getByRole('region', { name: 'The client sent this quote back' }));
   said.getByRole('link', { name: 'Water backup' });
   said.getByText('We had a flood.');
+  cleanup();
+
+  // Also on the quote of another carrier, where the agent can answer it as well.
+  state.view = review({ returned: { ...returned, carrier: 'Brindlemoor' } });
+  await openReview();
+  const other = screen.getByRole('region', { name: 'The client sent Brindlemoor’s quote back' });
+  within(other).getByText('We had a flood.');
+  screen.getByRole('textbox', { name: /Answer to the client/ });
 });

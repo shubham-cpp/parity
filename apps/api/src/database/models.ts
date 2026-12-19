@@ -53,7 +53,19 @@ export interface StoredPolicy {
   expiresAt: Date;
 }
 
+/**
+ * The number of the format of `StoredOffer`. Raise it whenever an offer of the release before could no
+ * longer be read, signed or bound as it is stored. Such an offer is then `isOutdated`. Nothing is
+ * converted, because the client answers exactly what they were shown.
+ */
+export const OFFER_FORMAT = 1;
+
+/** Whether another release stored this in a format of its own. Its snapshot must not be read then. */
+export const isOutdated = ({ format }: StoredOffer) => format !== OFFER_FORMAT;
+
 export interface StoredOffer {
+  /** Missing in the offers of the first release that had any. */
+  format?: number;
   /** SHA-256 of the secret in the client's link. */
   tokenHash: string;
   /** What the client was shown. It never changes, not even when a release changes the rates. */

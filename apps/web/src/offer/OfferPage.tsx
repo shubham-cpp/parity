@@ -104,7 +104,7 @@ export function OfferPage({ token }: { token: string }) {
 const goneText =
   'It may be incomplete, withdrawn or expired. Open the link from your agent again, or ask them for a new one.';
 const withdrawnText =
-  'Your agent took it back after it was signed. Nothing is signed now, and your current policy stays as it is. Your agent can tell you why and send you a new link.';
+  'It was taken back after it was signed. Nothing is signed now, and your current policy stays as it is. Your agent can tell you why and send you a new link.';
 const failedText = (error: unknown) =>
   isUnanswered(error) ? 'There was no connection. Nothing is lost.' : messageOf(error);
 

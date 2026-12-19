@@ -7,7 +7,14 @@ import { canBind } from '@parity/coverage';
 import type { Model } from 'mongoose';
 import { caseChanged, Cases, locked, ownedBy, refOf } from '../cases/cases.js';
 import { carrierIn, CARRIERS } from '../comparison/carriers.js';
-import type { Refusal, StoredOffer, StoredPolicy, Workspace } from '../database/models.js';
+import {
+  isOutdated,
+  OFFER_FORMAT,
+  type Refusal,
+  type StoredOffer,
+  type StoredPolicy,
+  type Workspace,
+} from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 import { hash } from '../session/workspaces.js';
 import { progressOf } from './progress.js';
@@ -78,6 +85,7 @@ export class OffersService {
     const previous = previousOf(refusals.at(-1), now.snapshot.items);
     const token = randomBytes(32).toString('base64url');
     const offer: StoredOffer = {
+      format: OFFER_FORMAT,
       tokenHash: hash(token),
       snapshot: { ...now.snapshot, previous },
     };
@@ -114,6 +122,13 @@ export class OffersService {
     const { offer } = policy;
     if (offer?.bound) return this.viewOf(policy); // the reply got lost, or somebody was first
     if (!offer || policy.revision !== revision) throw caseChanged();
+    if (isOutdated(offer)) {
+      throw new ApiException(
+        409,
+        'OFFER_OUTDATED',
+        'Parity was updated after this offer was sent, so it cannot be bound. Take it back and send it again.',
+      );
+    }
     const [block] = this.blocksOf(policy, offer);
     if (block) throw new ApiException(409, block.toUpperCase(), blockMessages[block]);
 
@@ -170,21 +185,23 @@ export class OffersService {
     const { offer } = policy;
     return {
       ...refOf(policy),
-      offer: offer
-        ? {
-            snapshot: offer.snapshot,
-            ...progressOf(offer),
-            openedAt: offer.openedAt?.toISOString() ?? null,
-            blocks: this.blocksOf(policy, offer),
-          }
-        : null,
+      offer:
+        offer && !isOutdated(offer)
+          ? {
+              snapshot: offer.snapshot,
+              ...progressOf(offer),
+              openedAt: offer.openedAt?.toISOString() ?? null,
+              blocks: this.blocksOf(policy, offer),
+            }
+          : null,
     };
   }
 }
 
 /** What stays of an offer that is taken back, if the client had sent it back. */
-function refusalOf({ snapshot, sentBack }: StoredOffer): Refusal | null {
-  if (!sentBack) return null;
+function refusalOf(offer: StoredOffer): Refusal | null {
+  const { snapshot, sentBack } = offer;
+  if (!sentBack || isOutdated(offer)) return null;
   return {
     carrier: snapshot.carrier,
     items: snapshot.items

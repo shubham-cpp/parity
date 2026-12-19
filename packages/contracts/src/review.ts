@@ -131,9 +131,16 @@ export type AgentBlock = z.infer<typeof agentBlockSchema>;
 /** `GET /policies/:id/reviews/:carrierId`: one quote beside the current policy. */
 export const reviewViewSchema = policyRefSchema.extend({
   carrier: carrierNameSchema,
-  /** What the client said when they last sent this quote back. Null while an offer is out. */
+  /**
+   * What the client said when they last sent an offer back, whichever carrier it was from. Null while
+   * an offer is out.
+   */
   returned: z
-    .strictObject({ items: z.array(itemIdSchema), note: z.string().nullable() })
+    .strictObject({
+      carrier: z.string(),
+      items: z.array(itemIdSchema),
+      note: z.string().nullable(),
+    })
     .nullable(),
   result: z.discriminatedUnion('status', [
     z.strictObject({

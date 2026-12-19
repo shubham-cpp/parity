@@ -46,7 +46,10 @@ export const snapshotSchema = z.strictObject({
   ),
   /** Every item, most serious first. */
   items: z.array(offerItemSchema),
-  /** What the agent answered about the business: the question, the answer, and the answer in words. */
+  /**
+   * What the agent answered about the business: the question as one asks the client, the answer, and
+   * the answer in words.
+   */
   answers: z.array(
     z.strictObject({
       id: z.string(),
@@ -104,7 +107,7 @@ const progress = {
 
 /** `GET /policies/:id/offer`, for the agent. */
 export const offerViewSchema = policyRefSchema.extend({
-  /** Null when nothing was sent, or when it was taken back. */
+  /** Null when nothing is out, and when `sent` says that something is but it cannot be read. */
   offer: z
     .strictObject({
       snapshot: snapshotSchema,

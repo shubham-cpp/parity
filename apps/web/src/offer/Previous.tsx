@@ -6,9 +6,7 @@ export function Previous({ snapshot: { previous, message } }: { snapshot: Snapsh
   if (!previous && !message) return null;
   return (
     <section aria-labelledby="previous" className="offer-section offer-previous">
-      <h2 id="previous">
-        {previous ? 'You sent the last offer back' : 'A message from your agent'}
-      </h2>
+      <h2 id="previous">{previous ? 'You sent an offer back' : 'A message from your agent'}</h2>
       {previous && (
         <p>
           That was {previous.carrierName}’s offer, on{' '}

@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientOffer, RefuseRequest, SignRequest } from '@parity/contracts';
 import type { Model } from 'mongoose';
-import type { StoredOffer, StoredPolicy } from '../database/models.js';
+import { OFFER_FORMAT, type StoredOffer, type StoredPolicy } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 import { Limits, thisHour } from '../session/limits.js';
 import { hash } from '../session/workspaces.js';
@@ -122,9 +122,10 @@ export class ClientOffersService {
   }
 }
 
-/** MongoDB deletes late, so the time is checked too. */
+/** MongoDB deletes late, so the time is checked too. An outdated offer is like one that is gone. */
 const reachedBy = (token: string) => ({
   'offer.tokenHash': hash(token),
+  'offer.format': OFFER_FORMAT,
   expiresAt: { $gt: new Date() },
 });
 

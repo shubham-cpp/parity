@@ -220,7 +220,7 @@ test('the client sends it back, the agent changes it, and only the new link can 
   expect(link).not.toBe(old);
   await client.goto(link);
   await expect(title(client)).toHaveText('You would pay $238 more a year');
-  const last = client.getByRole('region', { name: 'You sent the last offer back' });
+  const last = client.getByRole('region', { name: 'You sent an offer back' });
   await expect(last).toContainText('We had a flood from the drain in 2023.');
   await expect(last).toContainText('Then: Not coveredNow: $25,000, the same as today');
   await expect(client.getByRole('radio')).toHaveCount(0);

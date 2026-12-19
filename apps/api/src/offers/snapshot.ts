@@ -78,7 +78,7 @@ export function describeNow(
  */
 function answersOf({ questions, answers }: Form): Snapshot['answers'] {
   return questions.flatMap(({ question }) => {
-    const { id, text } = question;
+    const { id, clientText: text } = question;
     const value = answers[id];
     if (value === undefined) return [];
     return [{ id, text, value, answer: wordsOfAnswer(question, value) }];

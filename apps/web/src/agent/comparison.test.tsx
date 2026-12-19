@@ -190,11 +190,19 @@ describe('the form', () => {
       name: 'Fourth',
       questions: [
         { ask: shared.contents_value },
-        { ask: { id: 'has_generator', text: 'Is there a generator?', type: 'yes_no' } },
+        {
+          ask: {
+            id: 'has_generator',
+            text: 'Is there a generator?',
+            clientText: 'Do you have a generator?',
+            type: 'yes_no',
+          },
+        },
         {
           ask: {
             id: 'fuel',
             text: 'Which fuel does it use?',
+            clientText: 'Which fuel does it use?',
             type: 'choice',
             options: [
               { value: 'diesel', label: 'Diesel' },

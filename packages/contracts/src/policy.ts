@@ -107,7 +107,11 @@ export type OfferState = z.infer<typeof offerStateSchema>;
 
 /** What is out with the client, if anything. */
 export const sentSchema = z
-  .strictObject({ carrierId: z.string(), state: offerStateSchema })
+  .strictObject({
+    /** Null when another release stored the offer in a way that this one cannot read. */
+    carrierId: z.string().nullable(),
+    state: offerStateSchema,
+  })
   .nullable();
 export type Sent = z.infer<typeof sentSchema>;
 

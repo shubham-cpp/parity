@@ -9,6 +9,7 @@ import {
   readPolicySchema,
   reviewViewSchema,
   sentViewSchema,
+  snapshotSchema,
   type ClientOffer,
   type Offer,
   type Snapshot,
@@ -17,7 +18,9 @@ import { catalogue, explanations } from '@parity/coverage';
 import { Types, type Connection } from 'mongoose';
 import request, { type Response, type Test } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { Cases } from '../src/cases/cases.js';
+import { OFFER_FORMAT } from '../src/database/models.js';
 import { fingerprint } from '../src/offers/snapshot.js';
 import { startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
@@ -534,8 +537,14 @@ describe('sending back', () => {
     await visitor.delete(path('/offer')).expect(200);
     const returned = async (carrierId: string) =>
       reviewViewSchema.parse((await visitor.get(path(`/reviews/${carrierId}`))).body).returned;
-    expect(await returned('northgale')).toEqual(refusal);
-    expect(await returned('ferrowick')).toBeNull();
+    // On every quote, because the agent may go on with another one.
+    for (const carrierId of ['northgale', 'ferrowick']) {
+      expect(await returned(carrierId)).toEqual({ ...refusal, carrier: 'Northgale' });
+    }
+    // Nothing is to be answered while an offer is out.
+    expect((await post('', { carrierId: 'brindlemoor' })).status).toBe(201);
+    expect(await returned('northgale')).toBeNull();
+    expect(await returned('brindlemoor')).toBeNull();
   });
 });
 
@@ -576,6 +585,28 @@ describe('after a refusal', () => {
     expect((await again()).status).toBe(201);
   });
 
+  it('is the same offer without the message that went with it', async () => {
+    const sent = await again('A first message.');
+    await refuse(sentViewSchema.parse(sent.body).token);
+    refused(await again(), 'UNCHANGED_SINCE_REFUSAL');
+    expect((await again('Another message.')).status).toBe(201);
+  });
+
+  it('remembers every refusal, and speaks of the newest one', async () => {
+    await refuse(await send());
+    await change('You told me that you can carry this risk yourself.');
+    await refuse(await send(), { items: [], note: 'Too expensive.' });
+
+    const { returned } = reviewViewSchema.parse((await visitor.get(at(''))).body);
+    expect(returned).toEqual({ carrier: 'Northgale', items: [], note: 'Too expensive.' });
+    // The older one still counts.
+    await change(reason);
+    refused(await again(), 'UNCHANGED_SINCE_REFUSAL');
+    await change('The floor was raised last year.');
+    const { snapshot } = await opened(await send());
+    expect(snapshot.previous).toMatchObject({ note: 'Too expensive.', items: [] });
+  });
+
   it('tells the client what they sent back, and how it stands now', async () => {
     const first = await send();
     expect((await opened(first)).snapshot.previous).toBeNull();
@@ -601,6 +632,69 @@ describe('after a refusal', () => {
     expect(other.offer?.snapshot.previous?.items).toMatchObject([
       { was: 'Not covered', now: '$25,000, the same as today' },
     ]);
+  });
+});
+
+describe('an offer that another release stored in another format', () => {
+  /** As the first release stored it, and as a later one could. */
+  const others: [string, object][] = [
+    ['an older one', { $unset: { 'offer.format': 1, 'offer.snapshot.items.$[].words': 1 } }],
+    ['a newer one', { $set: { 'offer.format': 99, 'offer.snapshot': { pages: [] } } }],
+  ];
+  const change = async (update: object) => {
+    await database.collection('policies').updateOne({ _id: idOf(policyId) }, update);
+  };
+
+  it.each(others)('cannot be read, signed or bound: %s', async (_, other) => {
+    const token = await send();
+    const offer = await opened(token);
+    await change(other);
+    refused(await client(token), 'LINK_NOT_VALID', 404);
+    refused(await client(token, '/signature', signatureFor(offer)), 'LINK_NOT_VALID', 404);
+    refused(await client(token, '/refusal', refusal), 'LINK_NOT_VALID', 404);
+    expect(await stored()).not.toHaveProperty('offer.signature');
+
+    const sent = { carrierId: null, state: 'opened' };
+    const response = await visitor.get(path('/offer')).expect(200);
+    expect(response.body).toMatchObject({ offer: null, sent });
+    for (const page of ['', '/submission', '/quotes', '/reviews/northgale']) {
+      expect((await visitor.get(path(page)).expect(200)).body).toMatchObject({ sent });
+    }
+    refused(await post('/binding'), 'OFFER_OUTDATED');
+  });
+
+  it.each(others)('can be taken back, whatever the client answered: %s', async (_, other) => {
+    const answers = [
+      () => Promise.resolve(),
+      (token: string) => client(token, '/refusal', refusal).expect(200),
+      sign,
+    ];
+    for (const answer of answers) {
+      await answer(await send());
+      await change(other);
+      await revision();
+      await visitor.delete(path('/offer')).expect(200);
+      expect(await stored()).not.toHaveProperty('offer');
+    }
+    await opened(await send());
+  });
+
+  it.each(others)('stays bound: %s', async (_, other) => {
+    const token = await send();
+    await sign(token);
+    expect((await post('/binding')).status).toBe(200);
+    await change(other);
+    refused(await client(token), 'LINK_NOT_VALID', 404);
+    const response = await visitor.get(path('/offer')).expect(200);
+    expect(response.body).toMatchObject({ offer: null, sent: { state: 'bound' } });
+    await revision();
+    refused(await visitor.delete(path('/offer')), 'ALREADY_BOUND');
+  });
+
+  it('has another number whenever the shape of a snapshot changes', () => {
+    const shape = createHash('sha256').update(JSON.stringify(z.toJSONSchema(snapshotSchema)));
+    // If this fails, raise `OFFER_FORMAT`, and put both new values here.
+    expect([OFFER_FORMAT, shape.digest('hex').slice(0, 12)]).toEqual([1, '2219cac2c345']);
   });
 });
 
@@ -632,6 +726,13 @@ describe('what the client reads', () => {
     expect(answer('annual_sales')).toMatchObject({ value: 620_000_00, answer: '$620,000' });
     expect(answer('sells_alcohol')).toMatchObject({ value: false, answer: 'No' });
     expect(answer('business_type')).toMatchObject({ value: 'bakery', answer: 'Bakery' });
+  });
+
+  it('speaks to them about their business, not to the agent', async () => {
+    const { snapshot } = await opened(await send());
+    const texts = snapshot.answers.map(({ text }) => text);
+    expect(texts).toContain('How many full years have you been in business?');
+    expect(texts.filter((text) => /\b(client|the business)\b/i.test(text))).toEqual([]);
   });
 
   it('says what accepting means when nobody knows the value of today', async () => {
@@ -798,6 +899,20 @@ describe('binding', () => {
     const response = await post('/binding');
     expect(response.status).toBe(409);
     expect(await offerNow()).toMatchObject({ bound: null });
+  });
+});
+
+describe('the sentence that the client agrees to', () => {
+  it('is worked out again when binding, even if the signature fits the stored one', async () => {
+    await sign(await send());
+    const { offer } = (await stored()) as unknown as { offer: { snapshot: Snapshot } };
+    const snapshot = { ...offer.snapshot, statement: 'I agree to anything.' };
+    const $set = {
+      'offer.snapshot': snapshot,
+      'offer.signature.fingerprint': fingerprint(snapshot),
+    };
+    await database.collection('policies').updateOne({ _id: idOf(policyId) }, { $set });
+    refused(await post('/binding'), 'QUOTE_CHANGED');
   });
 });
 

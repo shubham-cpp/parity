@@ -18,7 +18,7 @@ it('ships no carrier, question or rule of a carrier to the browser', () => {
   const secrets = carriers.flatMap(({ id, name, questions, declines, endorsements, rating }) => [
     id,
     name,
-    ...questions.map(({ ask }) => ask.text),
+    ...questions.flatMap(({ ask }) => [ask.text, ask.clientText]),
     ...questions.map(({ ask }) => ask.id).filter((question) => question.includes('_')),
     ...declines.map(({ reason }) => reason),
     ...endorsements.flatMap((endorsement) => [endorsement.id, endorsement.label]),

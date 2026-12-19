@@ -132,14 +132,17 @@ export class ReviewsService {
       const evaluated = evaluate(carrier, client, decisionsOf(policy, carrier));
       return evaluated.status === 'quoted' ? reviewOf(carrier, client, evaluated) : evaluated;
     });
-    const returned = policy.refusals?.findLast((refusal) => refusal.carrier.id === carrier.id);
+    const returned = policy.offer ? undefined : policy.refusals?.at(-1);
     return {
       ...refOf(policy),
       carrier: { id: carrier.id, name: carrier.name },
-      returned:
-        returned && !policy.offer
-          ? { items: returned.items.map(({ itemId }) => itemId), note: returned.note }
-          : null,
+      returned: returned
+        ? {
+            carrier: returned.carrier.name,
+            items: returned.items.map(({ itemId }) => itemId),
+            note: returned.note,
+          }
+        : null,
       result,
     };
   }

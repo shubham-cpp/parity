@@ -17,7 +17,7 @@ export function Steps({ policyId, current, sent, confirmed = true }: Props) {
     { id: 'questions', label: 'Questions', to: confirmed && `${base}/questions` },
     { id: 'quotes', label: 'Quotes', to: confirmed && `${base}/quotes` },
     // A review belongs to one quote, so before one is sent the way there is through the quotes.
-    { id: 'review', label: 'Review', to: sent !== null && `${base}/quotes/${sent.carrierId}` },
+    { id: 'review', label: 'Review', to: sent?.carrierId && `${base}/quotes/${sent.carrierId}` },
     { id: 'offer', label: 'Client', to: sent !== null && `${base}/offer` },
   ] as const;
   const position = steps.findIndex(({ id }) => id === current);
