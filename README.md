@@ -4,8 +4,8 @@ A coverage check before switching business insurance. Parity compares a client's
 new quotes and lists the cover that would shrink or disappear, so that nobody switches to a cheaper
 policy without knowing what it leaves out.
 
-**Status:** early build. The web app, API, database check, tests and CI are in place. Policy reading
-and comparison are not built yet.
+**Status:** early build. The comparison, the carriers and the rules for binding are written and tested
+as plain TypeScript. The API and web app do not use them yet, and policy reading is not built.
 
 > Personal portfolio project. Not affiliated with any insurer or insurance platform. Carriers,
 > policies, prices and payments are fictional.
@@ -51,7 +51,12 @@ No configuration is needed locally. To change a setting, copy `.env.example` to 
 apps/web            React app
 apps/api            NestJS API
 packages/contracts  Zod schemas and types shared by both
+packages/coverage   what a policy covers, how two policies differ, when binding is allowed
+packages/carriers   carrier definitions, the merged question form, quotes, the demo bakery
 packages/ui         theme and shared components
 ```
+
+[Why code decides what changed](docs/decisions/comparison-and-questions.md) explains the comparison and
+how one form serves every carrier.
 
 Deployment is described in [docs/deploy.md](docs/deploy.md).
