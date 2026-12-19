@@ -10,6 +10,8 @@ export const colors = {
   accent: '#0a5a60',
   good: '#1b6a43',
   bad: '#9e3a1a',
+  /** Behind the words a value came from. */
+  source: '#fbe7a1',
 } as const;
 
 const fontFamily = "'Public Sans Variable', system-ui, sans-serif";

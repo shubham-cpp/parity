@@ -35,7 +35,9 @@ describe('start page', () => {
   it('says what Parity is and carries the disclosure', async () => {
     fetchMock.mockResolvedValue(healthy());
     renderAt('/');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('cheaper policy');
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toContain(
+      'cheaper policy',
+    );
     expect(screen.getByRole('contentinfo').textContent).toContain('Not affiliated');
     await screen.findByText('Connected');
   });

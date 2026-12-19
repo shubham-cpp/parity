@@ -1,0 +1,377 @@
+/* These pages are for work, so the content starts higher than on the start page. */
+main:has(.page-head) {
+  padding-top: clamp(0.5rem, 2vw, 1.5rem);
+}
+
+.page-head {
+  max-width: 46rem;
+  padding-bottom: clamp(1.5rem, 4vw, 2.5rem);
+}
+
+.page-lede {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 1.0625rem;
+}
+
+.crumb {
+  margin-bottom: 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.section-title {
+  font-size: 1.375rem;
+  font-weight: 720;
+}
+
+.section-title:focus-visible {
+  outline-offset: 6px;
+}
+
+.section-note {
+  margin-top: 0.375rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.field-error {
+  margin-top: 0.75rem;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+/* Choosing a policy */
+
+.samples {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--ink);
+}
+
+.samples li {
+  display: grid;
+  gap: 0.5rem 1.5rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.samples h3 {
+  font-size: 1.0625rem;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+
+.sample-insurer,
+.sample-about {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.sample-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.samples .sample-error {
+  margin-top: 0;
+}
+
+@media (min-width: 48rem) {
+  .samples li {
+    grid-template-columns: 14rem 1fr auto;
+    align-items: center;
+  }
+
+  .sample-error {
+    grid-column: 1 / -1;
+  }
+}
+
+.upload {
+  max-width: 46rem;
+  padding-block: clamp(2rem, 5vw, 3rem);
+}
+
+.upload p:not(.field-error) {
+  margin-block: 0.5rem 1.25rem;
+  color: var(--muted);
+}
+
+/* Checking a policy */
+
+.origin {
+  margin-top: 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 2px dashed var(--accent);
+}
+
+.origin strong {
+  color: var(--accent);
+}
+
+.check {
+  display: grid;
+  gap: 2.5rem;
+  padding-bottom: 3rem;
+}
+
+.check-items {
+  display: grid;
+  align-content: start;
+  gap: 2.5rem;
+  min-width: 0;
+}
+
+.progress progress {
+  display: block;
+  width: 100%;
+  height: 0.3125rem;
+  margin-top: 0.5rem;
+  border: 0;
+  appearance: none;
+  background: var(--line);
+}
+
+.progress ::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.progress ::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.progress ::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.done {
+  padding: 1.25rem;
+  border: 2px solid var(--good);
+  background: var(--surface);
+}
+
+.done p {
+  margin-top: 0.5rem;
+}
+
+.items {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--ink);
+}
+
+.item {
+  border-bottom: 1px solid var(--line);
+}
+
+.item h3 {
+  font-size: 1rem;
+  letter-spacing: normal;
+  line-height: inherit;
+}
+
+.item-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1rem;
+  align-items: baseline;
+  gap: 0.125rem 1rem;
+  width: 100%;
+  padding: 0.75rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.item-row:hover,
+.item-open {
+  background: var(--surface);
+}
+
+.item-open {
+  box-shadow: inset 0.3125rem 0 var(--accent);
+}
+
+:root .item-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.item-label {
+  font-weight: 650;
+}
+
+.item-value {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.item-status {
+  grid-row: 2;
+  grid-column: 1 / 3;
+  font-size: 0.875rem;
+}
+
+.item-pending {
+  color: var(--muted);
+}
+
+.item-arrow {
+  grid-row: 1;
+  grid-column: 3;
+  align-self: center;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.item-open .item-arrow {
+  rotate: 180deg;
+}
+
+.item-panel:not([hidden]) {
+  display: grid;
+  gap: 1rem;
+  padding: 0.25rem 1.25rem 1.5rem;
+}
+
+.item-explanation {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.item-flag {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.item-source {
+  margin: 0;
+}
+
+.item-source blockquote,
+.sheet mark {
+  background: var(--source);
+  color: var(--ink);
+}
+
+.item-source blockquote {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.item-source figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.item-panel form > button {
+  margin-top: 0.5rem;
+}
+
+:root .answers {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.amount {
+  max-width: 16rem;
+}
+
+/* The policy text */
+
+.policy-text {
+  min-width: 0;
+}
+
+.sheets {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.sheet {
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.sheet-number {
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.sheet-text {
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The line below it keeps the mark visible without colour. */
+.sheet mark {
+  padding-block: 0.125rem;
+  border-bottom: 2px solid var(--ink);
+  font-weight: 650;
+}
+
+.back-to-item {
+  position: sticky;
+  bottom: 1rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 60rem) {
+  .check {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 3rem;
+  }
+
+  .policy-text {
+    position: sticky;
+    top: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    max-height: calc(100dvh - 3rem);
+  }
+
+  .sheets {
+    border: 1px solid var(--line);
+    overflow-y: auto;
+  }
+
+  .sheets .sheet {
+    border-width: 0 0 1px;
+  }
+
+  .sheets {
+    gap: 0;
+  }
+
+  /* The text is beside the item and has already moved to the source. */
+  .item-source .ant-btn,
+  .back-to-item {
+    display: none;
+  }
+}

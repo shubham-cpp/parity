@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { ServiceStatus } from './ServiceStatus';
 
 export function StartPage() {
@@ -11,6 +12,10 @@ export function StartPage() {
             with new quotes and lists the cover that would shrink or disappear, before anyone
             switches.
           </p>
+          <Link to="/policies/new" className="cta">
+            Try the demo
+          </Link>
+          <p className="cta-note">No account needed. Everything is deleted after 24 hours.</p>
         </div>
         <figure className="gap">
           <div className="gap-now">Cover now</div>
@@ -22,7 +27,7 @@ export function StartPage() {
       </section>
 
       <section className="panel" aria-labelledby="plan">
-        <h2 id="plan">How a check will work</h2>
+        <h2 id="plan">How a check works</h2>
         <ol className="steps">
           <li>
             <h3>Read the current policy</h3>
@@ -37,7 +42,10 @@ export function StartPage() {
             <p>Lost cover is restored, or the business owner accepts it in writing.</p>
           </li>
         </ol>
-        <p className="note">This is an early build. These steps are not available yet.</p>
+        <p className="note">
+          This is an early build. You can try the first step now. The other two are not available
+          yet.
+        </p>
       </section>
 
       <ServiceStatus />

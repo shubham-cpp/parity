@@ -25,6 +25,10 @@ export default defineConfig({
       url: `http://127.0.0.1:${apiPort}/api/v1/health`,
       env: {
         PORT: String(apiPort),
+        // Tests never call the live model, even when the shell has a key.
+        GEMINI_API_KEY: '',
+        INSECURE_COOKIE: 'true',
+        WORKSPACES_PER_HOUR: '100000',
         MONGODB_URI: `mongodb://127.0.0.1:${mongoPort}/parity-e2e`,
       },
       gracefulShutdown,

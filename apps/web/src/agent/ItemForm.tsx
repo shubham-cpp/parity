@@ -1,0 +1,126 @@
+import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import { Button, Form, Input, Radio } from 'antd';
+import { notIncludedLabel } from './wording';
+
+interface Props {
+  itemId: ItemId;
+  initial: Value | null;
+  saving: boolean;
+  error: string | undefined;
+  onConfirm: (value: Value) => void;
+}
+
+interface Fields {
+  /** `amount`, one of the item's choices, or a status without a value. */
+  answer?: string;
+  amount?: string;
+}
+
+export function ItemForm({ itemId, initial, saving, error, onConfirm }: Props) {
+  const [form] = Form.useForm<Fields>();
+  const answer = Form.useWatch('answer', form);
+  const item: CoverageItem = catalogue[itemId];
+  const unit = item.type === 'money' ? 'dollars' : item.type;
+
+  return (
+    <Form
+      form={form}
+      name={itemId} // makes the fields' ids unique
+      layout="vertical"
+      requiredMark={false}
+      scrollToFirstError={{ focus: true }}
+      initialValues={toFields(item, initial)}
+      onFinish={(fields) => {
+        onConfirm(toValue(item, fields));
+      }}
+    >
+      <Form.Item
+        name="answer"
+        label={<span id={`${itemId}-question`}>What does the policy say?</span>}
+        rules={[{ required: true, message: 'Choose what the policy says.' }]}
+      >
+        <Radio.Group
+          aria-labelledby={`${itemId}-question`}
+          className="answers"
+          options={[
+            ...statedOptions(item),
+            { value: 'not_included', label: notIncludedLabel(itemId) },
+            { value: 'unknown', label: 'I cannot tell from this policy' },
+          ]}
+        />
+      </Form.Item>
+      {answer === 'amount' && (
+        <Form.Item
+          name="amount"
+          label={`Amount in ${unit}`}
+          rules={[
+            {
+              validator: (_, text: string | undefined) =>
+                parseAmount(item, text) === undefined
+                  ? Promise.reject(new Error(amountRule(item)))
+                  : Promise.resolve(),
+            },
+          ]}
+        >
+          <Input
+            className="amount"
+            inputMode="decimal"
+            autoComplete="off"
+            prefix={item.type === 'money' ? '$' : undefined}
+            suffix={item.type === 'money' ? undefined : unit}
+          />
+        </Form.Item>
+      )}
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <Button type="primary" htmlType="submit" loading={saving}>
+        Confirm
+      </Button>
+    </Form>
+  );
+}
+
+function statedOptions(item: CoverageItem) {
+  if (item.type === 'choice') return item.worstToBest;
+  if (item.type === 'included') return [{ value: 'included', label: 'Covered' }];
+  return [{ value: 'amount', label: 'It states an amount' }];
+}
+
+function toFields(item: CoverageItem, value: Value | null): Fields {
+  if (!value) return {};
+  if (value.status !== 'stated') return { answer: value.status };
+  if (item.type === 'choice') return { answer: String(value.value) };
+  if (item.type === 'included') return { answer: 'included' };
+  const amount = Number(value.value) / (item.type === 'money' ? 100 : 1);
+  return { answer: 'amount', amount: amount.toLocaleString('en-US') };
+}
+
+function toValue(item: CoverageItem, { answer, amount }: Fields): Value {
+  if (answer === 'not_included' || answer === 'unknown') return { status: answer };
+  // The API checks that the value fits the item.
+  const value =
+    answer === 'amount' ? parseAmount(item, amount) : answer === 'included' ? true : answer;
+  return { status: 'stated', value } as Value;
+}
+
+/** In the item's own unit, so cents for money. Undefined when it is not a valid amount. */
+function parseAmount(item: CoverageItem, text = ''): number | undefined {
+  const plain = text.replace(/[\s$,]/g, '');
+  const money = item.type === 'money';
+  if (!(money ? /^\d{1,12}(\.\d{1,2})?$/ : /^\d{1,4}$/).test(plain)) return undefined;
+  const amount = money ? Math.round(Number(plain) * 100) : Number(plain);
+  return amount === 0 && !allowsZero(item) ? undefined : amount;
+}
+
+/** Nothing to pay or to wait for is a real value. A limit of nothing is "Not covered". */
+const allowsZero = (item: CoverageItem) => 'better' in item && item.better === 'lower';
+
+function amountRule(item: CoverageItem): string {
+  const kind = item.type === 'money' ? 'an amount in dollars, such as 25,000' : 'a whole number';
+  return allowsZero(item)
+    ? `Enter ${kind}. Use 0 if there is none.`
+    : `Enter ${kind}. It must be more than 0.`;
+}

@@ -1,0 +1,166 @@
+import { UploadOutlined } from '@ant-design/icons';
+import { pdfLimits } from '@parity/contracts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, Button } from 'antd';
+import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { addPolicy, getSamples, messageOf } from '../api';
+import { PageLoading } from '../PageStates';
+
+export function NewPolicyPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const samples = useQuery({ queryKey: ['samples'], queryFn: getSamples, staleTime: Infinity });
+  const add = useMutation({
+    mutationFn: addPolicy,
+    onSuccess: (policy) => {
+      queryClient.setQueryData(['policy', policy.id], policy);
+      return navigate(`/policies/${policy.id}`);
+    },
+  });
+  const picked = typeof add.variables === 'string' ? add.variables : undefined;
+
+  return (
+    <>
+      <title>Choose a policy | Parity</title>
+      <header className="page-head">
+        <h1 className="page-title">Choose a policy to read</h1>
+        <p className="page-lede">
+          Twelve policies of fictional businesses, in three layouts. Some leave things out, word
+          them badly or contradict themselves.
+        </p>
+      </header>
+
+      <section aria-labelledby="samples">
+        <h2 id="samples" className="section-title">
+          Sample policies
+        </h2>
+        {samples.isPending && <PageLoading />}
+        {samples.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="The samples did not load"
+            description={messageOf(samples.error)}
+            action={<Button onClick={() => void samples.refetch()}>Try again</Button>}
+          />
+        )}
+        {samples.data && (
+          <ul className="samples">
+            {samples.data.samples.map(({ id, insured, insurer, about }) => (
+              <li key={id}>
+                <div>
+                  <h3 id={`${id}-name`}>{insured}</h3>
+                  <p className="sample-insurer">{insurer}</p>
+                </div>
+                <p className="sample-about">{about}</p>
+                <div className="sample-actions">
+                  <a
+                    href={`/api/v1/samples/${id}/pdf`}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open the PDF of ${insured} in a new tab`}
+                  >
+                    Open PDF
+                  </a>
+                  <Button
+                    id={`${id}-read`}
+                    aria-labelledby={`${id}-read ${id}-name`}
+                    loading={add.isPending && picked === id}
+                    disabled={add.isPending && picked !== id}
+                    onClick={() => {
+                      add.mutate(id);
+                    }}
+                  >
+                    Read policy
+                  </Button>
+                </div>
+                {add.isError && picked === id && (
+                  <p className="field-error sample-error" role="alert">
+                    {messageOf(add.error)}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {samples.data && (
+        <Upload
+          acceptsAnyPdf={samples.data.acceptsAnyPdf}
+          busy={add.isPending}
+          uploading={add.isPending && !picked}
+          error={add.isError && !picked ? messageOf(add.error) : undefined}
+          onFile={(file) => {
+            add.mutate(file);
+          }}
+        />
+      )}
+      <p className="visually-hidden" role="status">
+        {add.isPending && 'Reading the policy. This can take up to a minute.'}
+      </p>
+    </>
+  );
+}
+
+interface UploadProps {
+  acceptsAnyPdf: boolean;
+  busy: boolean;
+  uploading: boolean;
+  error: string | undefined;
+  onFile: (file: File) => void;
+}
+
+function Upload({ acceptsAnyPdf, busy, uploading, error, onFile }: UploadProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string>();
+  const shown = problem ?? error;
+
+  function choose(file: File | undefined) {
+    if (!file) return;
+    // The API checks this too. Here it saves the wait.
+    const tooLarge = file.size > pdfLimits.bytes;
+    setProblem(tooLarge ? 'This PDF is larger than 2 MB.' : undefined);
+    if (!tooLarge) onFile(file);
+  }
+
+  return (
+    <section className="upload" aria-labelledby="upload">
+      <h2 id="upload" className="section-title">
+        Upload a PDF
+      </h2>
+      <p id="upload-hint">
+        {acceptsAnyPdf
+          ? 'A PDF with text, up to 2 MB and 15 pages. Scans are not supported. With a free Gemini key, Google may use what is read, so do not upload a real policy.'
+          : 'This demo accepts only the sample PDFs above. It uses a free AI service, and Google may use what is sent there, so a real policy must not end up in it.'}
+      </p>
+      <input
+        ref={input}
+        className="visually-hidden"
+        type="file"
+        accept="application/pdf,.pdf"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(event) => {
+          choose(event.target.files?.[0]);
+          event.target.value = ''; // so that the same file can be chosen again
+        }}
+      />
+      <Button
+        icon={<UploadOutlined aria-hidden />}
+        loading={uploading}
+        disabled={busy && !uploading}
+        aria-describedby={shown ? 'upload-error' : 'upload-hint'}
+        onClick={() => input.current?.click()}
+      >
+        Choose a PDF
+      </Button>
+      {shown && (
+        <p id="upload-error" className="field-error" role="alert">
+          {shown}
+        </p>
+      )}
+    </section>
+  );
+}

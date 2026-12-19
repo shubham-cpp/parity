@@ -76,6 +76,44 @@ h1 {
   font-size: clamp(1.0625rem, 2vw, 1.25rem);
 }
 
+.page-title {
+  font-size: clamp(1.875rem, 5vw, 2.75rem);
+}
+
+.page-loading {
+  color: var(--muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cta {
+  display: inline-block;
+  margin-top: 2rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.cta:hover {
+  background: var(--ink);
+}
+
+.cta-note {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
 /* The mark again at full size: current cover above, a shorter quote below. */
 .gap {
   display: grid;
