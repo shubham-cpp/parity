@@ -12,6 +12,8 @@ describe('policySchema', () => {
     ['spoilage', 50_000_00],
     ['property_deductible', 0],
     ['business_income', 12],
+    ['business_income_waiting_period', 0],
+    ['business_income_waiting_period', 12],
     ['valuation', 'replacement_cost'],
     ['equipment_breakdown', true],
   ])('accepts a stated %s of %s', (itemId, value) => {
@@ -25,6 +27,8 @@ describe('policySchema', () => {
     ['spoilage', '50000'],
     ['property_deductible', -1],
     ['business_income', 0],
+    ['business_income_waiting_period', -1],
+    ['business_income_waiting_period', '24_hours'],
     ['valuation', 'market_value'],
     ['valuation', 1],
     ['equipment_breakdown', false], // that is `not_included`
@@ -69,6 +73,15 @@ describe('answersSchema', () => {
     [{ annual_sales: 10.5 }, false],
     [{ annual_sales: -1 }, false],
     [{ annual_sales: null }, false],
+    [{ annual_sales: 1_000_000_000_00 }, true],
+    [{ annual_sales: 1_000_000_000_01 }, false],
+    [{ business_type: 'x'.repeat(100) }, true],
+    [{ business_type: 'x'.repeat(101) }, false],
+    [{ ['q'.repeat(64)]: true }, true],
+    [{ ['q'.repeat(65)]: true }, false],
+    [{ 'Not an id': true }, false],
+    [Object.fromEntries(Array.from({ length: 100 }, (_, n) => [`q${String(n)}`, true])), true],
+    [Object.fromEntries(Array.from({ length: 101 }, (_, n) => [`q${String(n)}`, true])), false],
     [[], false],
   ])('%j: %s', (answers, expected) => {
     expect(answersSchema.safeParse(answers).success).toBe(expected);
