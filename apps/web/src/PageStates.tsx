@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { PageTitle } from './PageTitle';
 
 /** Shown while a page's code or data is on its way. */
 export function PageLoading() {
@@ -14,7 +15,7 @@ export function PageMessage({ title, children }: { title: string; children: Reac
   return (
     <section className="intro" role="alert">
       <title>{`${title} | Parity`}</title>
-      <h1 className="page-title">{title}</h1>
+      <PageTitle className="page-title">{title}</PageTitle>
       <div className="lede">{children}</div>
     </section>
   );

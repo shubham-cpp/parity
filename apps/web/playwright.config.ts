@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Separate ports and data, so the tests can run while `pnpm dev` is open.
-const mongoPort = 27118;
-const apiPort = 3100;
-const webPort = 4173;
+// Separate ports and data, so the tests can run while `pnpm dev` is open. A second checkout can run
+// them at the same time with `E2E_PORT=4200`, which uses the two ports after it as well.
+const webPort = Number(process.env.E2E_PORT ?? 4173);
+const apiPort = webPort + 1;
+const mongoPort = webPort + 2;
 const gracefulShutdown = { signal: 'SIGTERM', timeout: 10_000 } as const;
 
 export default defineConfig({

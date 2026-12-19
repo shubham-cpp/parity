@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { PageTitle } from './PageTitle';
 import { ServiceStatus } from './ServiceStatus';
 
 export function StartPage() {
@@ -6,7 +7,7 @@ export function StartPage() {
     <>
       <section className="hero">
         <div className="intro">
-          <h1>See what a cheaper policy leaves out</h1>
+          <PageTitle>See what a cheaper policy leaves out</PageTitle>
           <p className="lede">
             Parity is a coverage check for business insurance. It compares a client’s current policy
             with new quotes and lists the cover that would shrink or disappear, before anyone

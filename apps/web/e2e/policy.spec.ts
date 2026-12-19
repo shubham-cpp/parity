@@ -20,12 +20,12 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
 }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Try the demo' }).click();
-  await expect(page.getByRole('heading', { name: 'Choose a policy to read' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a policy to read' })).toBeFocused();
   await expect(page.getByRole('heading', { level: 3 })).toHaveCount(14);
   await checkPage(page);
 
   await page.getByRole('button', { name: 'Read policy Juniper Street Bakery' }).click();
-  await expect(page.getByRole('heading', { name: 'Juniper Street Bakery' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Juniper Street Bakery' })).toBeFocused();
   await expect(page.getByText('Recorded result')).toBeVisible();
   await checkPage(page);
 
@@ -86,6 +86,23 @@ test('items without a source are decided one at a time, with the keyboard', asyn
   }
   await expect(single.getByText('Left unknown')).toHaveCount(open);
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
+});
+
+test('a value that needs a look is filled in, with every other line about the item', async ({
+  page,
+}) => {
+  await read(page, 'Harbor Thistle Grill');
+  await row(page, /^Spoilage \$/).click();
+  await expect(page.getByRole('textbox', { name: 'Amount in dollars' })).not.toHaveValue('');
+  const others = page.getByRole('region', { name: 'Other lines that may be about this' });
+  const line = others.getByRole('figure').last();
+  await line.getByRole('button', { name: 'Show in the text' }).click();
+  await expect(page.locator('mark')).toBeInViewport();
+  const quoted = (await line.locator('blockquote').textContent()) ?? 'missing';
+  await expect(page.locator('mark')).toHaveText(quoted);
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(page.getByText('1 of 18 values confirmed')).toBeVisible();
 });
 
 test('the demo takes its own samples as files, and says why it takes no others', async ({

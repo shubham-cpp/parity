@@ -102,7 +102,12 @@ it.for<[string, Origin, string, RegExp]>([
     'Recorded result',
     /read earlier by some-model.*All live readings for today are used/,
   ],
-  ['live', { kind: 'live', model: 'some-model' }, 'Live AI reading', /Read just now by some-model/],
+  [
+    'live',
+    { kind: 'live', model: 'some-model' },
+    'Live AI reading',
+    /Read by some-model during this demo/,
+  ],
 ])('says where the values came from: %s', async ([, origin, title, text]) => {
   await openPolicy(policyView({}, origin));
   expect(screen.getByText(title)).toBeTruthy();
@@ -181,6 +186,25 @@ it('fills in a value that needs a look, and shows every other line about the ite
   expect(document.querySelector('mark')?.textContent).toBe('Spoiled stock needs a log.');
 });
 
+it('says that a file without any item does not look like a policy', async () => {
+  const view = policyView();
+  for (const itemId of itemIds) {
+    Object.assign(view.items[itemId], {
+      value: { status: 'unknown' },
+      flag: 'not_found',
+      claimed: null,
+      source: null,
+      mentions: [],
+    });
+  }
+  await openPolicy(view);
+  expect(screen.getByRole('heading', { name: 'This does not look like a policy' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Choose another file' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Not found/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /enter the values by hand/ }));
+  expect(screen.getAllByRole('button', { name: /Not found/ })).toHaveLength(itemIds.length);
+});
+
 it('keeps what was typed when saving fails, and says why', async () => {
   await openPolicy();
   fireEvent.click(row(/^Contents/));
@@ -228,10 +252,18 @@ it('offers the samples again after they did not load', async () => {
   await screen.findByRole('heading', { name: 'A Bakery' });
 
   // Reading fails: the reason stands with the sample.
-  fetchMock.mockImplementation(() =>
-    Promise.resolve(refusal(429, 'DEMO_BUSY', 'Too many demos were started this hour.')),
+  let fail = () => {};
+  fetchMock.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        fail = () => {
+          resolve(refusal(429, 'DEMO_BUSY', 'Too many demos were started this hour.'));
+        };
+      }),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Read policy A Bakery' }));
+  expect((await screen.findByText(/^Reading the policy/)).className).not.toContain('hidden');
+  fail();
   expect((await screen.findByText(/Too many demos/)).closest('li')?.textContent).toContain(
     'A Bakery',
   );

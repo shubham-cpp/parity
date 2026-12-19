@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { addPolicy, getSamples, messageOf } from '../api';
 import { PageLoading } from '../PageStates';
+import { PageTitle } from '../PageTitle';
 
 export function NewPolicyPage() {
   const navigate = useNavigate();
@@ -24,7 +25,7 @@ export function NewPolicyPage() {
     <>
       <title>Choose a policy | Parity</title>
       <header className="page-head">
-        <h1 className="page-title">Choose a policy to read</h1>
+        <PageTitle className="page-title">Choose a policy to read</PageTitle>
         <p className="page-lede">
           Fourteen policies of fictional businesses, in four layouts. Some leave things out, word
           them badly or contradict themselves.
@@ -97,8 +98,9 @@ export function NewPolicyPage() {
           }}
         />
       )}
-      <p className="visually-hidden" role="status">
-        {add.isPending && 'Reading the policy. This can take up to a minute.'}
+      {/* Always on the page, because a screen reader announces only what changes inside it. */}
+      <p className="reading" role="status">
+        {add.isPending && 'Reading the policy… This can take up to a minute.'}
       </p>
     </>
   );

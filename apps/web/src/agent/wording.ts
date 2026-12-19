@@ -62,7 +62,7 @@ export function originText(origin: Origin): { title: string; text: string } {
   if (origin.kind === 'live') {
     return {
       title: 'Live AI reading',
-      text: `Read just now by ${origin.model}. It can be wrong, so compare each value with its source.`,
+      text: `Read by ${origin.model} during this demo. It can be wrong, so compare each value with its source.`,
     };
   }
   return {

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { confirmPolicy, getPolicy, messageOf, RequestError, sessionEnded } from '../api';
 import { PageLoading, PageMessage } from '../PageStates';
+import { PageTitle } from '../PageTitle';
 import { ItemRow } from './ItemRow';
 import { PolicyText, type Shown } from './PolicyText';
 import { originText } from './wording';
@@ -68,6 +69,9 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
   const together = itemIds.filter((itemId) => canConfirmTogether(items[itemId]));
   const isOpen = (itemId: ItemId) => items[itemId].confirmed === null;
   const left = itemIds.filter(isOpen).length;
+  const nothingFound = itemIds.every((itemId) => items[itemId].flag === 'not_found');
+  const [byHand, setByHand] = useState(false);
+  const askFirst = nothingFound && left === itemIds.length && !byHand;
   const togetherLeft = together.filter(isOpen).length;
 
   const confirm = useMutation({
@@ -165,7 +169,7 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
         <p className="crumb">
           <Link to="/policies/new">All sample policies</Link>
         </p>
-        <h1 className="page-title">{policy.title}</h1>
+        <PageTitle className="page-title">{policy.title}</PageTitle>
         <div className="origin">
           <strong>{about.title}</strong>
           <p>{about.text}</p>
@@ -174,43 +178,64 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
 
       <div className="check">
         <div className="check-items">
-          <div className="progress">
-            <p role="status">
-              <strong>{itemIds.length - left}</strong> of {itemIds.length} values confirmed
-            </p>
-            <progress max={itemIds.length} value={itemIds.length - left} aria-hidden />
-          </div>
-
-          {policy.confirmedPolicy && (
-            <section className="done" aria-labelledby="done">
-              <h2 id="done" tabIndex={-1} className="section-title">
-                <StatusLabel tone="good">Policy confirmed</StatusLabel>
+          {askFirst ? (
+            <section className="nothing" aria-labelledby="nothing">
+              <h2 id="nothing" className="section-title">
+                This does not look like a policy
               </h2>
               <p>
-                Only these confirmed values count as the current policy. You can still correct them.
-                Comparing them with quotes is not available yet.
+                The AI found none of the {itemIds.length} items in this file. It may be something
+                else, such as a lease, a certificate or an offer.
               </p>
-            </section>
-          )}
-
-          {single.length > 0 && (
-            <section aria-labelledby="single">
-              <h2 id="single" tabIndex={-1} className="section-title">
-                Check one by one
-              </h2>
-              <p className="section-note">
-                Each of these needs its own decision. A value is filled in when its words were found
-                in the policy but leave something open. Otherwise the AI found nothing, or the value
-                was refused.
+              <p>
+                <Link to="/policies/new">Choose another file</Link>
               </p>
-              {rows(single)}
+              <Button
+                onClick={() => {
+                  setByHand(true);
+                  focusNext.current = 'single';
+                }}
+              >
+                It is a policy: enter the values by hand
+              </Button>
             </section>
-          )}
+          ) : (
+            <>
+              <div className="progress">
+                <p role="status">
+                  <strong>{itemIds.length - left}</strong> of {itemIds.length} values confirmed
+                </p>
+                <progress max={itemIds.length} value={itemIds.length - left} aria-hidden />
+              </div>
 
-          {together.length > 0 && (
-            <section aria-labelledby="together">
-              <div className="section-head">
-                <div>
+              {policy.confirmedPolicy && (
+                <section className="done" aria-labelledby="done">
+                  <h2 id="done" tabIndex={-1} className="section-title">
+                    <StatusLabel tone="good">Policy confirmed</StatusLabel>
+                  </h2>
+                  <p>
+                    Only these confirmed values count as the current policy. You can still correct
+                    them. Comparing them with quotes is not available yet.
+                  </p>
+                </section>
+              )}
+
+              {single.length > 0 && (
+                <section aria-labelledby="single">
+                  <h2 id="single" tabIndex={-1} className="section-title">
+                    Check one by one
+                  </h2>
+                  <p className="section-note">
+                    Each of these needs its own decision. A value is filled in when its words were
+                    found in the policy but leave something open. Otherwise the AI found nothing, or
+                    the value was refused.
+                  </p>
+                  {rows(single)}
+                </section>
+              )}
+
+              {together.length > 0 && (
+                <section aria-labelledby="together">
                   <h2 id="together" tabIndex={-1} className="section-title">
                     Found in plain words
                   </h2>
@@ -219,28 +244,29 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
                     was found that mentions the item. Still compare them with the policy: an
                     endorsement can change a cover without naming it.
                   </p>
-                </div>
-                {togetherLeft > 0 && (
-                  <Button
-                    type="primary"
-                    loading={confirm.isPending && confirm.variables.action === 'confirm_checked'}
-                    disabled={confirm.isPending}
-                    aria-describedby={bulkError() ? 'together-error' : undefined}
-                    onClick={() => {
-                      confirm.mutate({ action: 'confirm_checked' });
-                    }}
-                  >
-                    {togetherLeft === 1 ? 'Confirm this value' : `Confirm these ${togetherLeft}`}
-                  </Button>
-                )}
-              </div>
-              {bulkError() && (
-                <p id="together-error" className="field-error" role="alert">
-                  {bulkError()}
-                </p>
+                  {rows(together)}
+                  {bulkError() && (
+                    <p id="together-error" className="field-error" role="alert">
+                      {bulkError()}
+                    </p>
+                  )}
+                  {togetherLeft > 0 && (
+                    <Button
+                      className="confirm-together"
+                      type="primary"
+                      loading={confirm.isPending && confirm.variables.action === 'confirm_checked'}
+                      disabled={confirm.isPending}
+                      aria-describedby={bulkError() ? 'together-error' : undefined}
+                      onClick={() => {
+                        confirm.mutate({ action: 'confirm_checked' });
+                      }}
+                    >
+                      {togetherLeft === 1 ? 'Confirm this value' : `Confirm these ${togetherLeft}`}
+                    </Button>
+                  )}
+                </section>
               )}
-              {rows(together)}
-            </section>
+            </>
           )}
           <p className="section-note">
             This demo is deleted on {deletedAt.format(new Date(policy.expiresAt))}. The PDF itself
