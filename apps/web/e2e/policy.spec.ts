@@ -130,7 +130,7 @@ test('items without a value need a choice, with the keyboard', async ({ page }) 
     if (count > 0) await expect(openItem(page).getByRole('radio').first()).toBeFocused();
     else await openItem(page).getByRole('radio').first().focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByText('Choose what the policy says.')).toBeVisible();
+    await expect(page.getByText('Choose an answer.')).toBeVisible();
     if (chosen++ === 0) await checkPage(page);
     await page.keyboard.press('Space'); // selects the first answer
     await page.keyboard.press('ArrowUp'); // and wraps to the last: "I cannot tell"

@@ -3,10 +3,15 @@ import {
   demoSchema,
   healthSchema,
   policyViewSchema,
+  quotesViewSchema,
+  reviewViewSchema,
   samplesSchema,
+  submissionViewSchema,
   type ConfirmRequest,
   type Health,
+  type SaveSubmission,
 } from '@parity/contracts';
+import type { Acceptance, ItemId, Value } from '@parity/coverage';
 import type { z } from 'zod';
 
 type Signal = { signal: AbortSignal };
@@ -25,6 +30,8 @@ export class RequestError extends Error {
     /** 0 when no answer came. */
     readonly status: number,
     message: string,
+    /** The API's name for the reason, where there is one. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -60,6 +67,7 @@ async function request<T>(
     throw new RequestError(
       response.status,
       failure.success ? failure.data.error.message : 'Parity is not available right now.',
+      failure.success ? failure.data.error.code : undefined,
     );
   }
   return schema.parse(body);
@@ -93,3 +101,42 @@ export const getPolicy = (id: string, { signal }: Signal) =>
 
 export const confirmPolicy = (id: string, change: ConfirmRequest) =>
   request(policyViewSchema, `policies/${encodeURIComponent(id)}`, json('PATCH', change));
+
+const at = (policyId: string, rest: string) => `policies/${encodeURIComponent(policyId)}/${rest}`;
+
+export const getSubmission = (policyId: string, { signal }: Signal) =>
+  request(submissionViewSchema, at(policyId, 'submission'), { signal });
+
+export const saveSubmission = (policyId: string, changes: SaveSubmission) =>
+  request(submissionViewSchema, at(policyId, 'submission'), {
+    ...json('PATCH', changes),
+    // Lets the last change arrive when the agent closes the page right after it.
+    keepalive: true,
+  });
+
+export const getQuotes = (policyId: string, { signal }: Signal) =>
+  request(quotesViewSchema, at(policyId, 'quotes'), { signal });
+
+const reviewAt = (policyId: string, carrierId: string, rest = '') =>
+  at(policyId, `reviews/${encodeURIComponent(carrierId)}${rest}`);
+
+export const getReview = (policyId: string, carrierId: string, { signal }: Signal) =>
+  request(reviewViewSchema, reviewAt(policyId, carrierId), { signal });
+
+/** One decision about a quote. `undo` takes back the same decision. */
+export type Decision =
+  | { kind: 'endorsements'; id: string; undo?: true }
+  | { kind: 'acceptances'; id: ItemId; body: Acceptance }
+  | { kind: 'supplied'; id: ItemId; body: Value }
+  | { kind: 'acceptances' | 'supplied'; id: ItemId; undo: true };
+
+export function decide(policyId: string, carrierId: string, decision: Decision) {
+  const path = reviewAt(
+    policyId,
+    carrierId,
+    `/${decision.kind}/${encodeURIComponent(decision.id)}`,
+  );
+  if ('undo' in decision) return request(reviewViewSchema, path, { method: 'DELETE' });
+  const init = 'body' in decision ? json('PUT', decision.body) : { method: 'PUT' };
+  return request(reviewViewSchema, path, init);
+}

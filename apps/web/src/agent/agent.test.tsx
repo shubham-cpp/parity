@@ -215,7 +215,7 @@ it('shows why a value was refused, marks its source, and needs a choice', async 
   expect(screen.getAllByRole<HTMLInputElement>('radio').some(({ checked }) => checked)).toBe(false);
 
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-  await screen.findByText('Choose what the policy says.');
+  await screen.findByText('Choose an answer.');
   expect(fetchMock).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));

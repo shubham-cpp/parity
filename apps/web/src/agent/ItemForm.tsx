@@ -1,6 +1,7 @@
 import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
 import { Button, Form, Input, Radio } from 'antd';
 import { useEffect, useRef } from 'react';
+import { parseDollars, parseWhole } from './amounts';
 import { notIncludedLabel } from './wording';
 
 interface Props {
@@ -10,6 +11,10 @@ interface Props {
   autoFocus: boolean;
   saving: boolean;
   error: string | undefined;
+  question?: string;
+  /** The answer for a value that cannot be found. Null when there has to be a value. */
+  unknownLabel?: string | null;
+  submitLabel?: string;
   onConfirm: (value: Value) => void;
 }
 
@@ -19,12 +24,23 @@ interface Fields {
   amount?: string;
 }
 
-export function ItemForm({ itemId, initial, autoFocus, saving, error, onConfirm }: Props) {
+export function ItemForm({
+  itemId,
+  initial,
+  autoFocus,
+  saving,
+  error,
+  question = 'What does the policy say?',
+  unknownLabel = 'I cannot tell from this policy',
+  submitLabel = 'Confirm',
+  onConfirm,
+}: Props) {
   const [form] = Form.useForm<Fields>();
   const answer = Form.useWatch('answer', form);
   const answers = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (autoFocus) answers.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+    if (autoFocus)
+      answers.current?.querySelector<HTMLInputElement>('input:checked, input')?.focus();
   }, [autoFocus]);
   const item: CoverageItem = catalogue[itemId];
   const unit = item.type === 'money' ? 'dollars' : item.type;
@@ -43,8 +59,8 @@ export function ItemForm({ itemId, initial, autoFocus, saving, error, onConfirm 
     >
       <Form.Item
         name="answer"
-        label={<span id={`${itemId}-question`}>What does the policy say?</span>}
-        rules={[{ required: true, message: 'Choose what the policy says.' }]}
+        label={<span id={`${itemId}-question`}>{question}</span>}
+        rules={[{ required: true, message: 'Choose an answer.' }]}
       >
         <Radio.Group
           ref={answers}
@@ -53,7 +69,7 @@ export function ItemForm({ itemId, initial, autoFocus, saving, error, onConfirm 
           options={[
             ...statedOptions(item),
             { value: 'not_included', label: notIncludedLabel(itemId) },
-            { value: 'unknown', label: 'I cannot tell from this policy' },
+            ...(unknownLabel ? [{ value: 'unknown', label: unknownLabel }] : []),
           ]}
         />
       </Form.Item>
@@ -87,7 +103,7 @@ export function ItemForm({ itemId, initial, autoFocus, saving, error, onConfirm 
         </p>
       )}
       <Button type="primary" htmlType="submit" loading={saving}>
-        Confirm
+        {submitLabel}
       </Button>
     </Form>
   );
@@ -118,10 +134,7 @@ function toValue(item: CoverageItem, { answer, amount }: Fields): Value {
 
 /** In the item's own unit, so cents for money. Undefined when it is not a valid amount. */
 function parseAmount(item: CoverageItem, text = ''): number | undefined {
-  const plain = text.replace(/[\s$,]/g, '');
-  const money = item.type === 'money';
-  if (!(money ? /^\d{1,12}(\.\d{1,2})?$/ : /^\d{1,4}$/).test(plain)) return undefined;
-  const amount = money ? Math.round(Number(plain) * 100) : Number(plain);
+  const amount = item.type === 'money' ? parseDollars(text, 12) : parseWhole(text, 4);
   return amount === 0 && !allowsZero(item) ? undefined : amount;
 }
 

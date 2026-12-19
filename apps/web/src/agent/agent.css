@@ -37,7 +37,8 @@ main:has(.page-head) {
 }
 
 /* Ant Design takes the line away, and then only the colour would tell a link from its sentence. */
-:root main p a {
+:root main p a,
+.blocks a {
   text-decoration: underline;
 }
 
@@ -462,6 +463,742 @@ main:has(.page-head) {
 
   /* The text is beside the item, and the focus stays in the list. */
   .back-to-item {
+    display: none;
+  }
+}
+
+/* Where the agent is. The bar above each step fills up like the mark. */
+
+.case-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.375rem;
+  max-width: 30rem;
+  margin-bottom: clamp(1.25rem, 3vw, 2rem);
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.case-steps li {
+  padding-top: 0.375rem;
+  border-top: 0.3125rem solid var(--line);
+  color: var(--muted);
+}
+
+.case-steps .case-step-reached {
+  border-color: var(--accent);
+}
+
+.case-steps strong {
+  color: var(--ink);
+}
+
+/* Easier to hit with a thumb. */
+.case-steps a {
+  display: block;
+  margin-block: -0.375rem;
+  padding-block: 0.375rem;
+}
+
+.case-name {
+  margin-bottom: 0.5rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Questions */
+
+.form-layout {
+  display: grid;
+  gap: 2rem clamp(2rem, 6vw, 4.5rem);
+  padding-bottom: 4rem;
+}
+
+.form-aside {
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+}
+
+.form-aside .origin {
+  margin: 0;
+}
+
+.form-aside .origin p {
+  margin-block: 0.25rem 0.75rem;
+}
+
+.one-form {
+  margin: 0;
+}
+
+.one-form figcaption strong {
+  font-size: 1.1875rem;
+  letter-spacing: -0.01em;
+}
+
+.one-form figcaption p {
+  margin-block: 0.25rem 0.875rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.one-form-bar {
+  display: flex;
+  gap: 3px;
+}
+
+.one-form-part {
+  height: 1.25rem;
+  border: 2px solid var(--accent);
+}
+
+.one-form-ours .one-form-part {
+  background: var(--accent);
+}
+
+.one-form-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.form-main {
+  display: grid;
+  align-content: start;
+  gap: 2.5rem;
+  min-width: 0;
+  max-width: 42rem;
+}
+
+/* Stays in view, so that the agent always sees how much is left and that it is saved. */
+.form-progress {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: -0.25rem;
+  padding: 0.75rem 0.25rem;
+  background: var(--paper);
+}
+
+.form-progress p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.3em;
+}
+
+.save-state {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.question {
+  padding-block: 1.25rem;
+  border-bottom: 1px solid var(--line);
+  scroll-margin-block: 6rem;
+}
+
+.question-text {
+  display: block;
+  margin-bottom: 0.625rem;
+  font-weight: 650;
+}
+
+.question .field-error {
+  margin-top: 0.5rem;
+}
+
+.question-help {
+  display: grid;
+  gap: 0.125rem;
+  margin-top: 0.625rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.question-help strong {
+  color: var(--ink);
+}
+
+:root .choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.25rem 1rem;
+}
+
+/* The whole box can be pressed, not only the circle in it. */
+:root .yes-no {
+  display: flex;
+  gap: 0.5rem;
+}
+
+:root .yes-no label {
+  min-width: 6.5rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+:root .yes-no label:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 650;
+}
+
+.form-end {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+}
+
+.form-missing {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 2px solid var(--ink);
+}
+
+.save-failed {
+  position: sticky;
+  bottom: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--bad);
+  background: var(--surface);
+}
+
+@media (min-width: 60rem) {
+  .form-layout {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+
+  .form-aside {
+    grid-column: 2;
+    position: sticky;
+    top: 1.5rem;
+    align-self: start;
+  }
+
+  .form-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+/* Quotes. As many beside each other as fit, whatever their number. */
+
+.quotes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18.5rem), 1fr));
+  gap: 1.5rem;
+  margin: 0 0 4rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* The parts of the cards stand in line with each other, so that they can be compared across. */
+.quote {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-top: 0.3125rem solid var(--ink);
+  background: var(--surface);
+}
+
+.quote-carrier {
+  font-size: 1.25rem;
+}
+
+.quote-price strong {
+  font-size: 2rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.quote-difference {
+  display: block;
+  color: var(--muted);
+}
+
+.quote-different {
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
+/* The cover as one row of blocks. A gap in it is cover that is gone, as on the start page. */
+.strip {
+  display: flex;
+  gap: 3px;
+}
+
+.strip span {
+  flex: 1;
+  height: 1.375rem;
+  border: 2px solid var(--accent);
+  background: var(--accent);
+}
+
+.strip .strip-lost {
+  border: 2px dashed var(--bad);
+  background: none;
+}
+
+.strip .strip-reduced {
+  border-color: var(--bad);
+  background: linear-gradient(var(--bad) 0 0) bottom / 100% 45% no-repeat;
+}
+
+.strip .strip-unclear {
+  border: 2px dotted var(--ink);
+  background: none;
+}
+
+.strip .strip-better {
+  border-color: var(--good);
+  background: var(--good);
+}
+
+.quote-counts {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  justify-content: space-between;
+  margin: 0.375rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.quote-counts strong {
+  display: block;
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.quote-count-none {
+  color: var(--muted);
+}
+
+.quote-problems {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.9375rem;
+}
+
+.quote-problems h3 {
+  margin-bottom: 0.5rem;
+  font-size: 0.9375rem;
+  letter-spacing: normal;
+}
+
+.quote-problems ul {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quote-item,
+.quote-values {
+  display: block;
+}
+
+.quote-item {
+  font-weight: 600;
+}
+
+.quote-values {
+  color: var(--muted);
+}
+
+.quote-added {
+  margin-top: 0.75rem;
+}
+
+.quote-end {
+  display: grid;
+  align-self: end;
+  gap: 0.75rem;
+}
+
+.quote-open {
+  padding: 0.5rem 1rem;
+  border: 2px solid var(--accent);
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+
+.quote-open:hover {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.no-quote {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.quote .no-quote {
+  grid-row: span 4;
+}
+
+.no-quote ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-inline-start: 1.125rem;
+}
+
+/* One quote's review */
+
+.review {
+  display: grid;
+  gap: 2.5rem clamp(2rem, 5vw, 3.5rem);
+}
+
+.review-aside {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+}
+
+.aside-title {
+  margin-bottom: 0.5rem;
+  font-size: 1.0625rem;
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+
+.breakdown summary,
+.unchanged summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.breakdown dl {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.breakdown dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.breakdown dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.added,
+.blocks {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.added li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.added .field-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.blocks {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--ink);
+}
+
+.ready {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 2px solid var(--good);
+  background: var(--surface);
+  scroll-margin-top: 1rem;
+}
+
+.ready .aside-title {
+  margin: 0;
+}
+
+.findings {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding {
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  scroll-margin-top: 1rem;
+}
+
+.finding-open {
+  border-color: var(--ink);
+  box-shadow: inset 0.3125rem 0 var(--ink);
+}
+
+.finding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.finding h3 {
+  flex-basis: 100%;
+  font-size: 1.1875rem;
+}
+
+.finding h3:focus-visible {
+  outline: none;
+}
+
+.matters {
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+.matters-high {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The mark again: what the client has now above, what the quote gives below. */
+.values {
+  display: grid;
+  gap: 0.375rem;
+  margin-block: 0.875rem;
+}
+
+.values > div {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  align-items: baseline;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--accent);
+}
+
+.values dt {
+  font-size: 0.875rem;
+}
+
+.values dd {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.values small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.values > div:first-child {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.values .values-lost {
+  border: 2px dashed var(--bad);
+  color: var(--bad);
+}
+
+.values .values-reduced {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.values .values-unclear {
+  border: 2px dotted var(--ink);
+}
+
+.finding-changed {
+  margin-top: 0.75rem;
+  font-weight: 600;
+}
+
+.resolve,
+.decided {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.decided {
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.resolve h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.restore {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.restore li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+}
+
+.restore p {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.restore .restore-worse {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.accept {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.accept label {
+  font-weight: 650;
+}
+
+.accept .field-error {
+  margin: 0;
+}
+
+.unchanged {
+  margin-top: 1.5rem;
+}
+
+.unchanged summary {
+  font-weight: 600;
+}
+
+.unchanged ul {
+  display: grid;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unchanged li {
+  display: grid;
+  gap: 0 1.5rem;
+  padding-block: 0.625rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.unchanged span {
+  color: var(--muted);
+}
+
+.review-back {
+  margin-block: 2rem 4rem;
+}
+
+.review-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.5rem calc(-1 * clamp(1.25rem, 5vw, 3rem)) 0;
+  padding: 0.625rem clamp(1.25rem, 5vw, 3rem);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.review-bar p {
+  line-height: 1.35;
+}
+
+.review-bar span {
+  display: block;
+  font-size: 0.875rem;
+}
+
+.review-bar a {
+  padding: 0.625rem 0;
+  color: inherit;
+  font-weight: 650;
+}
+
+@media (min-width: 40rem) {
+  .unchanged li {
+    grid-template-columns: 16rem 1fr;
+  }
+
+  .values {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 60rem) {
+  .review {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .review-aside {
+    grid-column: 2;
+    position: sticky;
+    top: 1.5rem;
+    align-self: start;
+    max-height: calc(100dvh - 3rem);
+    overflow-y: auto;
+  }
+
+  .review-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .review-bar {
     display: none;
   }
 }

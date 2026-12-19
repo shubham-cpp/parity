@@ -297,6 +297,9 @@ importers:
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.65.2)
+      '@parity/carriers':
+        specifier: workspace:*
+        version: link:../../packages/carriers
       '@playwright/test':
         specifier: 1.65.2
         version: 1.65.2

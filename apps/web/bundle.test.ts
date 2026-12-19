@@ -1,0 +1,30 @@
+// @vitest-environment node
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { carriers } from '@parity/carriers';
+import { catalogue } from '@parity/coverage';
+import { expect, it } from 'vitest';
+
+const assets = new URL('./dist/assets/', import.meta.url);
+
+/** Turborepo builds the app before it runs the tests. */
+it('ships no carrier, question or rule of a carrier to the browser', () => {
+  expect(existsSync(assets), 'run `pnpm build` first').toBe(true);
+  const files = readdirSync(assets).filter((name) => name.endsWith('.js'));
+  const bundle = files.map((name) => readFileSync(new URL(name, assets), 'utf8')).join('\n');
+  // Proof that this looks at the right files.
+  expect(bundle).toContain('See the quotes');
+
+  const secrets = carriers.flatMap(({ id, name, questions, declines, endorsements, rating }) => [
+    id,
+    name,
+    ...questions.map(({ ask }) => ask.text),
+    ...questions.map(({ ask }) => ask.id).filter((question) => question.includes('_')),
+    ...declines.map(({ reason }) => reason),
+    ...endorsements.flatMap((endorsement) => [endorsement.id, endorsement.label]),
+    ...[...rating.perThousand, ...rating.adjustments].map(({ label }) => label),
+  ]);
+  // The names of the covers themselves are not a carrier's.
+  const labels = new Set<string>(Object.values(catalogue).map(({ label }) => label));
+  expect(secrets.length).toBeGreaterThan(50);
+  expect(secrets.filter((secret) => !labels.has(secret) && bundle.includes(secret))).toEqual([]);
+});

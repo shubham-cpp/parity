@@ -1,11 +1,20 @@
-import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import {
+  catalogue,
+  type CoverageItem,
+  type ItemId,
+  type Materiality,
+  type Result,
+  type Value,
+} from '@parity/coverage';
 import type { Failure, Origin } from '@parity/contracts';
 
-const dollars = new Intl.NumberFormat('en-US', {
+const dollarFormat = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
   trailingZeroDisplay: 'stripIfInteger',
 });
+
+export const dollars = (cents: number) => dollarFormat.format(cents / 100);
 
 /** Says that an item is not there. A deductible or waiting period is not something one is covered for. */
 export const notIncludedLabel = (itemId: ItemId) =>
@@ -17,7 +26,7 @@ export function describe(itemId: ItemId, value: Value): string {
   const item: CoverageItem = catalogue[itemId];
   switch (item.type) {
     case 'money':
-      return dollars.format(Number(value.value) / 100);
+      return dollars(Number(value.value));
     case 'months':
       return value.value === 1 ? '1 month' : `${value.value} months`;
     case 'hours':
@@ -62,3 +71,56 @@ export function originText(origin: Origin): { title: string; text: string } {
     text: `These values were read earlier by ${origin.model} and stored. ${because[origin.because]}`,
   };
 }
+
+/** The result in words, with the kind of mark beside it. Better is not "good": it may cost more. */
+export const resultText: Record<Result, { label: string; tone: 'good' | 'bad' | 'unknown' }> = {
+  lost: { label: 'Lost', tone: 'bad' },
+  reduced: { label: 'Reduced', tone: 'bad' },
+  unclear: { label: 'Unclear', tone: 'unknown' },
+  gained: { label: 'New cover', tone: 'good' },
+  improved: { label: 'Better', tone: 'good' },
+  same: { label: 'No difference', tone: 'good' },
+  not_applicable: { label: 'Does not apply', tone: 'unknown' },
+};
+
+/** For a deductible or a waiting period, "reduced" alone would sound like good news. */
+export function resultLabel(itemId: ItemId, result: Result): string {
+  const { label } = resultText[result];
+  const item: CoverageItem = catalogue[itemId];
+  const isWorse = result === 'reduced';
+  if (!('better' in item && item.better === 'lower') || !(isWorse || result === 'improved')) {
+    return label;
+  }
+  if (item.type === 'money') return `${label}: the client pays ${isWorse ? 'more' : 'less'}`;
+  return `${label}: a ${isWorse ? 'longer' : 'shorter'} wait`;
+}
+
+/** Both values in one sentence. */
+export function changeText(itemId: ItemId, current: Value, quote: Value): string {
+  const inQuote =
+    quote.status === 'unknown'
+      ? 'not stated'
+      : quote.status === 'not_included'
+        ? notIncludedLabel(itemId).toLowerCase()
+        : describe(itemId, quote);
+  return `${describe(itemId, current)} today, ${inQuote} in this quote`;
+}
+
+export const materialityText: Record<Materiality, string> = {
+  high: 'Matters a lot for this business',
+  medium: 'Matters for this business',
+  low: 'Matters little for this business',
+};
+
+/** A quote's price beside what the client pays now. It does not say that less is better. */
+export function differenceText(cents: number): string {
+  if (cents === 0) return 'The same price as today';
+  return `${dollars(Math.abs(cents))} ${cents < 0 ? 'less' : 'more'} than today`;
+}
+
+export const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** "A", "A and B" or "A, B and C". */
+export const listOf = (words: readonly string[]) =>
+  new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(words);

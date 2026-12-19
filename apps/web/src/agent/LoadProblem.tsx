@@ -1,0 +1,52 @@
+import { Button } from 'antd';
+import { Link } from 'react-router';
+import { messageOf, RequestError, sessionEnded } from '../api';
+import { PageMessage } from '../PageStates';
+
+interface Props {
+  /** What the page is about, such as "policy". */
+  what: string;
+  policyId: string;
+  query: { error: unknown; isFetching: boolean; refetch: () => Promise<unknown> };
+}
+
+/** Why a page of the demo has nothing to show, and what the agent can do. */
+export function LoadProblem({ what, policyId, query: { error, isFetching, refetch } }: Props) {
+  if (sessionEnded(error)) {
+    return (
+      <PageMessage title="This demo has ended">
+        <p>
+          A demo and everything in it is deleted after 24 hours.{' '}
+          <Link to="/policies/new">Start a new demo</Link>.
+        </p>
+      </PageMessage>
+    );
+  }
+  if (error instanceof RequestError && error.status === 404) {
+    return (
+      <PageMessage title={`This ${what} is not in your demo`}>
+        <p>
+          It may belong to an earlier one. <Link to="/policies/new">Choose a policy</Link>.
+        </p>
+      </PageMessage>
+    );
+  }
+  if (error instanceof RequestError && error.code === 'POLICY_NOT_CONFIRMED') {
+    return (
+      <PageMessage title="Confirm the policy first">
+        <p>
+          Quotes are compared with confirmed values only, and some are still open.{' '}
+          <Link to={`/policies/${policyId}`}>Go on checking the policy</Link>.
+        </p>
+      </PageMessage>
+    );
+  }
+  return (
+    <PageMessage title={`The ${what} did not load`}>
+      <p>{messageOf(error)}</p>
+      <Button loading={isFetching} onClick={() => void refetch()}>
+        Try again
+      </Button>
+    </PageMessage>
+  );
+}

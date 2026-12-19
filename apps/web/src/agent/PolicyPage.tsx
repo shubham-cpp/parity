@@ -4,12 +4,15 @@ import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Link, useParams } from 'react-router';
-import { confirmPolicy, getPolicy, messageOf, RequestError, sessionEnded } from '../api';
-import { PageLoading, PageMessage } from '../PageStates';
+import { Link, useLocation, useParams } from 'react-router';
+import { confirmPolicy, getPolicy, messageOf, sessionEnded } from '../api';
+import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { ItemRow } from './ItemRow';
+import { LoadProblem } from './LoadProblem';
 import { PolicyText, type Shown } from './PolicyText';
+import { retry } from './queries';
+import { Steps } from './Steps';
 import { originText } from './wording';
 
 export function PolicyPage() {
@@ -17,40 +20,13 @@ export function PolicyPage() {
   const policy = useQuery({
     queryKey: ['policy', id],
     queryFn: (context) => getPolicy(id, context),
-    // An answer such as 401 or 404 stays the same.
-    retry: (failures, error) =>
-      failures < 2 && !(error instanceof RequestError && error.status >= 400 && error.status < 500),
+    retry,
   });
 
-  if (sessionEnded(policy.error)) {
-    return (
-      <PageMessage title="This demo has ended">
-        <p>
-          A demo and everything in it is deleted after 24 hours.{' '}
-          <Link to="/policies/new">Start a new demo</Link>.
-        </p>
-      </PageMessage>
-    );
-  }
-  if (policy.data) return <PolicyCheck key={id} policy={policy.data} />;
+  if (policy.data && !sessionEnded(policy.error))
+    return <PolicyCheck key={id} policy={policy.data} />;
   if (policy.isPending) return <PageLoading />;
-  if (policy.error instanceof RequestError && policy.error.status === 404) {
-    return (
-      <PageMessage title="This policy is not in your demo">
-        <p>
-          It may belong to an earlier one. <Link to="/policies/new">Choose a policy</Link>.
-        </p>
-      </PageMessage>
-    );
-  }
-  return (
-    <PageMessage title="The policy did not load">
-      <p>{messageOf(policy.error)}</p>
-      <Button loading={policy.isFetching} onClick={() => void policy.refetch()}>
-        Try again
-      </Button>
-    </PageMessage>
-  );
+  return <LoadProblem what="policy" policyId={id} query={policy} />;
 }
 
 const deletedAt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
@@ -64,10 +40,13 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
   const [byHand, setByHand] = useState(false);
   const askFirst = nothingFound && left === itemIds.length && !byHand;
 
-  const [openId, setOpenId] = useState<ItemId | null>(() => itemIds.find(isOpen) ?? null);
+  // A review links here when the current policy's own value is unknown.
+  const { hash } = useLocation();
+  const asked = itemIds.find((itemId) => hash === `#${itemId}`);
+  const [openId, setOpenId] = useState<ItemId | null>(() => asked ?? itemIds.find(isOpen) ?? null);
   const [shown, setShown] = useState<Shown | null>(() => sourceOf(openId));
   /** Where to go once it is on the page: an item, or the message that all is done. */
-  const goTo = useRef<ItemId | 'done' | null>(null);
+  const goTo = useRef<ItemId | 'done' | null>(asked ?? null);
 
   function sourceOf(itemId: ItemId | null): Shown | null {
     const source = itemId && items[itemId].source;
@@ -118,6 +97,7 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
   return (
     <>
       <title>{`${policy.title} | Parity`}</title>
+      <Steps policyId={policy.id} current="policy" confirmed={policy.confirmedPolicy !== null} />
       <header className="page-head">
         <p className="crumb">
           <Link to="/policies/new">All sample policies</Link>
@@ -168,7 +148,12 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
                   </h2>
                   <p>
                     Only these confirmed values count as the current policy. You can still change
-                    them. Comparing them with quotes is not available yet.
+                    them. Next, answer one form for all carriers.
+                  </p>
+                  <p>
+                    <Link to={`/policies/${policy.id}/questions`} className="cta">
+                      Answer the questions
+                    </Link>
                   </p>
                 </section>
               )}

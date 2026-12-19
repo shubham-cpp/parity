@@ -15,6 +15,7 @@
     "typecheck": { "dependsOn": ["^build"] },
     "test": { "dependsOn": ["^build"] },
     "@parity/api#test": { "dependsOn": ["build"] },
+    "@parity/web#test": { "dependsOn": ["build"] },
     "test:e2e": { "dependsOn": ["build", "@parity/api#build"], "cache": false }
   }
 }

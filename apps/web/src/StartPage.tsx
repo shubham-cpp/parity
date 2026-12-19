@@ -44,8 +44,8 @@ export function StartPage() {
           </li>
         </ol>
         <p className="note">
-          This is an early build. You can try the first step now. The other two are not available
-          yet.
+          This is an early build. You can try everything up to the client’s signature, which is not
+          available yet.
         </p>
       </section>
 
