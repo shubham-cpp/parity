@@ -43,3 +43,40 @@ describe.concurrent('a server started without its database', () => {
     expect(log).not.toContain(password);
   });
 });
+
+// Vercel replaces `listen` with a function that only remembers the server and never reports "listening". It
+// then waits for the module to load, so a top-level `await` of `listen` in main.ts would hang every request.
+it('finishes loading on Vercel, where listen never reports back', async ({ onTestFinished }) => {
+  const script = `
+    import http from 'node:http';
+    const { listen } = http.Server.prototype;
+    const captured = new Promise((resolve) => {
+      http.Server.prototype.listen = function () {
+        http.Server.prototype.listen = listen;
+        resolve(this);
+        return this;
+      };
+    });
+    await import('./dist/main.js');
+    const server = await captured;
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/v1/health');
+    console.log('Answered ' + response.status);
+    process.exit(0);
+  `;
+  const server = spawn(process.execPath, ['--input-type=module', '--eval', script], {
+    cwd: resolve(import.meta.dirname, '..'),
+    env: {
+      VERCEL: '1',
+      NO_COLOR: '1',
+      MONGODB_URI: `mongodb://127.0.0.1:${await freePort()}/parity`,
+    },
+  });
+  onTestFinished(() => void server.kill('SIGKILL'));
+  let log = '';
+  for (const stream of [server.stdout, server.stderr]) {
+    stream.setEncoding('utf8').on('data', (chunk: string) => (log += chunk));
+  }
+  await once(server, 'close');
+  expect(log).toContain('Answered 503');
+});

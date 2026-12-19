@@ -15,4 +15,5 @@ async function bootstrap() {
   Logger.log(`Listening on ${await app.getUrl()}`, 'Server');
 }
 
-await bootstrap();
+// Not awaited: on Vercel `listen` never reports back, and waiting for it here would keep this module from loading.
+void bootstrap();
