@@ -4,7 +4,15 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 process.chdir(resolve(import.meta.dirname, '..'));
-process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:27017/parity';
+// With `E2E_PORT=4200`, the web app, the API and MongoDB take 4200 to 4202, as in the browser tests.
+// So two checkouts can run at once. Without it they take their usual ports.
+const first = process.env.E2E_PORT && Number(process.env.E2E_PORT);
+const ports = first
+  ? { web: first, api: first + 1, mongo: first + 2 }
+  : { web: 5173, api: process.env.PORT ?? 3000, mongo: 27017 };
+process.env.PORT = String(ports.api);
+process.env.API_ORIGIN ??= `http://127.0.0.1:${ports.api}`;
+process.env.MONGODB_URI ??= `mongodb://127.0.0.1:${ports.mongo}/parity`;
 // Plain http, so some browsers would drop a `Secure` cookie.
 process.env.INSECURE_COOKIE ??= 'true';
 // Keep the API off the network. Vite is limited the same way in its own config.
@@ -69,9 +77,9 @@ function stop() {
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop);
 
-const mongoArgs = ['--dbpath', '.data/mongo', '--bind_ip', '127.0.0.1', '--port', '27017'];
+const mongoArgs = ['--dbpath', '.data/mongo', '--bind_ip', '127.0.0.1', '--port', `${ports.mongo}`];
 start('mongod', 'mongod', [...mongoArgs, '--logpath', mongoLog]);
 for (const name of watchedPackages) start(name, tsc, watch, `packages/${name}`);
 start('api build', tsc, watch, 'apps/api');
 start('api', 'node', ['--watch', '--enable-source-maps', 'dist/main.js'], 'apps/api');
-start('web', `${root}/apps/web/node_modules/.bin/vite`, [], 'apps/web');
+start('web', `${root}/apps/web/node_modules/.bin/vite`, ['--port', `${ports.web}`], 'apps/web');
