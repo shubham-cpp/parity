@@ -454,6 +454,8 @@ describe('a reading', () => {
     const states = (await Promise.all(replies)).map(({ state }) => state);
     expect(states.filter((state) => state === 'read')).toHaveLength(1);
     expect(await stateOf(other, id)).toBe('read');
+    // Also once the time for the reading is over: what was read stays, and is not paid for again.
+    await runOut(app);
     expect((await visitor.read(id).expect(200)).body).toMatchObject({ state: 'read' });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(await liveCount(app)).toBe(1);
