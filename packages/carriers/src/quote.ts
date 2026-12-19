@@ -1,6 +1,13 @@
-import { compareItem, itemIds, type ItemId, type Policy, type Value } from '@parity/coverage';
+import {
+  blocksBinding,
+  compareItem,
+  itemIds,
+  type ItemId,
+  type Policy,
+  type Value,
+} from '@parity/coverage';
 import type { Carrier, Endorsement } from './carrier.js';
-import { askedFor, neededQuestions, type Form } from './merge.js';
+import { askedFor, neededQuestions, questionsOf, type Form } from './merge.js';
 import { meets, type Answers, type Condition } from './questions.js';
 
 export interface Quote {
@@ -12,11 +19,17 @@ export interface Quote {
   cover: Policy;
   /** Ids of the endorsements included. */
   endorsements: string[];
+  /** The values in `cover` that came from the agent, because the carrier left them unknown. */
+  supplied: SuppliedValues;
 }
+
+export type SuppliedValues = { readonly [I in ItemId]?: Value<I> | undefined };
 
 /** What the agent decides about a quote. */
 export interface Choices {
   endorsements?: readonly string[];
+  /** Values the agent got from the carrier. One is used only where the quote says `unknown`. */
+  supplied?: SuppliedValues;
 }
 
 export type QuoteResult =
@@ -58,7 +71,11 @@ export function quoteAll(carriers: readonly Carrier[], form: Form): QuoteResult[
   return carriers.map((carrier) => quote(carrier, form));
 }
 
-function price(carrier: Carrier, answers: Answers, { endorsements: ids = [] }: Choices): Quote {
+function price(
+  carrier: Carrier,
+  answers: Answers,
+  { endorsements: ids = [], supplied = {} }: Choices,
+): Quote {
   const { baseCents, perThousand, adjustments, minimumCents } = carrier.rating;
   const endorsements = findEndorsements(carrier, ids);
 
@@ -85,13 +102,22 @@ function price(carrier: Carrier, answers: Answers, { endorsements: ids = [] }: C
     ...endorsements.map(({ label, priceCents }) => ({ label, amountCents: priceCents })),
   );
 
+  const cover = coverFor(carrier, answers, endorsements);
+  const used = Object.fromEntries(
+    itemIds
+      .filter((itemId) => cover[itemId].status === 'unknown')
+      .map((itemId) => [itemId, supplied[itemId]] as const)
+      .filter(([, value]) => value && value.status !== 'unknown'),
+  );
+
   return {
     status: 'quoted',
     carrierId: carrier.id,
     premiumCents: sum(breakdown),
     breakdown,
-    cover: coverFor(carrier, answers, endorsements),
+    cover: { ...cover, ...used },
     endorsements: endorsements.map(({ id }) => id),
+    supplied: used,
   };
 }
 
@@ -137,19 +163,23 @@ function coverFor(
 }
 
 export type RestoreOptions =
-  { offered: true; options: RestoreOption[] } | { offered: false; reason: string };
+  | { offered: true; options: RestoreOption[] }
+  /** `question` is the one on the form to answer differently, when that would restore the cover. */
+  | { offered: false; reason: string; question?: string };
 
 export interface RestoreOption {
   endorsementId: string;
   label: string;
   /** False when this improves the quote but still leaves less than the client has now. */
   matchesCurrent: boolean;
+  /** Other items that get worse, because this replaces an endorsement that also covered them. */
+  makesWorse: ItemId[];
   changeCents: number;
   /** The whole quote, priced again with this endorsement. */
   quote: Quote;
 }
 
-/** The endorsements that would bring back one item, cheapest first, or a plain statement that none do. */
+/** The endorsements that would bring back one item, cheapest first, or the reason there are none. */
 export function restoreOptions(
   carrier: Carrier,
   form: Form,
@@ -157,33 +187,60 @@ export function restoreOptions(
   current: Policy,
   itemId: ItemId,
 ): RestoreOptions {
-  const options = carrier.endorsements
-    .filter(({ sets }) => itemId in sets)
-    .map((endorsement): RestoreOption => {
-      // A bigger spoilage endorsement replaces a smaller one; both cannot apply.
-      const kept = findEndorsements(carrier, quoted.endorsements).filter(
-        (other) => !overlaps(other, endorsement),
-      );
-      const repriced = price(carrier, form.answers, {
-        endorsements: [...kept, endorsement].map(({ id }) => id),
-      });
-      const { result } = compareItem(itemId, current, repriced.cover);
-      return {
-        endorsementId: endorsement.id,
-        label: endorsement.label,
-        matchesCurrent: result === 'same' || result === 'improved',
-        changeCents: repriced.premiumCents - quoted.premiumCents,
-        quote: repriced,
-      };
-    })
-    .filter((option) => {
-      const { result } = compareItem(itemId, quoted.cover, option.quote.cover);
-      return result === 'improved' || result === 'gained' || result === 'unclear';
-    })
-    .sort((a, b) => a.changeCents - b.changeCents);
+  if (quoted.carrierId !== carrier.id) {
+    throw new RangeError(`This quote is not from ${carrier.name}`);
+  }
+  // Quote again with the same choices, because the answers may have changed since.
+  const base = quote(carrier, form, quoted);
+  if (base.status !== 'quoted') {
+    return {
+      offered: false,
+      reason: `${carrier.name} cannot quote with the answers as they are now.`,
+    };
+  }
 
-  if (options.length > 0) return { offered: true, options };
-  const more = quoted.endorsements.length > 0 ? ' beyond what is already added' : '';
+  const options: RestoreOption[] = [];
+  for (const endorsement of carrier.endorsements) {
+    if (!(itemId in endorsement.sets)) continue;
+    // A bigger spoilage endorsement replaces a smaller one; both cannot apply.
+    const kept = carrier.endorsements.filter(
+      (other) => base.endorsements.includes(other.id) && !overlaps(other, endorsement),
+    );
+    const repriced = quote(carrier, form, {
+      endorsements: [...kept, endorsement].map(({ id }) => id),
+      supplied: quoted.supplied,
+    });
+    if (repriced.status !== 'quoted') continue;
+    const change = (id: ItemId) => compareItem(id, base.cover, repriced.cover).result;
+    if (!['improved', 'gained', 'unclear'].includes(change(itemId))) continue;
+    options.push({
+      endorsementId: endorsement.id,
+      label: endorsement.label,
+      matchesCurrent: !blocksBinding(compareItem(itemId, current, repriced.cover).result),
+      makesWorse: itemIds.filter(
+        (id) => base.cover[id].status !== 'unknown' && blocksBinding(change(id)),
+      ),
+      changeCents: repriced.premiumCents - base.premiumCents,
+      quote: repriced,
+    });
+  }
+  if (options.length > 0) {
+    return { offered: true, options: options.sort((a, b) => a.changeCents - b.changeCents) };
+  }
+
+  const cover = carrier.cover[itemId];
+  const source =
+    cover.status === 'from_answer' &&
+    questionsOf(carrier).find(({ ask }) => ask.id === cover.question);
+  if (source) {
+    const { id, text } = askedFor(form, source.ask);
+    return {
+      offered: false,
+      reason: `This follows the answer to "${text}" To change the cover, change that answer.`,
+      question: id,
+    };
+  }
+  const more = base.endorsements.length > 0 ? ' beyond what is already added' : '';
   return {
     offered: false,
     reason: `${carrier.name} does not offer an endorsement for this${more}.`,
