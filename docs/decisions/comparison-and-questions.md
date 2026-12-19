@@ -8,26 +8,39 @@ than $50,000 is not that kind of problem, so `compare` in `packages/coverage` is
 - **The same input gives the same answer.** A client signs for a specific list of losses. That list must
   not change because it was worked out twice.
 - **Every answer can be explained.** Each finding comes from a catalogue entry and a written rule, such
-  as "spoilage matters most when the business keeps perishable stock".
+  as "spoilage matters most when the business keeps perishable inventory".
 - **It can be tested completely.** Every kind of value is tested in both directions.
 
 The rules that are easy to get wrong:
 
 - `unknown` is never treated as `not_included`. If either side is unknown the result is `unclear`, which
-  blocks binding until a person supplies the value. So is a value that cannot be read.
+  blocks binding. So is a value that cannot be read. The next section says how it is resolved.
 - Only results listed as harmless let a policy be bound. Anything else blocks.
 - A lower deductible is better, so a higher one is `reduced`.
-- A deductible, waiting period or valuation basis is a _term_ of other covers. If one side has none of
-  them, the term is `not_applicable`, so losing spoilage cover is one loss and not two. If a cover is
-  there but the term is missing, the term is `unclear`.
-- The property deductible and valuation belong to contents, property away from the premises, equipment
+- A deductible, waiting period or valuation basis is a _term_ of other coverages. If one side has none of
+  them, the term is `not_applicable`, so losing spoilage coverage is one loss and not two. If a coverage
+  is there but the term is missing, the term is `unclear`, and nobody can enter "not covered" for it.
+- The property deductible and valuation belong to business personal property, property away from the premises, equipment
   breakdown and water backup. The standard form (ISO BP 00 03) applies its deductible to property loss
   in general. It takes none from business income, and caps what it takes from employee dishonesty.
-- "Restored" is not a status anyone can set. Restoring cover means adding an endorsement, quoting again
-  and comparing again. If the cover is really back, the loss is no longer in the list.
+- "Restored" is not a status anyone can set. Restoring coverage means adding an endorsement, quoting
+  again and comparing again. If the coverage is really back, the loss is no longer in the list.
 
 Findings that block binding come first, then those that matter most to this business. A serious
 reduction is therefore listed above a minor loss.
+
+Water backup is never of low importance: without a basement, floor drains still back up at ground level.
+
+## When a value is unknown
+
+| Who does not say it | What resolves it                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| The new quote       | The agent asks the carrier and supplies the value. It cannot be accepted.               |
+| The current policy  | The agent enters what the insurer says on the policy, or the client accepts in writing. |
+
+Many real policies leave something out, such as the waiting period. If only a value could resolve that,
+agents would have to invent one. So the client may accept it, with a reason, and acknowledges it like a
+loss. The item stays `unclear` on every page, because nobody knows whether the client loses something.
 
 ## What a signature covers
 
@@ -40,19 +53,24 @@ when a price or a finding changes.
 stored policy and answers. An answer that changes neither the premium nor a finding, such as 80 employees
 instead of 8, leaves the fingerprint as it was.
 
-An acceptance also records the two values it was given for. If spoilage was accepted at $10,000 and the
-quote now says $5,000, the loss is open again.
+An acceptance stores the whole finding it was given for: both values, how much the loss matters, and why.
+It counts only while all of that is still the same. If water backup was accepted and the client then says
+that inventory is kept below ground, the loss is open again. `fingerprint` uses the same list of facts.
 
 ## Values the agent supplies
 
-A quote may list a cover without its limit. The agent asks the carrier and supplies the value. `quote`
-uses it only where the carrier left the item `unknown`, never in place of something the carrier stated,
-and lists it under `supplied` so that the source stays visible.
+A quote may list a coverage without its limit. The agent asks the carrier and supplies the value.
+`quote` uses it only where the carrier left the item `unknown`, never in place of something the carrier
+stated, and lists it under `supplied` so that the source stays visible.
+
+The carrier said it about one set of answers, so the value is stored with the answers that this carrier
+got. When one of them changes, the item is unclear again, and the old value is offered to be confirmed.
+An added endorsement does not change what the carrier was asked, so it keeps the value.
 
 ## One form for every carrier
 
 A carrier is one file of plain data in `packages/carriers/src/definitions`: questions, reasons to
-decline, cover, endorsements and rating. Carriers that need the same fact use the same question id.
+decline, coverage, endorsements and rating. Carriers that need the same fact use the same question id.
 
 `merge(carriers, answers)` builds the form:
 
@@ -60,10 +78,10 @@ decline, cover, endorsements and rating. Carriers that need the same fact use th
    the question it follows and the answer calls for it.
 2. Ask each id once and note which carriers need it.
 3. If one carrier needs a simple answer and another needs a detailed one, ask only the detailed one. The
-   simple question says how to work its answer out: 20 trips a week means "yes, staff drive for work".
+   simple question says how to work its answer out: 20 trips a week means "yes, employees drive for work".
    The simple one stays when the detailed one is only asked because of it.
 
-An example. Northgale asks "Any stock in a fridge?", Brindlemoor asks "How much is it worth?", and a new
+An example. Northgale asks "Anything in a refrigerator?", Brindlemoor asks "How much is it worth?", and a new
 carrier asks the first and then, after a yes, the second.
 
 | Carriers on the form                | Asked     | Why                                                         |
@@ -87,31 +105,60 @@ no change there. Carrier definitions stay on the server: `bundle.test.ts` search
 them.
 
 To add a carrier, write its definition and add it to `registry.ts`. `register` checks it when the program
-starts. For example, a condition must refer to a question listed above it, and a cover must come with its
-deductible. `fourth-carrier.test.ts` does this
-with a question the others do not have.
+starts. For example, a condition must refer to a question listed above it, and a coverage must come with its
+deductible. `fourth-carrier.test.ts` does this with a question the others do not have.
 
 ## The server stores inputs and decisions, never results
 
 Stored are the confirmed policy, the answers, what the client pays now, and per carrier the endorsements,
 supplied values and acceptances. Quotes, findings, prices and what is still open are worked out on every
-request. Nothing has to be cleared when an answer or a policy value changes, so nothing can go stale.
+request, so no result can go stale.
 
-- The agent sends the two values they saw with an acceptance. If either has changed since, the server
-  refuses it with `VALUES_CHANGED`. If one changes later, the loss is open again.
 - What is still open comes from `canBind`, without the rules about the signature.
 - Adding an endorsement takes away any other that sets the same item, so the page first shows what else it
-  would make worse. Acceptances of the items it sets are dropped.
-- Each answer and each decision is written on its own, so two tabs do not undo each other's work. For one
-  and the same answer the last write wins.
-- The form sends one save at a time, and a reply never replaces something typed after it was sent.
+  would make worse.
 - If one carrier fails, declines or lacks an answer, its own card says so and the others still quote.
 - Quotes are listed by carrier name. Listing them by price would suggest that the cheapest is the best.
 
+## One case, one revision
+
+The policy values, the answers and the decisions about every quote are one MongoDB document with a
+`revision`. Every change names the revision that the page showed (`?revision=7`). The update looks for that
+revision and raises it by one, in a single step:
+
+```text
+findOneAndUpdate({ _id, workspaceId, revision: 7 }, { $set: { …, revision: 8 } })
+```
+
+If the document has moved on, nothing matches and the reply is 409 `CASE_CHANGED`. So nobody decides about
+values that are no longer true, whether the request is late, sent twice or from an old window. With
+separate documents, each check could pass just before another request changed what it had checked.
+
+- **Decisions that no longer hold are deleted** in the same update. Otherwise an old acceptance would come
+  back when the old value does. While a question has no answer there is no quote to check them against, so
+  they wait, and are checked once there is one.
+- **After a 409 the page loads the true state**, keeps what was typed and shows what changed. Only the agent
+  can send it again.
+- **The form never competes with itself.** It sends one save at a time, with the revision that the last
+  reply returned. When a reply is lost, it loads the stored answers before it sends anything else.
+- **Unrelated changes conflict too**, such as two people working on two carriers. They see a message and
+  press again. One rule for everything is worth that.
+- **Signing can be one update as well**: it can check the same revision, in the same document.
+
+A release that changes a carrier's rules does not raise the revision. Quotes are still worked out with the
+new rules on every request, and a decision that no longer fits does not count.
+
+## What the checks cannot do
+
+A person can confirm values without reading them. The page asks for an explicit choice where a wrong
+click would hide a loss: when a value is unknown, and when the suggestion is "Not covered". Elsewhere,
+pressing Enter quickly confirms one value after another. A delay would only annoy the people who do read.
+For the same reason, a written reason has a minimum length, but nobody checks that it is a good one.
+
 ## Simplifications
 
-- Only businesses that rent all their premises can get a quote. Parity does not compare cover for
-  buildings, so an owner could lose it without seeing that. Every carrier asks, and `quote` enforces it.
+- Only businesses that rent all their premises can get a quote. Parity does not compare coverage
+  for buildings, so an owner could lose it without seeing that. Every carrier asks, and `quote` enforces it.
 - Prices come from invented rates. Real rating uses location, building and class codes, and adds taxes.
 - Deductibles are simplified. Water backup is compared under the property deductible, and spoilage under
   one of its own. In real policies the endorsement decides, and the cap on the employee dishonesty

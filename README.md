@@ -1,7 +1,7 @@
 # Parity
 
 A coverage check before switching business insurance. Parity compares a client's current policy with
-new quotes and lists the cover that would shrink or disappear, so that nobody switches to a cheaper
+new quotes and lists the coverage that would shrink or disappear, so that nobody switches to a cheaper
 policy without knowing what it leaves out.
 
 **Status:** early build. An agent can have a sample policy read by AI, confirm or correct each value
