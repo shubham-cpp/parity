@@ -1,16 +1,37 @@
+type Cover =
+  | 'contents'
+  | 'off_premises_property'
+  | 'equipment_breakdown'
+  | 'water_backup'
+  | 'business_income'
+  | 'spoilage';
+
+/**
+ * The covers that pay for damaged property. The standard form (BP 00 03) applies the policy's
+ * deductible and valuation to all of them, not only to contents. It takes no deductible from business
+ * income and a separate one from employee dishonesty; spoilage and cyber endorsements set their own.
+ */
+const propertyDamage = [
+  'contents',
+  'off_premises_property',
+  'equipment_breakdown',
+  'water_backup',
+] as const satisfies readonly Cover[];
+
 interface ItemBase {
   label: string;
   part: 'liability' | 'property';
   /** One or two sentences for a business owner who has never read a policy. */
   explanation: string;
-  /** This item is a condition of another cover, so it means nothing when that cover is absent. */
-  termOf?: 'contents' | 'business_income' | 'spoilage';
+  /** The covers this is a condition of. Without any of them it means nothing. */
+  termOf?: readonly Cover[];
 }
 
 /** How an item is measured. Each type carries only the direction that makes sense for it. */
 type Measure =
   | { type: 'money'; better: 'higher' | 'lower' } // integer cents
-  | { type: 'months' } // longer is better
+  | { type: 'months'; better: 'higher' }
+  | { type: 'hours'; better: 'lower' }
   | { type: 'choice'; worstToBest: readonly { value: string; label: string }[] }
   | { type: 'included' }; // there or not, with no amount
 
@@ -44,7 +65,7 @@ export const catalogue = {
   damage_to_rented_premises: {
     label: 'Damage to rented premises',
     part: 'liability',
-    explanation: 'Pays your landlord if you are responsible for damage, such as a fire.',
+    explanation: 'Pays your landlord if you are responsible for fire damage to the space you rent.',
     type: 'money',
     better: 'higher',
   },
@@ -72,7 +93,7 @@ export const catalogue = {
     better: 'higher',
   },
   valuation: {
-    label: 'How contents are valued',
+    label: 'How damaged property is valued',
     part: 'property',
     explanation:
       'Replacement cost pays for a new equivalent. Actual cash value takes off money for age and wear.',
@@ -81,7 +102,7 @@ export const catalogue = {
       { value: 'actual_cash_value', label: 'Actual cash value' },
       { value: 'replacement_cost', label: 'Replacement cost' },
     ],
-    termOf: 'contents',
+    termOf: propertyDamage,
   },
   property_deductible: {
     label: 'Property deductible',
@@ -89,7 +110,7 @@ export const catalogue = {
     explanation: 'The part of each property claim you pay yourself.',
     type: 'money',
     better: 'lower',
-    termOf: 'contents',
+    termOf: propertyDamage,
   },
   off_premises_property: {
     label: 'Property away from your premises',
@@ -104,18 +125,15 @@ export const catalogue = {
     explanation:
       'Replaces lost income while insured damage keeps you closed, up to this many months.',
     type: 'months',
+    better: 'higher',
   },
   business_income_waiting_period: {
     label: 'Business income waiting period',
     part: 'property',
     explanation: 'How long you must be closed before lost income starts to be paid.',
-    type: 'choice',
-    worstToBest: [
-      { value: '72_hours', label: '72 hours' },
-      { value: '24_hours', label: '24 hours' },
-      { value: 'none', label: 'No waiting period' },
-    ],
-    termOf: 'business_income',
+    type: 'hours',
+    better: 'lower',
+    termOf: ['business_income'],
   },
   spoilage: {
     label: 'Spoilage',
@@ -130,7 +148,7 @@ export const catalogue = {
     explanation: 'The part of each spoilage claim you pay yourself.',
     type: 'money',
     better: 'lower',
-    termOf: 'spoilage',
+    termOf: ['spoilage'],
   },
   equipment_breakdown: {
     label: 'Equipment breakdown',
@@ -176,7 +194,7 @@ type StatedValue<I extends ItemId> = I extends ItemId
 
 /**
  * What a policy says about one item. `unknown` means we could not tell, which is never the same as
- * `not_included`. A deductible of nothing is stated as 0.
+ * `not_included`. A deductible or waiting period of nothing is stated as 0.
  */
 export type Value<I extends ItemId = ItemId> =
   { status: 'stated'; value: StatedValue<I> } | { status: 'not_included' } | { status: 'unknown' };

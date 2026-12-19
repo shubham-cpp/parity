@@ -1,9 +1,21 @@
 import { expect, it } from 'vitest';
-import { assess, itemIds, type Business, type ItemId, type Materiality } from './index.js';
+import {
+  catalogue,
+  itemIds,
+  assess,
+  type Business,
+  type ItemId,
+  type Materiality,
+} from './index.js';
 
-it.each<[ItemId, keyof Business, yes: Materiality, no: Materiality, notKnown: Materiality]>([
+const dependent: [
+  ItemId,
+  keyof Business,
+  yes: Materiality,
+  no: Materiality,
+  notKnown: Materiality,
+][] = [
   ['products_aggregate', 'sellsFood', 'high', 'medium', 'medium'],
-  ['damage_to_rented_premises', 'rentsPremises', 'high', 'low', 'medium'],
   ['hired_non_owned_auto', 'staffDriveForWork', 'high', 'low', 'medium'],
   ['valuation', 'reliesOnEquipment', 'high', 'medium', 'medium'],
   ['off_premises_property', 'takesPropertyOffSite', 'high', 'low', 'medium'],
@@ -12,7 +24,10 @@ it.each<[ItemId, keyof Business, yes: Materiality, no: Materiality, notKnown: Ma
   ['water_backup', 'keepsPropertyBelowGround', 'high', 'low', 'medium'],
   ['employee_dishonesty', 'hasEmployees', 'medium', 'low', 'medium'],
   ['cyber', 'takesCardPayments', 'high', 'medium', 'medium'],
-])('%s depends on %s', (itemId, fact, yes, no, notKnown) => {
+];
+const facts = [...new Set(dependent.map(([, fact]) => fact))];
+
+it.each(dependent)('%s depends on %s', (itemId, fact, yes, no, notKnown) => {
   expect(assess(itemId, { [fact]: true }).materiality).toBe(yes);
   expect(assess(itemId, { [fact]: false }).materiality).toBe(no);
   expect(assess(itemId, {}).materiality).toBe(notKnown);
@@ -21,6 +36,7 @@ it.each<[ItemId, keyof Business, yes: Materiality, no: Materiality, notKnown: Ma
 it.each<[ItemId, Materiality]>([
   ['each_occurrence', 'high'],
   ['general_aggregate', 'medium'],
+  ['damage_to_rented_premises', 'high'],
   ['medical_expenses', 'low'],
   ['contents', 'high'],
   ['property_deductible', 'medium'],
@@ -31,13 +47,25 @@ it.each<[ItemId, Materiality]>([
   expect(assess(itemId, {}).materiality).toBe(materiality);
 });
 
-it('explains each level with its own sentence and promises nothing', () => {
+it('gives the reason written for this business', () => {
   expect(assess('spoilage', { keepsPerishableStock: true }).reason).toBe(
     'You keep perishable stock, and one power cut could spoil all of it.',
   );
-  for (const itemId of itemIds) {
-    const { reason } = assess(itemId, {});
-    expect(reason).toMatch(/\.$/);
-    expect(reason).not.toMatch(/fully covered|apples to apples/i);
+});
+
+it('writes every sentence in full and promises nothing', () => {
+  // Each fact alone reaches every rule.
+  const businesses: Business[] = [
+    {},
+    ...facts.flatMap((fact) => [{ [fact]: true }, { [fact]: false }]),
+  ];
+  const sentences = [
+    ...itemIds.flatMap((itemId) => businesses.map((business) => assess(itemId, business).reason)),
+    ...Object.values(catalogue).map(({ explanation }) => explanation),
+  ];
+  expect(new Set(sentences).size).toBeGreaterThan(40);
+  for (const sentence of sentences) {
+    expect(sentence).toMatch(/\.$/);
+    expect(sentence).not.toMatch(/fully covered|full coverage|apples to apples|same coverage/i);
   }
 });

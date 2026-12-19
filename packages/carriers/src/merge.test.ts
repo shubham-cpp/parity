@@ -191,7 +191,6 @@ describe('businessFrom', () => {
   it('reads every fact from the bakery', () => {
     expect(businessFrom(merge(carriers, juniperStreetBakery.answers).answers)).toEqual({
       sellsFood: true,
-      rentsPremises: true,
       staffDriveForWork: true,
       keepsPerishableStock: true,
       reliesOnEquipment: true,

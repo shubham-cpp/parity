@@ -13,7 +13,6 @@ export function businessFrom(answers: Answers): Business {
     keepsPerishableStock:
       answers.keeps_perishables ?? derive(keeps_perishables.derivedFrom, answers),
     staffDriveForWork: answers.staff_drive ?? derive(staff_drive.derivedFrom, answers),
-    rentsPremises: answers.rents_premises,
     reliesOnEquipment: answers.relies_on_equipment,
     takesPropertyOffSite: answers.takes_property_off_site,
     keepsPropertyBelowGround: answers.property_below_ground,

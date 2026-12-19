@@ -14,7 +14,7 @@ const base: Policy = {
   property_deductible: stated(1_000_00),
   off_premises_property: stated(10_000_00),
   business_income: stated(12),
-  business_income_waiting_period: stated('72_hours'),
+  business_income_waiting_period: stated(72),
   spoilage: stated(50_000_00),
   spoilage_deductible: stated(500_00),
   equipment_breakdown: stated(true),

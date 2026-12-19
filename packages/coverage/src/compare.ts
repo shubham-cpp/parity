@@ -8,8 +8,24 @@ import {
 } from './catalogue.js';
 import { assess, materialities, type Business, type Materiality } from './materiality.js';
 
-export const results = ['lost', 'reduced', 'unclear', 'gained', 'improved', 'same'] as const;
-export type Result = (typeof results)[number];
+/** Every result, and whether it stops the policy from being bound until someone deals with it. */
+const blocking = {
+  lost: true,
+  reduced: true,
+  unclear: true,
+  gained: false,
+  improved: false,
+  same: false,
+  not_applicable: false,
+} as const;
+
+export type Result = keyof typeof blocking;
+/** Worst first. */
+export const results = Object.keys(blocking) as Result[];
+
+/** Only a result listed as harmless passes. Anything unrecognised blocks. */
+export const blocksBinding = (result: Result): boolean =>
+  (blocking as Partial<Record<string, boolean>>)[result] !== false;
 
 export interface Finding {
   itemId: ItemId;
@@ -17,7 +33,7 @@ export interface Finding {
   materiality: Materiality;
   /** Why this matters to the business, or why it does not apply. */
   reason: string;
-  /** The values that were compared. */
+  /** The values that were compared. One that could not be read is `unknown`. */
   current: Value;
   quote: Value;
 }
@@ -25,73 +41,89 @@ export interface Finding {
 /** One finding per catalogue item, most serious first. The same input always gives the same list. */
 export function compare(current: Policy, quote: Policy, business: Business): Finding[] {
   return itemIds
-    .map((itemId) => ({
-      ...assess(itemId, business),
-      ...compareItem(itemId, current, quote),
-      itemId,
-    }))
+    .map((itemId) => {
+      const comparison = compareItem(itemId, current, quote);
+      const verdict =
+        comparison.result === 'not_applicable' ? notApplicable(itemId) : assess(itemId, business);
+      return { itemId, ...comparison, ...verdict };
+    })
     .sort(bySeriousness); // stable, so ties keep the catalogue order
 }
 
-type Comparison = Pick<Finding, 'result' | 'current' | 'quote'> &
-  Partial<Pick<Finding, 'materiality' | 'reason'>>;
-
-/** Compares one item, without judging how much it matters. */
-export function compareItem(itemId: ItemId, current: Policy, quote: Policy): Comparison {
+/** Compares one item. How much it matters to the business is decided in `compare`. */
+export function compareItem(
+  itemId: ItemId,
+  current: Policy,
+  quote: Policy,
+): Pick<Finding, 'result' | 'current' | 'quote'> {
   const item: CoverageItem = catalogue[itemId];
-  let before: Value = current[itemId];
-  let after: Value = quote[itemId];
+  let before = rank(item, current[itemId]);
+  let after = rank(item, quote[itemId]);
 
-  const cover = item.termOf;
-  if (cover) {
-    if (isAbsent(current[cover]) || isAbsent(quote[cover])) {
-      // Losing spoilage cover is one loss. Its deductible disappearing with it is not a second one.
-      return {
-        result: 'same',
-        current: before,
-        quote: after,
-        materiality: 'low',
-        reason: `This only applies when both policies include ${catalogue[cover].label.toLowerCase()}.`,
-      };
-    }
-    // The cover may exist, so a missing deductible or waiting period is a gap in what we know.
-    before = absentToUnknown(before);
-    after = absentToUnknown(after);
+  const covers = item.termOf;
+  let applies = true;
+  if (covers) {
+    // A side "has none" only when every cover is known to be absent.
+    const hasNone = (policy: Policy) =>
+      covers.every((cover) => rank(catalogue[cover], policy[cover]) === 'absent');
+    applies = !hasNone(current) && !hasNone(quote);
+    // Where a cover may exist, a missing deductible is a gap in what we know, not a lost deductible.
+    if (before === 'absent') before = 'unknown';
+    if (after === 'absent') after = 'unknown';
   }
-  return { result: resultOf(item, before, after), current: before, quote: after };
+  return {
+    result: applies ? resultOf(before, after) : 'not_applicable',
+    current: before === 'unknown' ? { status: 'unknown' } : current[itemId],
+    quote: after === 'unknown' ? { status: 'unknown' } : quote[itemId],
+  };
 }
 
-function resultOf(item: CoverageItem, before: Value, after: Value): Result {
-  if (before.status === 'unknown' || after.status === 'unknown') return 'unclear';
-  if (before.status === 'not_included') return after.status === 'stated' ? 'gained' : 'same';
-  if (after.status === 'not_included') return 'lost';
-  const change = rank(item, after.value) - rank(item, before.value);
-  return change > 0 ? 'improved' : change < 0 ? 'reduced' : 'same';
+/** A number where higher is better for the client, whatever the item is measured in. */
+type Rank = number | 'absent' | 'unknown';
+
+function rank(item: CoverageItem, value: Value | undefined): Rank {
+  if (value?.status === 'not_included') return 'absent';
+  // Data may come from a file or a database, so anything that cannot be read is unknown.
+  if (value?.status !== 'stated') return 'unknown';
+  const stated: unknown = value.value;
+  switch (item.type) {
+    case 'included':
+      return stated === true ? 1 : 'unknown';
+    case 'choice': {
+      const index = item.worstToBest.findIndex((choice) => choice.value === stated);
+      return index === -1 ? 'unknown' : index;
+    }
+    default:
+      if (!Number.isSafeInteger(stated) || Number(stated) < 0) return 'unknown';
+      return item.better === 'lower' ? -Number(stated) : Number(stated);
+  }
 }
 
-/** Puts every value on one scale where higher is better for the client. */
-function rank(item: CoverageItem, value: number | string | true): number {
-  if (item.type === 'choice') return item.worstToBest.findIndex((choice) => choice.value === value);
-  return item.type === 'money' && item.better === 'lower' ? -Number(value) : Number(value);
+function resultOf(before: Rank, after: Rank): Result {
+  if (before === 'unknown' || after === 'unknown') return 'unclear';
+  if (before === after) return 'same';
+  if (before === 'absent') return 'gained';
+  if (after === 'absent') return 'lost';
+  return after > before ? 'improved' : after < before ? 'reduced' : 'same';
 }
 
-const isAbsent = (value: Value) => value.status === 'not_included';
-const absentToUnknown = (value: Value): Value => (isAbsent(value) ? { status: 'unknown' } : value);
+function notApplicable(itemId: ItemId): Pick<Finding, 'materiality' | 'reason'> {
+  const item: CoverageItem = catalogue[itemId];
+  const covers = (item.termOf ?? []).map((cover) => catalogue[cover].label.toLowerCase());
+  const list = covers.length > 1 ? `at least one of: ${covers.join(', ')}` : covers.join();
+  return {
+    materiality: 'low',
+    reason: `This only applies when both policies include ${list}.`,
+  };
+}
 
-/** Anything that blocks binding comes first, then what matters most, then the worse result. */
+/** What blocks binding comes first, then what matters most, then the worse result. */
 function bySeriousness(a: Finding, b: Finding): number {
-  return (
-    group[a.result] - group[b.result] ||
-    materialities.indexOf(a.materiality) - materialities.indexOf(b.materiality) ||
-    results.indexOf(a.result) - results.indexOf(b.result)
-  );
+  const order = ({ result, materiality }: Finding) => [
+    blocksBinding(result) ? 0 : result === 'gained' || result === 'improved' ? 1 : 2,
+    materialities.indexOf(materiality),
+    results.indexOf(result),
+  ];
+  const right = order(b);
+  return order(a).reduce((sooner, place, index) => sooner || place - (right[index] ?? 0), 0);
 }
-
-const group: Record<Result, number> = {
-  lost: 0,
-  reduced: 0,
-  unclear: 0,
-  gained: 1,
-  improved: 1,
-  same: 2,
-};

@@ -18,6 +18,8 @@ function statedSchema(item: CoverageItem): z.ZodType {
       return item.better === 'lower' ? z.int().nonnegative() : z.int().positive();
     case 'months':
       return z.int().positive();
+    case 'hours':
+      return z.int().nonnegative();
     case 'choice':
       return z.enum(item.worstToBest.map(({ value }) => value));
     case 'included':

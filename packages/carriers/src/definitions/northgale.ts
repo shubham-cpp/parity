@@ -43,7 +43,7 @@ export const northgale: Carrier = {
     property_deductible: { status: 'stated', value: 2_500_00 },
     off_premises_property: { status: 'stated', value: 10_000_00 },
     business_income: { status: 'stated', value: 12 },
-    business_income_waiting_period: { status: 'stated', value: '72_hours' },
+    business_income_waiting_period: { status: 'stated', value: 72 },
     spoilage: { status: 'stated', value: 10_000_00 },
     spoilage_deductible: { status: 'stated', value: 500_00 },
     equipment_breakdown: { status: 'stated', value: true },

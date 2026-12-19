@@ -36,13 +36,8 @@ describe('compare: every result for every kind of value', () => {
     ['money, higher is better', 'cyber', stated(10_000_00), stated(50_000_00)],
     ['months', 'business_income', stated(6), stated(12)],
     ['choice', 'valuation', stated('actual_cash_value'), stated('replacement_cost')],
-    [
-      'choice, middle option',
-      'business_income_waiting_period',
-      stated('72_hours'),
-      stated('24_hours'),
-    ],
-    ['choice, best option', 'business_income_waiting_period', stated('24_hours'), stated('none')],
+    ['hours, lower is better', 'business_income_waiting_period', stated(48), stated(12)],
+    ['no waiting period', 'business_income_waiting_period', stated(24), stated(0)],
     ['deductible, lower is better', 'property_deductible', stated(2_500_00), stated(1_000_00)],
     ['deductible of nothing', 'spoilage_deductible', stated(500_00), stated(0)],
   ];
@@ -76,45 +71,86 @@ describe('compare: every result for every kind of value', () => {
   });
 });
 
-describe('compare: the terms of another cover', () => {
-  const covered = policyWith({ spoilage: stated(50_000_00), spoilage_deductible: stated(500_00) });
-  const without = policyWith({ spoilage: absent, spoilage_deductible: absent });
+describe('compare: a value it cannot read is unclear, never a pass', () => {
+  it.each<[string, ItemId, unknown]>([
+    ['a missing item', 'cyber', undefined],
+    ['a missing amount', 'cyber', { status: 'stated' }],
+    ['not a number', 'cyber', stated(NaN)],
+    ['a negative amount', 'cyber', stated(-1)],
+    ['an amount as text', 'cyber', stated('50000')],
+    ['an unknown choice', 'valuation', stated('market_value')],
+    ['"included: false"', 'equipment_breakdown', stated(false)],
+    ['an unexpected status', 'cyber', { status: 'pending' }],
+  ])('%s', (_, itemId, broken) => {
+    expect(resultFor(itemId, broken as Value, broken as Value)).toBe('unclear');
+    expect(resultFor(itemId, policyWith({})[itemId], broken as Value)).toBe('unclear');
+    expect(resultFor(itemId, broken as Value, policyWith({})[itemId])).toBe('unclear');
+  });
+});
 
-  it('reports losing the cover once, not its deductible as well', () => {
-    expect(findingFor('spoilage', covered, without).result).toBe('lost');
-    expect(findingFor('spoilage_deductible', covered, without)).toMatchObject({
-      result: 'same',
-      materiality: 'low',
-      reason: 'This only applies when both policies include spoilage.',
-    });
+describe('compare: the terms of other covers', () => {
+  // Written out rather than read from the catalogue, so a dependency cannot disappear unnoticed.
+  const property: ItemId[] = [
+    'contents',
+    'off_premises_property',
+    'equipment_breakdown',
+    'water_backup',
+  ];
+  const terms: [ItemId, better: Value, worse: Value, covers: ItemId[]][] = [
+    ['property_deductible', stated(500_00), stated(2_500_00), property],
+    ['valuation', stated('replacement_cost'), stated('actual_cash_value'), property],
+    ['business_income_waiting_period', stated(24), stated(72), ['business_income']],
+    ['spoilage_deductible', stated(500_00), stated(1_000_00), ['spoilage']],
+  ];
+  const only = (covers: ItemId[], present: Partial<Record<ItemId, Value>>) => ({
+    ...Object.fromEntries(covers.map((itemId) => [itemId, absent])),
+    ...present,
   });
 
-  it('does not report a deductible on newly gained cover as a loss', () => {
-    expect(findingFor('spoilage', without, covered).result).toBe('gained');
-    expect(findingFor('spoilage_deductible', without, covered).result).toBe('same');
-  });
-
-  it('does not ask for the deductible of a cover that is absent', () => {
-    const noDeductibleGiven = policyWith({ spoilage: absent, spoilage_deductible: unknown });
-    expect(findingFor('spoilage_deductible', covered, noDeductibleGiven).result).toBe('same');
-  });
-
-  it.each([
-    ['present', stated(50_000_00)],
-    ['unknown', unknown],
-  ])('treats a missing deductible as unknown when the cover is %s', (_, spoilage) => {
-    const quote = policyWith({ spoilage, spoilage_deductible: absent });
-    expect(findingFor('spoilage_deductible', covered, quote)).toMatchObject({
-      result: 'unclear',
-      quote: { status: 'unknown' },
-    });
-  });
-
-  it('only points at a cover that is not itself a term', () => {
+  it('are the only items that depend on another cover', () => {
     const items: Record<ItemId, CoverageItem> = catalogue;
-    for (const { termOf } of Object.values(items)) {
-      if (termOf) expect(items[termOf].termOf).toBeUndefined();
-    }
+    expect(itemIds.filter((itemId) => items[itemId].termOf)).toHaveLength(terms.length);
+  });
+
+  describe.each(terms)('%s', (itemId, better, worse, covers) => {
+    it.each(covers)('is compared when %s is the only cover, or may be there', (cover) => {
+      for (const value of [policyWith({})[cover], unknown]) {
+        const present = only(covers, { [cover]: value });
+        const current = policyWith({ ...present, [itemId]: better });
+        expect(
+          findingFor(itemId, current, policyWith({ ...present, [itemId]: worse })).result,
+        ).toBe('reduced');
+        expect(
+          findingFor(itemId, current, policyWith({ ...present, [itemId]: absent })),
+        ).toMatchObject({ result: 'unclear', quote: unknown });
+      }
+    });
+
+    it('does not apply when either side has none of its covers', () => {
+      const none = only(covers, {});
+      for (const value of [better, worse, absent, unknown]) {
+        const without = policyWith({ ...none, [itemId]: value });
+        for (const [a, b] of [
+          [policyWith({}), without],
+          [without, policyWith({})],
+          [without, without],
+        ] as const) {
+          expect(findingFor(itemId, a, b)).toMatchObject({
+            result: 'not_applicable',
+            materiality: 'low',
+          });
+        }
+      }
+    });
+  });
+
+  it('reports losing a cover once, and says why its deductible is not compared', () => {
+    const without = policyWith({ spoilage: absent, spoilage_deductible: absent });
+    expect(findingFor('spoilage', policyWith({}), without).result).toBe('lost');
+    expect(findingFor('spoilage_deductible', policyWith({}), without).reason).toBe(
+      'This only applies when both policies include spoilage.',
+    );
+    expect(findingFor('spoilage', without, policyWith({})).result).toBe('gained');
   });
 });
 
@@ -172,6 +208,7 @@ describe('compare: properties that hold for any pair of policies', () => {
     improved: 'reduced',
     unclear: 'unclear',
     same: 'same',
+    not_applicable: 'not_applicable',
   };
   const policies = Array.from({ length: 60 }, (_, seed) => variedPolicy(seed));
   const pairs = policies.flatMap((a) => policies.map((b) => [a, b] as const));
@@ -185,7 +222,9 @@ describe('compare: properties that hold for any pair of policies', () => {
   it('finds no difference between a policy and itself', () => {
     for (const policy of policies) {
       const found = new Set(compare(policy, policy, {}).map(({ result }) => result));
-      expect([...found].filter((result) => result !== 'same' && result !== 'unclear')).toEqual([]);
+      expect(
+        [...found].filter((result) => !['same', 'unclear', 'not_applicable'].includes(result)),
+      ).toEqual([]);
     }
   });
 
@@ -202,9 +241,7 @@ describe('compare: properties that hold for any pair of policies', () => {
     for (const [a, b] of pairs) {
       for (const { itemId, result } of compare(a, b, {})) {
         if (a[itemId].status === 'unknown' || b[itemId].status === 'unknown') {
-          expect(['unclear', 'same']).toContain(result);
-          // `same` is only possible for a term of a cover that one side does not have.
-          if (result === 'same') expect(catalogue[itemId]).toHaveProperty('termOf');
+          expect(['unclear', 'not_applicable']).toContain(result);
         }
       }
     }

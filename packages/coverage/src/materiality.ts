@@ -3,7 +3,6 @@ import type { ItemId } from './catalogue.js';
 /** Facts that decide what matters. Leave a fact out when it is not known; never guess `false`. */
 export interface Business {
   sellsFood?: boolean;
-  rentsPremises?: boolean;
   staffDriveForWork?: boolean;
   keepsPerishableStock?: boolean;
   reliesOnEquipment?: boolean;
@@ -43,18 +42,9 @@ const rules: Record<ItemId, Rules> = {
   ],
   damage_to_rented_premises: [
     {
-      fact: 'rentsPremises',
-      is: true,
       materiality: 'high',
       reason: 'You rent your premises, so your landlord could claim against you after a fire.',
     },
-    {
-      fact: 'rentsPremises',
-      is: false,
-      materiality: 'low',
-      reason: 'You do not rent your premises, so this is unlikely to be used.',
-    },
-    { materiality: 'medium', reason: 'This matters if you rent any part of your premises.' },
   ],
   medical_expenses: [
     {
