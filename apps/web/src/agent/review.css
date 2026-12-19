@@ -320,8 +320,6 @@
     position: sticky;
     top: 1.5rem;
     align-self: start;
-    max-height: calc(100dvh - 3rem);
-    overflow-y: auto;
   }
 
   .review-main {

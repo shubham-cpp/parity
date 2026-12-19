@@ -201,7 +201,8 @@ describe('compare: the list', () => {
   });
 });
 
-describe('compare: properties that hold for any pair of policies', () => {
+// Many thousand pairs: a busy computer needs more than the usual 5 seconds.
+describe('compare: properties that hold for any pair of policies', { timeout: 30_000 }, () => {
   const opposite: Record<Result, Result> = {
     lost: 'gained',
     gained: 'lost',

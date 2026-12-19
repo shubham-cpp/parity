@@ -178,6 +178,17 @@ it('does not take a second press for the item that has only just appeared', asyn
   });
 });
 
+it('does not take the second press of a slow double click', async () => {
+  await openPolicy();
+  saved('each_occurrence');
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await opened(itemIds[1]);
+  skipped += 300; // enough to see the item, but too soon after the last press
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
 it('takes every press that is meant, however quickly the items open', async () => {
   await openPolicy();
   const press = () => {

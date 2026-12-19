@@ -28,7 +28,9 @@ export function LoadProblem({ what, policyId, query: { error, isFetching, refetc
       return (
         <PageMessage title="There is no such quote">
           <p>
-            Check the address, or <Link to={`/policies/${policyId}/quotes`}>see all quotes</Link>.
+            Check the address. It may also belong to an earlier demo. You can{' '}
+            <Link to={`/policies/${policyId}/quotes`}>see all quotes</Link> or{' '}
+            <Link to="/policies/new">choose a policy</Link>.
           </p>
         </PageMessage>
       );

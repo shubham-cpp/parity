@@ -184,7 +184,9 @@ describe('a fresh demo', () => {
 
   it('says what becomes of the old one, and starts once', async () => {
     const changes = server({ 'GET demo': running(false), 'POST demo/fresh': fresh });
-    const router = renderAt('/');
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['policy', 'p1'], { title: 'Of the old demo' });
+    const router = renderAt('/', queryClient);
     fireEvent.click(await screen.findByRole('button', { name: 'Start a fresh demo' }));
     const panel = screen.getByRole('group', { name: 'Start a fresh demo?' });
     expect(document.activeElement).toBe(panel);
@@ -203,6 +205,9 @@ describe('a fresh demo', () => {
       expect(router.state.location.pathname).toBe('/policies/new');
     });
     expect(changes).toEqual(['POST demo/fresh {"leaveOffer":false}']);
+    await waitFor(() => {
+      expect(queryClient.getQueryData(['policy', 'p1'])).toBeUndefined();
+    });
   });
 
   it('asks about an offer that only the server knows of', async () => {

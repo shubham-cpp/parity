@@ -4,7 +4,6 @@ import { Button } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { bindOffer, getOffer, isUnanswered, messageOf, sessionEnded, takeBackOffer } from '../api';
-import { Credit } from '../Credit';
 import { FreshDemo } from '../FreshDemo';
 import { OfferRecord } from '../OfferRecord';
 import { PageLoading, PageMessage } from '../PageStates';
@@ -284,7 +283,6 @@ function Finished() {
       </h2>
       <p>Nothing about this client can be changed any more. You can run it again from the start.</p>
       <FreshDemo />
-      <Credit />
     </section>
   );
 }

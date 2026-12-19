@@ -29,6 +29,7 @@ afterEach(() => {
   focusManager.setFocused(undefined);
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 /** What the server has now. A change answers, loses its reply, or is refused. */
@@ -352,6 +353,18 @@ it('has the agent choose the day the policy starts, from today to 90 days ahead'
   ).toMatchObject({
     startsOn: inDays(90),
   });
+});
+
+it.for([
+  ['Pacific/Kiritimati', '2026-12-20', '2026-12-21'], // already the next day there
+  ['Pacific/Pago_Pago', '2026-12-19', '2026-12-20'],
+])('counts days in the calendar of the agent: %s', async ([timeZone, today, tomorrow]) => {
+  vi.stubEnv('TZ', timeZone);
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-19T11:30:00.000Z') });
+  server(review());
+  await openReview();
+  const field = screen.getByLabelText<HTMLInputElement>('New policy starts');
+  expect([field.min, field.value]).toEqual([today, tomorrow]);
 });
 
 it('names the day a policy starts as it is, in every time zone', () => {

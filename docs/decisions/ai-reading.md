@@ -131,8 +131,9 @@ questions answered. "See the values" and "See the answers" lead back to both.
   all while an offer is out.
 - **It never says that an agent did this.** Values are stored as `prepared`, and so is the list of answers that were
   filled in. The page with the three quotes, the form and every such value say so. In an offer these values count as
-  read from the policy, and not as entered by the agent. What an agent already confirmed
-  or answered stays as it is, and the agent can still change everything.
+  read from the policy, and not as entered by the agent. The client's page does not say who filled in the answers:
+  there, "your agent gave these" holds for whoever sends the offer. What an agent already confirmed or answered
+  stays as it is, and the agent can still change everything.
 
 ## Recorded results
 

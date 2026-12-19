@@ -679,6 +679,12 @@ describe('after a refusal', () => {
     expect((await again('Another message.')).status).toBe(201);
   });
 
+  it('is another offer with another first day', async () => {
+    await refuse(await send());
+    refused(await again(), 'UNCHANGED_SINCE_REFUSAL');
+    expect((await post('', { ...northgale, startsOn: inDays(5) })).status).toBe(201);
+  });
+
   it('remembers every refusal, and speaks of the newest one', async () => {
     await refuse(await send());
     await change('You told me that you can carry this risk yourself.');

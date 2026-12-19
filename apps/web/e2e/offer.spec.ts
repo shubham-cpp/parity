@@ -258,6 +258,13 @@ test('the client sends it back, the agent changes it, and only the new link can 
   await expect(title(client)).toHaveText('This link does not work');
   await widths(client);
 
+  // The panel has the most in it now. Nothing in it may need a scroll bar of its own.
+  expect(
+    await page
+      .locator('.review-aside')
+      .evaluate((aside) => aside.scrollHeight - aside.clientHeight),
+  ).toBe(0);
+
   // The same offer does not go out again just like that.
   await button(page, 'Send to the client').click();
   await expect(page.getByRole('alert')).toContainText('The client sent back exactly this offer');
