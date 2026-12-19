@@ -201,7 +201,7 @@ it('says that a file without any item does not look like a policy', async () => 
   expect(screen.getByRole('heading', { name: 'This does not look like a policy' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Choose another file' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Not found/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: /enter the values by hand/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enter the values by hand' }));
   expect(screen.getAllByRole('button', { name: /Not found/ })).toHaveLength(itemIds.length);
 });
 

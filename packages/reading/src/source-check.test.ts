@@ -243,6 +243,12 @@ Deductible $1,000 per occurrence`;
       'water_backup',
       stated('50000', 'Spoilage $50,000'),
     ],
+    [
+      'a quote that stops before the value',
+      'not_supported',
+      'spoilage',
+      stated('50000', 'Spoilage'),
+    ],
     ['a quote that names nothing', 'wrong_item', 'water_backup', stated('25000', '$25,000')],
     [
       'a deductible as the limit',
@@ -316,6 +322,11 @@ Medical expenses $10,000`;
   it('cannot tell a bare list under the heading "Insurance" from a policy', () => {
     expect(outcomes('Insurance').slice(3)).toEqual(['checked', 'checked', 'checked']);
   });
+});
+
+it('reads no amount out of a number that goes on', () => {
+  const page = 'Spoilage $50,0000';
+  expect(check('spoilage', stated('50000', page), page).flag).toBe('not_supported');
 });
 
 it('tries every place where the quote stands', () => {

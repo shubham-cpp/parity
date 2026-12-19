@@ -196,7 +196,7 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
                   focusNext.current = 'single';
                 }}
               >
-                It is a policy: enter the values by hand
+                Enter the values by hand
               </Button>
             </section>
           ) : (
