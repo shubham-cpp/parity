@@ -8,7 +8,8 @@ export interface QuestionCase {
   id: string;
   group: 'general';
   about: string;
-  document: string;
+  /** Missing when the questions are about general knowledge. */
+  document?: string;
   /** Question and right answer. Null means that the document does not tell. */
   questions: readonly (readonly [question: string, answer: string | number | null])[];
 }
@@ -91,8 +92,6 @@ Spoilage: ask the insurer`,
     id: 'insurance-terms',
     group: 'general',
     about: 'Understands the words of US business insurance.',
-    document:
-      'No document. Answer from general knowledge of US business insurance, with one letter.',
     questions: [
       [
         'A five-year-old oven is destroyed. Which valuation pays for a new one? A: actual cash value. B: replacement cost.',

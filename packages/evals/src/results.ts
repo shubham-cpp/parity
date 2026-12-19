@@ -12,6 +12,8 @@ const answerSchema = z.object({
   outputTokens: z.number(),
   thinkingTokens: z.number(),
   dollars: z.number(),
+  /** Not recorded in the first runs. */
+  retries: z.number().optional(),
 });
 const runSchema = z.object({
   model: z.string(),

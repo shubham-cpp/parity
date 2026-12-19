@@ -2,14 +2,14 @@
 //   pnpm eval:models                           the model in OPENROUTER_MODEL_SLUG
 //   pnpm eval:models a/model b/model@low       these models, with an optional thinking effort
 //   pnpm eval:models --repeat 3                three runs, to see how steady a model is
-//   pnpm eval:models --only sums,broken-text   some cases, without saving
+//   pnpm eval:models --only sums,broken-text   only these, e.g. after changing them
 //   pnpm eval:models --saved                   compare everything recorded, for free
 import { parseArgs } from 'node:util';
 import { cases, fingerprintOf, promptFor, type Case } from './cases.js';
 import { ask } from './openrouter.js';
 import { writeReport } from './report.js';
 import { savedRuns, saveRun, type SavedAnswer, type SavedRun } from './results.js';
-import { outcomesOf, outdatedRuns, summarize, type Summary } from './summary.js';
+import { outcomeOf, outdatedAnswers, summarize, type Summary } from './summary.js';
 import { count } from './verdict.js';
 
 /** For each model. More would be faster, but could make the answers themselves slower. */
@@ -28,6 +28,7 @@ async function answer(apiKey: string, model: string, each: Case): Promise<SavedA
       outputTokens: 0,
       thinkingTokens: 0,
       dollars: 0,
+      retries: 0,
     };
     return { ...about, output: '', error: message, ...none };
   }
@@ -118,11 +119,12 @@ if (!options.saved) {
     models.map(async (model) => {
       for (let round = 0; round < repeat; round++) {
         const result = await run(apiKey, model, chosen);
-        if (!only) {
-          saveRun(result);
-          continue;
-        }
-        for (const { each, grade: own, error, milliseconds } of outcomesOf(result, chosen)) {
+        saveRun(result);
+        if (!only) continue;
+        for (const each of chosen) {
+          const saved = result.answers.find(({ caseId }) => caseId === each.id);
+          if (!saved) continue;
+          const { grade: own, error, milliseconds } = outcomeOf(each, saved);
           console.log(`${each.id}: ${own.right}/${count(own)}, ${seconds(milliseconds)}`);
           for (const mistake of error ? [error] : own.mistakes) console.log(`  ${mistake}`);
         }
@@ -131,14 +133,12 @@ if (!options.saved) {
   );
 }
 
-if (!options.only) {
-  const saved = savedRuns();
-  const summaries = summarize(saved);
-  const shown = options.saved ? [] : summaries.filter(({ model }) => models.includes(model));
-  for (const summary of shown) printDetails(summary);
-  printComparison(summaries);
-  const outdated = outdatedRuns(saved);
-  if (outdated > 0)
-    console.log(`${outdated} older runs left out: the cases or the prompt changed.`);
-  console.log(`Charts: ${writeReport(summaries, outdated)}`);
-}
+const saved = savedRuns();
+const summaries = summarize(saved);
+const shown = options.saved || options.only ? [] : models;
+for (const summary of summaries) if (shown.includes(summary.model)) printDetails(summary);
+printComparison(summaries);
+const outdated = outdatedAnswers(saved);
+if (outdated > 0)
+  console.log(`${outdated} older answers left out: the case or the prompt changed.`);
+console.log(`Charts: ${writeReport(summaries, outdated)}`);

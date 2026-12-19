@@ -167,7 +167,7 @@
         `${cases.length} cases, ${models.length} models, ${runs} runs. Made ${data.madeAt.slice(0, 10)}. ` +
         'We wrote the cases ourselves, so this is a rough guide and does not predict results on real policies.' +
         (data.outdated
-          ? ` ${data.outdated} older runs are left out: the cases or the prompt changed.`
+          ? ` ${data.outdated} older answers are left out: the case or the prompt changed.`
           : '');
 
       const columns = models.map((each) =>

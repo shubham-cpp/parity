@@ -7,7 +7,7 @@ import { questionCases } from './question-cases.js';
 import { readingCases, type ReadingCase } from './reading-cases.js';
 import { dataFor, fill } from './report.js';
 import type { SavedRun } from './results.js';
-import { outdatedRuns, summarize } from './summary.js';
+import { outdatedAnswers, summarize } from './summary.js';
 import { gatesFor, type Outcome } from './verdict.js';
 
 type Change = Partial<Record<ItemId, { value: Value; quote?: string; page?: number }>>;
@@ -210,11 +210,18 @@ describe('recorded runs', () => {
     expect(summarize([runOf(), runOf()])[0]?.passed).toBe(true);
   });
 
-  it('are left out when a case has changed or is missing', () => {
+  it('need only the changed case to run again, and count every case equally', () => {
     const changed = runOf({ fingerprint: 'old' });
-    const partial = { ...runOf(), answers: runOf().answers.slice(1) };
-    expect(summarize([changed, partial])).toEqual([]);
-    expect(outdatedRuns([runOf(), changed, partial])).toBe(2);
+    expect(summarize([changed])).toEqual([]);
+    expect(outdatedAnswers([runOf(), changed])).toBe(1);
+    const again = {
+      ...runOf(),
+      answers: runOf().answers.filter(({ caseId }) => caseId === 'sums'),
+    };
+    const [summary] = summarize([changed, changed, again]);
+    expect(summary?.runs).toBe(1);
+    expect(summary?.cases.every(({ right, total }) => right === total)).toBe(true);
+    expect(summary?.questions.total).toBe(summarize([runOf()])[0]?.questions.total);
   });
 
   it('do not let a failed request make a model look fast', () => {

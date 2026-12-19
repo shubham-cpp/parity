@@ -8,6 +8,8 @@ export interface Reply {
   outputTokens: number;
   thinkingTokens: number;
   dollars: number;
+  /** Requests that the provider was too busy to answer before this one. */
+  retries: number;
 }
 
 const replySchema = z.object({
@@ -67,6 +69,7 @@ export async function ask(
         outputTokens: reply.usage.completion_tokens,
         thinkingTokens: reply.usage.completion_tokens_details?.reasoning_tokens ?? 0,
         dollars: reply.usage.cost,
+        retries: attempt - 1,
       };
     }
     // A busy provider says nothing about the model, so it gets another chance.

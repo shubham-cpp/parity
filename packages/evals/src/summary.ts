@@ -1,6 +1,6 @@
 import { cases, fingerprintOf, type Case } from './cases.js';
 import { grade } from './grade.js';
-import type { SavedRun } from './results.js';
+import type { SavedAnswer, SavedRun } from './results.js';
 import { count, gatesFor, isAppReading, total, type Gate, type Outcome } from './verdict.js';
 
 /** Everything known about one model from all its runs that still count. */
@@ -23,48 +23,48 @@ export interface Summary {
   dollars: number;
 }
 
-/** Grades what was saved. Empty when a case or the prompt has changed since, or a case is missing. */
-export function outcomesOf({ answers }: SavedRun, wanted: readonly Case[] = cases): Outcome[] {
-  const outcomes = wanted.flatMap((each): Outcome[] => {
-    const saved = answers.find(({ caseId }) => caseId === each.id);
-    if (!saved || saved.fingerprint !== fingerprintOf(each)) return [];
-    const { output, error, milliseconds, dollars, thinkingTokens } = saved;
-    return [
-      {
-        each,
-        grade: grade(each, output),
-        milliseconds,
-        dollars,
-        tokens: saved.inputTokens + saved.outputTokens,
-        thinkingTokens,
-        ...(error && { error }),
-      },
-    ];
-  });
-  return outcomes.length === wanted.length ? outcomes : [];
+/** Grades one saved answer. */
+export function outcomeOf(each: Case, saved: SavedAnswer): Outcome {
+  const { output, error, milliseconds, dollars, inputTokens, outputTokens, thinkingTokens } = saved;
+  return {
+    each,
+    grade: grade(each, output),
+    milliseconds,
+    dollars,
+    tokens: inputTokens + outputTokens,
+    thinkingTokens,
+    ...(error && { error }),
+  };
 }
 
-/** One summary for each model, in the order of their first run. Outdated runs are left out. */
+/** An answer to a case or prompt that has changed since is never graded as if it were new. */
+const isCurrent = ({ caseId, fingerprint }: SavedAnswer) =>
+  cases.some((each) => each.id === caseId && fingerprintOf(each) === fingerprint);
+
+export const outdatedAnswers = (saved: readonly SavedRun[]) =>
+  saved.flatMap(({ answers }) => answers).filter((answer) => !isCurrent(answer)).length;
+
+/**
+ * One summary for each model, in the order of their first run. After a case has changed, only that
+ * case has to run again. Every case then counts equally often: as often as the one with fewest
+ * answers. A model without an answer to every case is left out.
+ */
 export function summarize(saved: readonly SavedRun[]): Summary[] {
   return [...new Set(saved.map(({ model }) => model))].flatMap((model) => {
-    const runs = saved
-      .filter((run) => run.model === model)
-      .map((run) => ({ ranAt: run.ranAt, outcomes: outcomesOf(run) }))
-      .filter(({ outcomes }) => outcomes.length > 0);
-    const last = runs.at(-1);
-    return last
-      ? summaryOf(
-          model,
-          runs.length,
-          last.ranAt,
-          runs.flatMap(({ outcomes }) => outcomes),
-        )
-      : [];
+    const own = saved.filter((run) => run.model === model);
+    const current = own.flatMap(({ answers }) => answers).filter(isCurrent);
+    const byCase = cases.map((each) => ({
+      each,
+      answers: current.filter(({ caseId }) => caseId === each.id),
+    }));
+    const runs = Math.min(...byCase.map(({ answers }) => answers.length));
+    if (runs === 0) return [];
+    const outcomes = byCase.flatMap(({ each, answers }) =>
+      answers.slice(-runs).map((answer) => outcomeOf(each, answer)),
+    );
+    return [summaryOf(model, runs, own.at(-1)?.ranAt ?? '', outcomes)];
   });
 }
-
-export const outdatedRuns = (saved: readonly SavedRun[]) =>
-  saved.filter((run) => outcomesOf(run).length === 0).length;
 
 const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
 const average = (numbers: number[]) => (numbers.length === 0 ? 0 : sum(numbers) / numbers.length);
