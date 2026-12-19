@@ -34,8 +34,15 @@
             ];
 
             # @playwright/test in package.json must match playwright-driver exactly.
-            PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
-            PLAYWRIGHT_DRIVER_VERSION = pkgs.playwright-driver.version;
+            # The tests only use headless Chromium and record no video.
+            PLAYWRIGHT_BROWSERS_PATH = "${
+              pkgs.playwright-driver.browsers.override {
+                withChromium = false;
+                withFirefox = false;
+                withWebkit = false;
+                withFfmpeg = false;
+              }
+            }";
             PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
             PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
           };
