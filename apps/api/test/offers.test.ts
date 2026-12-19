@@ -15,6 +15,7 @@ import {
 import { Types, type Connection } from 'mongoose';
 import request, { type Response, type Test } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Cases } from '../src/cases/cases.js';
 import { fingerprint } from '../src/offers/snapshot.js';
 import { startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
@@ -367,6 +368,7 @@ describe('the link', () => {
     await database.collection('counters').updateMany({}, { $set: { count: 300 } });
     refused(await client('x'), 'TOO_MANY_TRIES', 429);
     await opened(token);
+    await opened(token); // the first time is another path in the code
   });
 
   it('opens nothing that belongs to the agent', async () => {
@@ -531,7 +533,19 @@ describe('binding', () => {
     await sign(token);
     const seen = await revision();
     const bind = () => visitor.post(path(`/offer/binding?revision=${seen}`), {});
+    // All of them read the signed offer before the first one binds it.
+    const cases = app.get(Cases);
+    const find = cases.find.bind(cases);
+    const everyoneHasRead = Promise.withResolvers<undefined>();
+    let reads = 0;
+    const spy = vi.spyOn(cases, 'find').mockImplementation(async (...which) => {
+      const policy = await find(...which);
+      if (++reads === 20) everyoneHasRead.resolve(undefined);
+      await everyoneHasRead.promise;
+      return policy;
+    });
     const replies = await Promise.all(Array.from({ length: 20 }, bind));
+    spy.mockRestore();
     replies.push(await bind());
     const numbers = replies.map(({ status, body }) => {
       expect(status).toBe(200);
