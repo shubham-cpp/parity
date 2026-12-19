@@ -22,7 +22,7 @@ The rules that are easy to get wrong:
   there but the term is missing, the term is `unclear`.
 - The property deductible and valuation belong to contents, property away from the premises, equipment
   breakdown and water backup. The standard form (ISO BP 00 03) applies its deductible to property loss
-  in general. It takes none from business income and a separate one from employee dishonesty.
+  in general. It takes none from business income, and caps what it takes from employee dishonesty.
 - "Restored" is not a status anyone can set. Restoring cover means adding an endorsement, quoting again
   and comparing again. If the cover is really back, the loss is no longer in the list.
 
@@ -34,7 +34,11 @@ reduction is therefore listed above a minor loss.
 The owner signs for one exact review: the carrier, the premium, every finding with both values, and the
 reason for each accepted loss. `fingerprint` writes all of that as one string, the signature stores it,
 and `canBind` compares it with the review as it is now. Nobody has to remember to raise a version number
-when a price, a policy or an answer changes.
+when a price or a finding changes.
+
+`canBind` believes the review it is given. When binding, the server must quote and compare again from the
+stored policy and answers. An answer that changes neither the premium nor a finding, such as 80 employees
+instead of 8, leaves the fingerprint as it was.
 
 An acceptance also records the two values it was given for. If spoilage was accepted at $10,000 and the
 quote now says $5,000, the loss is open again.
@@ -59,6 +63,18 @@ decline, cover, endorsements and rating. Carriers that need the same fact use th
    simple question says how to work its answer out: 20 trips a week means "yes, staff drive for work".
    The simple one stays when the detailed one is only asked because of it.
 
+An example. Northgale asks "Any stock in a fridge?", Brindlemoor asks "How much is it worth?", and a new
+carrier asks the first and then, after a yes, the second.
+
+| Carriers on the form                | Asked     | Why                                                         |
+| ----------------------------------- | --------- | ----------------------------------------------------------- |
+| Northgale                           | Any?      | Nobody needs the amount.                                    |
+| Northgale, the new one              | Any?      | The amount is only wanted after a yes, so "any?" must stay. |
+| Northgale, the new one, Brindlemoor | How much? | Brindlemoor always needs it, and $35,000 also means "yes".  |
+
+In the last row Northgale and the new carrier both read "yes" from the amount, so nobody can answer "no"
+and also enter $35,000. If two replacements each wait for the other's answer, neither is made.
+
 The form returns only the answers to questions it is asking, plus the ones it worked out. If someone
 changes an earlier answer, the follow-up's old answer stays out of the price.
 
@@ -67,7 +83,8 @@ carrier gives the same quote alone or in a group. It quotes, declines with its r
 answers it is still missing. It never guesses.
 
 To add a carrier, write its definition and add it to `registry.ts`. `register` checks it when the program
-starts: for example, a condition must refer to a question listed above it. `fourth-carrier.test.ts` does this
+starts. For example, a condition must refer to a question listed above it, and a cover must come with its
+deductible. `fourth-carrier.test.ts` does this
 with a question the others do not have.
 
 ## Simplifications
@@ -75,6 +92,9 @@ with a question the others do not have.
 - Only businesses that rent all their premises can get a quote. Parity does not compare cover for
   buildings, so an owner could lose it without seeing that. Every carrier asks, and `quote` enforces it.
 - Prices come from invented rates. Real rating uses location, building and class codes, and adds taxes.
+- Deductibles are simplified. Water backup is compared under the property deductible, and spoilage under
+  one of its own. In real policies the endorsement decides, and the cap on the employee dishonesty
+  deductible is not compared.
 - Each line is rounded to the dollar, so the breakdown always adds up to the premium.
 - 18 items are compared. A real policy also has exclusions and conditions that a list of limits cannot
   show, so a list with no losses does not mean that two policies are the same.
