@@ -37,6 +37,23 @@ Everything else comes from `apps/api/vercel.json`. Check
 `https://<api-project>.vercel.app/api/v1/health`: it should answer
 `{"status":"ok","database":"up"}`.
 
+Optional variables:
+
+| Variable                      | Default                 | What it does                                                                                                                    |
+| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `GEMINI_API_KEY` (secret)     | none                    | Reads samples live. Without it, every sample shows its recorded result.                                                         |
+| `GEMINI_MODEL`                | `gemini-3.5-flash-lite` | The model to use.                                                                                                               |
+| `LIVE_READINGS_PER_DAY`       | 200                     | For all visitors. A reading can take two requests, so stay below half of the model's daily quota, which Google AI Studio shows. |
+| `LIVE_READINGS_PER_WORKSPACE` | 5                       | For one demo.                                                                                                                   |
+| `WORKSPACES_PER_HOUR`         | 60                      | New demos, for all visitors.                                                                                                    |
+
+Set a limit to 0 to switch it off completely, for example `LIVE_READINGS_PER_DAY=0` to stop live reading.
+`ALLOW_ANY_PDF` and `INSECURE_COOKIE` are for local use, and the API refuses to start with them on
+Vercel. Use a Gemini key without billing, so that the limits can never cost money.
+
+The API makes its own database indexes, including those that delete data after 24 hours. The database user
+needs no extra rights for this.
+
 Vercel finds the server by looking for a file named `main`, `app`, `index` or `server` that imports
 Nest. Keep `src/main.ts` the only file in `apps/api/src` with one of those names, and keep the
 `NestFactory` call inside it.
