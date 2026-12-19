@@ -83,6 +83,36 @@ it('gives database routes a quick 503 while down, then recovers without a health
   expect(waitUntil).toHaveBeenCalled();
 });
 
+it('waits for a slow first connection and for slow indexes, one after the other', async ({
+  onTestFinished,
+}) => {
+  const mongod = await TestMongod.create();
+  onTestFinished(() => mongod.destroy());
+  const app = await startTestApi(mongod.uri, {}, [NotesModule]);
+  onTestFinished(() => app.close());
+  vi.spyOn(app.get<Model<unknown>>(getModelToken('Note')), 'createIndexes').mockImplementation(
+    () => new Promise((resolve) => setTimeout(resolve, 4_500)),
+  );
+  // The database answers only after 1.5 seconds, so both together take longer than either may.
+  const starting = new Promise((resolve) => setTimeout(resolve, 1_500)).then(() => mongod.start());
+  const response = await request(app.getHttpServer()).get('/api/v1/notes');
+  await starting;
+  expect(response.status).toBe(200);
+}, 20_000);
+
+it('gives up on indexes that never end, before the web app does', async ({ onTestFinished }) => {
+  const mongod = await TestMongod.create();
+  onTestFinished(() => mongod.destroy());
+  await mongod.start();
+  const app = await startTestApi(mongod.uri, {}, [NotesModule]);
+  onTestFinished(() => app.close());
+  const notes = app.get<Model<unknown>>(getModelToken('Note'));
+  vi.spyOn(notes, 'createIndexes').mockReturnValue(new Promise<never>(() => undefined));
+  const startedAt = Date.now();
+  expect((await request(app.getHttpServer()).get('/api/v1/health')).status).toBe(503);
+  expect(Date.now() - startedAt).toBeLessThan(14_000);
+}, 20_000);
+
 it('lets no request store anything before the indexes are made', async ({ onTestFinished }) => {
   const mongod = await TestMongod.create();
   onTestFinished(() => mongod.destroy());

@@ -16,7 +16,13 @@ export const connectOptions = {
   connectTimeoutMS: 3_000,
 } satisfies ConnectOptions;
 
-const READY_TIMEOUT_MS = 5_000;
+/** For a reply from MongoDB, so that a visitor soon hears when it is down. */
+const REPLY_TIMEOUT_MS = 5_000;
+/**
+ * Only for the first request of a process, once MongoDB has replied. A free cluster that was idle can be
+ * slow at this. Together they stay under the 15 seconds that the web app waits.
+ */
+const INDEXES_TIMEOUT_MS = 8_000;
 
 const logger = new Logger('Database');
 
@@ -39,22 +45,15 @@ export class Database {
 
   /**
    * Await this before using a model. It resolves once MongoDB replies, after reconnecting if
-   * needed, and otherwise fails the request with a 503 within `READY_TIMEOUT_MS`.
+   * needed, and once the indexes exist. Otherwise it fails the request with a 503.
    */
   async ready(): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new Error(`No reply within ${READY_TIMEOUT_MS} ms`));
-      }, READY_TIMEOUT_MS);
-    });
     try {
-      await Promise.race([this.ping(), timeout]);
+      await within(REPLY_TIMEOUT_MS, 'No reply', this.ping());
+      await within(INDEXES_TIMEOUT_MS, 'No indexes', this.makeIndexes());
     } catch (error) {
       logger.warn(`Database is not ready: ${messageOf(error)}`);
       throw new ServiceUnavailableException();
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -70,14 +69,31 @@ export class Database {
     }
     await connection.asPromise();
     await connection.db?.command({ ping: 1 });
-    // Nothing may be stored before the indexes that delete it after 24 hours exist.
+  }
+
+  /** Nothing may be stored before the indexes that delete it after 24 hours exist. */
+  private async makeIndexes(): Promise<void> {
     this.indexes ??= Promise.all(
-      Object.values(connection.models).map((model) => model.createIndexes()),
+      Object.values(this.connection.models).map((model) => model.createIndexes()),
     ).catch((error: unknown) => {
       this.indexes = undefined; // try again on the next request
       throw error;
     });
     await this.indexes;
+  }
+}
+
+async function within(ms: number, problem: string, work: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${problem} within ${ms} ms`));
+    }, ms);
+  });
+  try {
+    await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
