@@ -12,7 +12,9 @@ main {
   padding-top: clamp(1.5rem, 6vw, 4.5rem);
 }
 
-:root main:focus-visible {
+/* These only take the focus by script, to say where the agent is. They cannot be used, so they get no
+   ring. */
+:root :is(main, h1, h2):focus-visible {
   outline: none;
 }
 
@@ -74,10 +76,6 @@ h1 {
   margin-top: 1.25rem;
   color: var(--muted);
   font-size: clamp(1.0625rem, 2vw, 1.25rem);
-}
-
-h1:focus-visible {
-  outline-offset: 6px;
 }
 
 .page-title {
