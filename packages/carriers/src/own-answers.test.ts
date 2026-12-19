@@ -85,6 +85,25 @@ describe('a carrier decides from its own questions only', () => {
   });
 });
 
+it('gives the same quotes whatever order the carriers are in', () => {
+  const byId = (group: readonly Carrier[]) =>
+    Object.fromEntries(
+      quoteAll(group, merge(group, answers)).map((result) => [result.carrierId, result]),
+    );
+  const a = carrierCalled('northgale');
+  const b = carrierCalled('brindlemoor');
+  const c = carrierCalled('ferrowick');
+  for (const order of [
+    [a, c, b],
+    [b, a, c],
+    [b, c, a],
+    [c, a, b],
+    [c, b, a],
+  ]) {
+    expect(byId(order)).toEqual(byId(carriers));
+  }
+});
+
 it('names the question on the form when an answer is missing', () => {
   const { perishable_stock_value: _, ...rest } = answers;
   const [northgale] = quoteAll(carriers, merge(carriers, rest));

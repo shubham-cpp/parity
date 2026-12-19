@@ -34,18 +34,20 @@ export const questionsOf = (carrier: Carrier): readonly { ask: Question; when?: 
 ];
 
 /**
- * The questions one carrier needs now. A follow-up counts only when this carrier also needs the
+ * Whether a carrier needs a question now. A follow-up counts only when this carrier also needs the
  * question it follows, so what another carrier asks can never bring it up.
  */
-export function neededQuestions(carrier: Carrier, answerTo: AnswerTo): Question[] {
-  const questions = questionsOf(carrier);
-  const isNeeded = (id: string): boolean => {
-    const entry = questions.find(({ ask }) => ask.id === id);
-    if (!entry?.when) return entry !== undefined;
-    return isNeeded(entry.when.question) && meets(entry.when, answerTo(entry.when.question));
-  };
-  return questions.map(({ ask }) => ask).filter(({ id }) => isNeeded(id));
+function needs(carrier: Carrier, id: string, answerTo: AnswerTo): boolean {
+  const entry = questionsOf(carrier).find(({ ask }) => ask.id === id);
+  if (!entry?.when) return entry !== undefined;
+  const { question } = entry.when;
+  return needs(carrier, question, answerTo) && meets(entry.when, answerTo(question));
 }
+
+export const neededQuestions = (carrier: Carrier, answerTo: AnswerTo): Question[] =>
+  questionsOf(carrier)
+    .map(({ ask }) => ask)
+    .filter(({ id }) => needs(carrier, id, answerTo));
 
 /** One form for all carriers: each question once, and only the ones that apply so far. */
 export function merge(carriers: readonly Carrier[], given: Answers): Form {
@@ -57,10 +59,7 @@ export function merge(carriers: readonly Carrier[], given: Answers): Form {
     const detail = find(question.derivedFrom?.question);
     // "How much stock?" cannot replace "Any stock?" when it is only asked after a yes to that.
     if (!detail || dependsOn(detail.id, question.id)) return undefined;
-    const isNeeded = carriers.some((carrier) =>
-      neededQuestions(carrier, answerTo).some(({ id }) => id === detail.id),
-    );
-    return isNeeded ? detail : undefined;
+    return carriers.some((carrier) => needs(carrier, detail.id, answerTo)) ? detail : undefined;
   };
 
   /** Whether answering `id` can involve `target`. */
