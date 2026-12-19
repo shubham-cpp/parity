@@ -1,0 +1,39 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// Separate ports and data, so the tests can run while `pnpm dev` is open.
+const mongoPort = 27118;
+const apiPort = 3100;
+const webPort = 4173;
+const gracefulShutdown = { signal: 'SIGTERM', timeout: 10_000 } as const;
+
+export default defineConfig({
+  testDir: 'e2e',
+  forbidOnly: Boolean(process.env.CI),
+  use: { baseURL: `http://127.0.0.1:${webPort}`, trace: 'retain-on-failure' },
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'phone', use: { ...devices['Pixel 7'] } },
+  ],
+  webServer: [
+    {
+      command: `mkdir -p .data && exec mongod --dbpath .data --port ${mongoPort} --bind_ip 127.0.0.1`,
+      port: mongoPort,
+      gracefulShutdown,
+    },
+    {
+      command: 'exec node ../api/dist/main.js',
+      url: `http://127.0.0.1:${apiPort}/api/v1/health`,
+      env: {
+        PORT: String(apiPort),
+        MONGODB_URI: `mongodb://127.0.0.1:${mongoPort}/parity-e2e`,
+      },
+      gracefulShutdown,
+    },
+    {
+      command: `exec node_modules/.bin/vite preview --port ${webPort}`,
+      port: webPort,
+      env: { API_ORIGIN: `http://127.0.0.1:${apiPort}` },
+      gracefulShutdown,
+    },
+  ],
+});

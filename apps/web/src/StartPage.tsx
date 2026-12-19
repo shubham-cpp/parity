@@ -1,0 +1,46 @@
+import { ServiceStatus } from './ServiceStatus';
+
+export function StartPage() {
+  return (
+    <>
+      <section className="hero">
+        <div className="intro">
+          <h1>See what a cheaper policy leaves out</h1>
+          <p className="lede">
+            Parity is a coverage check for business insurance. It compares a client’s current policy
+            with new quotes and lists the cover that would shrink or disappear, before anyone
+            switches.
+          </p>
+        </div>
+        <figure className="gap">
+          <div className="gap-now">Cover now</div>
+          <div className="gap-quote">
+            <span>New quote</span>
+            <span className="gap-missing">Missing</span>
+          </div>
+        </figure>
+      </section>
+
+      <section className="panel" aria-labelledby="plan">
+        <h2 id="plan">How a check will work</h2>
+        <ol className="steps">
+          <li>
+            <h3>Read the current policy</h3>
+            <p>Each value is shown next to the sentence it came from, for an agent to confirm.</p>
+          </li>
+          <li>
+            <h3>Compare it with each quote</h3>
+            <p>Fixed, tested rules find every difference. The same input gives the same answer.</p>
+          </li>
+          <li>
+            <h3>Settle every loss</h3>
+            <p>Lost cover is restored, or the business owner accepts it in writing.</p>
+          </li>
+        </ol>
+        <p className="note">This is an early build. These steps are not available yet.</p>
+      </section>
+
+      <ServiceStatus />
+    </>
+  );
+}
