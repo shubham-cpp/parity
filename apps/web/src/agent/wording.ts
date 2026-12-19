@@ -55,9 +55,8 @@ export function originText(origin: Origin): { title: string; text: string } {
       text: `Read just now by ${origin.model}. It can be wrong, so compare each value with its source.`,
     };
   }
-  const source =
-    origin.author === 'placeholder'
-      ? 'These values were written by hand, with mistakes on purpose. No AI has read this policy.'
-      : `These values were read earlier by ${origin.model ?? 'an AI model'} and stored.`;
-  return { title: 'Recorded result', text: `${source} ${because[origin.because]}` };
+  return {
+    title: 'Recorded result',
+    text: `These values were read earlier by ${origin.model} and stored. ${because[origin.because]}`,
+  };
 }

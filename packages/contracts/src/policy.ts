@@ -67,9 +67,7 @@ export const originSchema = z.discriminatedUnion('kind', [
     kind: z.literal('recorded'),
     /** Why there was no live reading. */
     because: z.enum(['no_key', 'workspace_limit', 'daily_limit', 'reader_failed']),
-    /** `placeholder` was written by hand, and no model has read the document. */
-    author: z.enum(['model', 'placeholder']),
-    model: z.string().nullable(),
+    model: z.string(),
   }),
 ]);
 export type Origin = z.infer<typeof originSchema>;

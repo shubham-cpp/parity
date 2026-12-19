@@ -62,7 +62,7 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
     id: 'p1',
     title: 'Juniper Street Bakery',
     expiresAt: '2026-12-20T12:00:00.000Z',
-    origin: origin ?? { kind: 'recorded', because: 'no_key', author: 'placeholder', model: null },
+    origin: origin ?? { kind: 'recorded', because: 'no_key', model: 'some-model' },
     pages,
     items,
     confirmedPolicy: null,
@@ -80,14 +80,8 @@ const row = (name: RegExp) => screen.getByRole('button', { name });
 
 it.for<[string, Origin, string, RegExp]>([
   [
-    'written by hand',
-    { kind: 'recorded', because: 'no_key', author: 'placeholder', model: null },
-    'Recorded result',
-    /written by hand.*No AI has read this policy/,
-  ],
-  [
     'recorded earlier',
-    { kind: 'recorded', because: 'daily_limit', author: 'model', model: 'some-model' },
+    { kind: 'recorded', because: 'daily_limit', model: 'some-model' },
     'Recorded result',
     /read earlier by some-model.*All live readings for today are used/,
   ],

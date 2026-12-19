@@ -19,7 +19,6 @@ for (const { id, pdf, sha256 } of samples) {
     const startedAt = performance.now();
     const { output } = await readPolicy(reader, pages);
     const recording: Recording = {
-      author: 'model',
       model: reader.model,
       recordedAt: new Date().toISOString(),
       milliseconds: Math.ceil(performance.now() - startedAt),

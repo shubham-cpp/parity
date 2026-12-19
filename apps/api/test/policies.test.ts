@@ -177,8 +177,7 @@ describe('live and recorded results', () => {
   const { recording } = bakery;
   const stored = {
     kind: 'recorded',
-    author: recording.author,
-    model: recording.author === 'model' ? recording.model : null,
+    model: recording.model,
   };
 
   it('labels a live reading with its model', async () => {

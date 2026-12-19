@@ -70,7 +70,5 @@ export class PolicyReading {
 function recorded({ id, recording }: Sample, pages: string[], because: WhyNotLive): Reading {
   const extracted = extractFrom(recording.output, pages);
   if (!extracted) throw new Error(`The recorded result of ${id} is not valid`);
-  const { author } = recording;
-  const model = recording.author === 'model' ? recording.model : null;
-  return { origin: { kind: 'recorded', because, author, model }, extracted };
+  return { origin: { kind: 'recorded', because, model: recording.model }, extracted };
 }

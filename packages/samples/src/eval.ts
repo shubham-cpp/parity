@@ -19,8 +19,7 @@ async function evaluate({ pdf, answers, recording }: Sample) {
     ? (await readPolicy(reader, pages)).extracted
     : extractFrom(recording.output, pages);
   if (!extracted) throw new Error('The recorded output is not valid');
-  const recordedTime = recording.author === 'model' ? recording.milliseconds : undefined;
-  const milliseconds = reader ? performance.now() - startedAt : recordedTime;
+  const milliseconds = reader ? performance.now() - startedAt : recording.milliseconds;
   return { ...score(extracted, answers), milliseconds, problems: problems(extracted, answers) };
 }
 
@@ -28,13 +27,12 @@ const total: Score = { right: 0, missed: 0, wrongAccepted: 0, wrongStopped: 0 };
 let items = 0;
 let time = 0;
 let failed = 0;
-const seconds = (milliseconds?: number) =>
-  milliseconds ? `${(milliseconds / 1000).toFixed(1)} s` : '-';
+const seconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(1)} s`;
 const said = (value: Value | null) =>
   !value ? 'nothing usable' : value.status === 'stated' ? String(value.value) : value.status;
 const failures: string[] = [];
 const rows: Record<string, Record<string, string | number>> = {};
-const row = (result: Score, count: number, milliseconds?: number) => ({
+const row = (result: Score, count: number, milliseconds: number) => ({
   right: `${result.right}/${count}`,
   missed: result.missed,
   'wrong, accepted': result.wrongAccepted,
@@ -55,7 +53,7 @@ for (const sample of samples) {
           `Policy: ${said(expected)}. Reading: ${said(answer)}.`,
       );
     }
-    time += result.milliseconds ?? 0;
+    time += result.milliseconds;
   } catch (error) {
     failed++;
     const message = error instanceof Error ? error.message : 'failed';
@@ -68,16 +66,18 @@ rows['all documents'] = row(total, items, time);
 // Amounts are in cents, as everywhere in the code.
 for (const failure of failures) console.log(failure);
 
-const placeholders = samples.filter(({ recording }) => recording.author === 'placeholder').length;
-console.log(reader ? `Live readings by ${reader.model}` : 'Recorded results');
+const recordedBy = [
+  ...new Set(
+    samples.map(({ recording }) => `${recording.model} on ${recording.recordedAt.slice(0, 10)}`),
+  ),
+];
+console.log(
+  reader ? `Live readings by ${reader.model}` : `Results recorded by ${recordedBy.join(', ')}`,
+);
 console.table(rows);
-if (!reader && placeholders > 0) {
-  console.log(
-    `NOT AN ACCURACY MEASUREMENT: ${placeholders} of ${samples.length} recorded results were written by ` +
-      'hand, with mistakes on purpose. No model read those documents. They only show that parsing and ' +
-      'the source check work. Run `pnpm record` with a Gemini key to replace them.',
-  );
-}
+console.log(
+  'We wrote these documents ourselves, so this does not predict results on real policies.',
+);
 if (failed > 0) console.error(`${failed} documents could not be evaluated.`);
 
 // A live run is a measurement, so wrong values are a result and not an error. A recorded run

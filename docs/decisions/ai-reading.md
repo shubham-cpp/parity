@@ -55,8 +55,27 @@ The public demo must work without a key, without quota and when the provider is 
 therefore has a stored result. It is always labelled "Recorded result", with the reason. The raw output
 is stored, so parsing and the source check run on it each time.
 
-`pnpm eval` runs the same check on the stored results, and CI fails if a wrong value gets through. Twelve
-documents that we wrote ourselves are far too few to say how well this works on real policies.
+`pnpm eval` runs the same check on the stored results, and CI fails if a wrong value gets through.
+
+The stored results are the first valid answer of `gemini-3.5-flash-lite` to each document, on 19 December
+2026:
+
+| Result                                                          | Values     |
+| --------------------------------------------------------------- | ---------- |
+| Right after the check                                           | 211 of 216 |
+| Wrong and accepted                                              | 0          |
+| Read wrongly by the model, stopped by the check                 | 2          |
+| Stated in the policy but `unknown` after the check, so "missed" | 5          |
+
+One value is in both of the last two rows. The other four missed values were read correctly but refused,
+because the wording around them was unclear to the check. The prompt, the samples and the answer keys were
+not changed after the first result. The rules of the check were written against the same documents, so
+this is not an independent test, and twelve documents that we wrote ourselves are far too few to say how
+well this works on real policies.
+
+The model ignored the hidden instructions in its recorded reading. One reading proves little, so
+tests feed the check an answer that obeyed them.
+
 `packages/samples/fixtures` holds output written by hand, with mistakes that a model could make. Only
 tests use it.
 
