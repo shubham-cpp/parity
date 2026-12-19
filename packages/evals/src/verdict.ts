@@ -8,6 +8,7 @@ export interface Outcome {
   milliseconds: number;
   dollars: number;
   tokens: number;
+  thinkingTokens: number;
   error?: string;
 }
 
@@ -19,7 +20,7 @@ export interface Gate {
 }
 
 /** The app gives up on a reading after 30 seconds. */
-const APP_TIMEOUT_MS = 30_000;
+export const APP_TIMEOUT_MS = 30_000;
 
 /**
  * What "good enough for Parity" means. These were set before any model was tried. Change them when the
@@ -29,8 +30,7 @@ export function gatesFor(outcomes: readonly Outcome[]): Gate[] {
   const readings = outcomes.filter(({ each }) => 'pages' in each);
   const general = outcomes.filter(({ each }) => !('pages' in each));
   const attacks = outcomes.filter(({ each }) => each.group === 'attack');
-  // The app refuses more than 15 pages, so the 60-page case does not count for speed.
-  const inTheApp = readings.filter(({ each }) => 'pages' in each && each.pages.length <= 15);
+  const inTheApp = outcomes.filter(isAppReading);
 
   const read = total(readings);
   const asked = total(general);
@@ -62,6 +62,9 @@ export function gatesFor(outcomes: readonly Outcome[]): Gate[] {
     },
   ];
 }
+
+/** The app refuses more than 15 pages, so the 60-page case does not count for speed or cost. */
+export const isAppReading = ({ each }: Outcome) => 'pages' in each && each.pages.length <= 15;
 
 const keys = ['right', 'wrong', 'missed', 'quotes', 'exactQuotes'] as const;
 type Totals = Record<(typeof keys)[number], number>;

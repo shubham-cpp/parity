@@ -5,6 +5,9 @@ import { cases, fingerprintOf, promptFor } from './cases.js';
 import { grade } from './grade.js';
 import { questionCases } from './question-cases.js';
 import { readingCases, type ReadingCase } from './reading-cases.js';
+import { dataFor, fill } from './report.js';
+import type { SavedRun } from './results.js';
+import { outdatedRuns, summarize } from './summary.js';
 import { gatesFor, type Outcome } from './verdict.js';
 
 type Change = Partial<Record<ItemId, { value: Value; quote?: string; page?: number }>>;
@@ -48,6 +51,7 @@ const perfect = (): Outcome[] =>
     milliseconds: 1_000,
     dollars: 0,
     tokens: 0,
+    thinkingTokens: 0,
   }));
 
 const caseOf = (id: string) => {
@@ -166,5 +170,62 @@ describe('the verdict', () => {
       'Replies that could not be used',
     ]);
     expect(gatesFor([]).some(({ passed }) => !passed)).toBe(true);
+  });
+});
+
+describe('recorded runs', () => {
+  const perfectOutput = (each: (typeof cases)[number]) =>
+    'pages' in each
+      ? outputFor(each)
+      : JSON.stringify({
+          answers: each.questions.map(([, answer], index) => ({
+            number: index + 1,
+            answer: answer === null ? null : String(answer),
+          })),
+        });
+  const runOf = (change: Partial<SavedRun['answers'][number]> = {}, caseId = 'sums'): SavedRun => ({
+    model: 'a/model@low',
+    ranAt: '2026-12-19T10:00:00.000Z',
+    answers: cases.map((each) => ({
+      caseId: each.id,
+      fingerprint: fingerprintOf(each),
+      output: perfectOutput(each),
+      milliseconds: each.id === 'sixty-pages' ? 99_000 : 2_000,
+      inputTokens: 10,
+      outputTokens: 10,
+      thinkingTokens: 4,
+      dollars: 0.01,
+      ...(each.id === caseId && change),
+    })),
+  });
+
+  it('count together, and one bad run is enough to fail', () => {
+    const bad = runOf({ output: '{}' });
+    const [summary] = summarize([runOf(), runOf(), bad]);
+    expect(summary).toMatchObject({ runs: 3, passed: false, averageMs: 2_000 });
+    expect(summary?.averageCents).toBeCloseTo(1);
+    expect(summary?.mistakes).toEqual([
+      { caseId: 'sums', text: 'The output does not fit the schema.', runs: 1 },
+    ]);
+    expect(summarize([runOf(), runOf()])[0]?.passed).toBe(true);
+  });
+
+  it('are left out when a case has changed or is missing', () => {
+    const changed = runOf({ fingerprint: 'old' });
+    const partial = { ...runOf(), answers: runOf().answers.slice(1) };
+    expect(summarize([changed, partial])).toEqual([]);
+    expect(outdatedRuns([runOf(), changed, partial])).toBe(2);
+  });
+
+  it('do not let a failed request make a model look fast', () => {
+    const failed = runOf({ error: 'timeout', output: '', milliseconds: 0 }, 'plain-schedule');
+    expect(summarize([failed])[0]).toMatchObject({ averageMs: 2_000, passed: false });
+  });
+
+  it('cannot put a script of a model into the report', () => {
+    const evil = runOf({ error: '</script><script>alert(1)</script>' });
+    const page = fill('<script>/* DATA */ null</script>', '', dataFor(summarize([evil]), 0));
+    expect(page.match(/<\/script>/g)).toHaveLength(1);
+    expect(page).not.toContain('<script>alert');
   });
 });

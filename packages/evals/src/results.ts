@@ -10,26 +10,29 @@ const answerSchema = z.object({
   milliseconds: z.number(),
   inputTokens: z.number(),
   outputTokens: z.number(),
+  thinkingTokens: z.number(),
   dollars: z.number(),
 });
-const resultSchema = z.object({
+const runSchema = z.object({
   model: z.string(),
   ranAt: z.string(),
   answers: z.array(answerSchema),
 });
 
 export type SavedAnswer = z.infer<typeof answerSchema>;
-export type SavedResult = z.infer<typeof resultSchema>;
+export type SavedRun = z.infer<typeof runSchema>;
 
 const folder = new URL('../results/', import.meta.url);
 
-/** One file for each model. A new run replaces the last one; Git keeps the history. */
-export function save(result: SavedResult): void {
-  const file = `${result.model.replace(/[^\w.-]+/g, '_')}.json`;
-  writeFileSync(new URL(file, folder), `${JSON.stringify(result, null, 2)}\n`);
+/** One file for each run, so that nothing recorded is ever lost. */
+export function saveRun(run: SavedRun): void {
+  const name = `${run.model}_${run.ranAt}`.replace(/[^\w.-]+/g, '-');
+  writeFileSync(new URL(`${name}.json`, folder), `${JSON.stringify(run, null, 2)}\n`);
 }
 
-export const savedResults = (): SavedResult[] =>
+/** Oldest first. */
+export const savedRuns = (): SavedRun[] =>
   readdirSync(folder)
     .filter((name) => name.endsWith('.json'))
-    .map((name) => resultSchema.parse(JSON.parse(readFileSync(new URL(name, folder), 'utf8'))));
+    .map((name) => runSchema.parse(JSON.parse(readFileSync(new URL(name, folder), 'utf8'))))
+    .toSorted((a, b) => a.ranAt.localeCompare(b.ranAt));

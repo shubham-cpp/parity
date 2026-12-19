@@ -1,15 +1,18 @@
 // Judges models for Parity. See docs/model-evals.md.
-//   pnpm eval:models                        the model in OPENROUTER_MODEL_SLUG
-//   pnpm eval:models a/model b/model@low    these models, with an optional thinking effort
+//   pnpm eval:models                           the model in OPENROUTER_MODEL_SLUG
+//   pnpm eval:models a/model b/model@low       these models, with an optional thinking effort
+//   pnpm eval:models --repeat 3                three runs, to see how steady a model is
 //   pnpm eval:models --only sums,broken-text   some cases, without saving
-//   pnpm eval:models --saved                compare earlier results, for free
+//   pnpm eval:models --saved                   compare everything recorded, for free
 import { parseArgs } from 'node:util';
 import { cases, fingerprintOf, promptFor, type Case } from './cases.js';
-import { grade } from './grade.js';
 import { ask } from './openrouter.js';
-import { save, savedResults, type SavedAnswer, type SavedResult } from './results.js';
-import { count, gatesFor, total, type Outcome } from './verdict.js';
+import { writeReport } from './report.js';
+import { savedRuns, saveRun, type SavedAnswer, type SavedRun } from './results.js';
+import { outcomesOf, outdatedRuns, summarize, type Summary } from './summary.js';
+import { count } from './verdict.js';
 
+/** For each model. More would be faster, but could make the answers themselves slower. */
 const AT_ONCE = 5;
 
 async function answer(apiKey: string, model: string, each: Case): Promise<SavedAnswer> {
@@ -18,158 +21,124 @@ async function answer(apiKey: string, model: string, each: Case): Promise<SavedA
     const { text, ...used } = await ask(apiKey, model, promptFor(each));
     return { ...about, output: text, ...used };
   } catch (error) {
-    const none = { milliseconds: 0, inputTokens: 0, outputTokens: 0, dollars: 0 };
-    return {
-      ...about,
-      output: '',
-      error: error instanceof Error ? error.message : 'failed',
-      ...none,
+    const message = error instanceof Error ? error.message : 'failed';
+    const none = {
+      milliseconds: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      thinkingTokens: 0,
+      dollars: 0,
     };
+    return { ...about, output: '', error: message, ...none };
   }
 }
 
-async function run(apiKey: string, model: string, chosen: readonly Case[]): Promise<SavedResult> {
+async function run(apiKey: string, model: string, chosen: readonly Case[]): Promise<SavedRun> {
   const waiting = [...chosen];
   const answers: SavedAnswer[] = [];
   const work = async () => {
     for (let each = waiting.shift(); each; each = waiting.shift()) {
       answers.push(await answer(apiKey, model, each));
-      process.stderr.write(`\r${model}: ${answers.length}/${chosen.length} cases`);
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
-  process.stderr.write('\n');
+  console.log(`${model}: ${answers.length} cases done`);
   return { model, ranAt: new Date().toISOString(), answers };
 }
 
-/** Grades what was saved. A case that changed since then is left out, never graded as it is now. */
-function outcomesOf({ answers }: SavedResult): Outcome[] {
-  return cases.flatMap((each) => {
-    const saved = answers.find(({ caseId }) => caseId === each.id);
-    if (saved?.fingerprint !== fingerprintOf(each)) return [];
-    const { output, error, milliseconds, dollars, inputTokens, outputTokens } = saved;
-    return {
-      each,
-      grade: grade(each, output),
-      milliseconds,
-      dollars,
-      tokens: inputTokens + outputTokens,
-      ...(error && { error }),
-    };
-  });
-}
-
 const seconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(1)} s`;
-const sum = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0);
-const spent = (outcomes: Outcome[]) => `$${sum(outcomes.map((o) => o.dollars)).toFixed(4)}`;
 
-function report({ model }: SavedResult, outcomes: Outcome[]): void {
-  console.log(`\n=== ${model} ===\n`);
-  for (const {
-    each,
-    grade: { mistakes },
-    error,
-  } of outcomes) {
-    for (const mistake of error ? [error] : mistakes) console.log(`${each.id} | ${mistake}`);
+function printDetails({ model, runs, mistakes, gates, passed }: Summary): void {
+  console.log(`\n=== ${model}, ${runs} ${runs === 1 ? 'run' : 'runs'} ===\n`);
+  for (const { caseId, text, runs: times } of mistakes) {
+    console.log(`${caseId} | ${text}${runs > 1 ? ` (${times} of ${runs} runs)` : ''}`);
   }
   console.table(
     Object.fromEntries(
-      outcomes.map(({ each, grade: g, milliseconds, tokens }) => [
-        each.id,
+      gates.map((gate) => [
+        gate.name,
         {
-          tests: each.group,
-          right: `${g.right}/${count(g)}`,
-          wrong: g.wrong,
-          missed: g.missed,
-          time: seconds(milliseconds),
-          tokens,
+          measured: gate.measured,
+          needed: gate.needed,
+          result: gate.passed ? 'pass' : 'FAIL',
+        },
+      ]),
+    ),
+  );
+  console.log(passed ? 'GOOD ENOUGH for Parity.' : 'NOT GOOD ENOUGH yet.');
+}
+
+function printComparison(models: readonly Summary[]): void {
+  console.table(
+    Object.fromEntries(
+      models.map((each) => [
+        each.model,
+        {
+          runs: each.runs,
+          'values right': `${each.readings.right}/${each.readings.total}`,
+          wrong: each.readings.wrong,
+          missed: each.readings.missed,
+          questions: `${each.questions.right}/${each.questions.total}`,
+          'one policy': seconds(each.averageMs),
+          'cents each': each.averageCents.toFixed(3),
+          verdict: each.passed ? 'good enough' : 'not good enough',
         },
       ]),
     ),
   );
 }
 
-function judge(outcomes: Outcome[]): void {
-  const gates = gatesFor(outcomes);
-  console.table(
-    Object.fromEntries(
-      gates.map(({ name, measured, needed, passed }) => [
-        name,
-        { measured, needed, result: passed ? 'pass' : 'FAIL' },
-      ]),
-    ),
-  );
-  const failed = gates.filter(({ passed }) => !passed);
-  console.log(
-    failed.length === 0
-      ? 'GOOD ENOUGH for Parity.'
-      : `NOT GOOD ENOUGH yet. Failed: ${failed.map(({ name }) => name).join('; ')}.`,
-  );
-  console.log(`This run cost ${spent(outcomes)}.`);
-}
-
-function compare(results: SavedResult[]): void {
-  console.table(
-    Object.fromEntries(
-      results.map((result) => {
-        const outcomes = outcomesOf(result);
-        const complete = outcomes.length === cases.length;
-        const readings = outcomes.filter(({ each }) => 'pages' in each);
-        const read = total(readings);
-        const asked = total(outcomes.filter(({ each }) => !('pages' in each)));
-        return [
-          result.model,
-          {
-            ran: result.ranAt.slice(0, 10),
-            read: `${read.right}/${count(read)}`,
-            wrong: read.wrong,
-            missed: read.missed,
-            general: `${asked.right}/${count(asked)}`,
-            'average time': seconds(sum(readings.map((o) => o.milliseconds)) / readings.length),
-            cost: spent(outcomes),
-            // A part of the cases cannot give a verdict on the whole.
-            verdict: !complete
-              ? 'out of date, run again'
-              : gatesFor(outcomes).every(({ passed }) => passed)
-                ? 'good enough'
-                : 'not good enough',
-          },
-        ];
-      }),
-    ),
-  );
-}
-
 const { values: options, positionals: models } = parseArgs({
   allowPositionals: true,
-  options: { only: { type: 'string' }, saved: { type: 'boolean' } },
+  options: {
+    only: { type: 'string' },
+    repeat: { type: 'string', default: '1' },
+    saved: { type: 'boolean', default: false },
+  },
 });
-const only = options.only?.split(',');
 
-if (options.saved) {
-  compare(savedResults());
-} else {
+if (!options.saved) {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  const fallback = process.env.OPENROUTER_MODEL_SLUG;
-  if (models.length === 0 && fallback) models.push(fallback);
+  if (models.length === 0 && process.env.OPENROUTER_MODEL_SLUG) {
+    models.push(process.env.OPENROUTER_MODEL_SLUG);
+  }
+  const only = options.only?.split(',');
   const chosen = only ? cases.filter(({ id }) => only.includes(id)) : cases;
-  if (!apiKey || models.length === 0 || chosen.length === 0) {
+  const repeat = Number(options.repeat);
+  const validRepeat = Number.isInteger(repeat) && repeat >= 1 && repeat <= 10;
+  if (!apiKey || models.length === 0 || chosen.length !== (only ?? cases).length || !validRepeat) {
     console.error(
-      `Set OPENROUTER_API_KEY, and name a model or set OPENROUTER_MODEL_SLUG.\nCases: ${cases.map(({ id }) => id).join(', ')}`,
+      'Set OPENROUTER_API_KEY, and name a model or set OPENROUTER_MODEL_SLUG. Repeat 1 to 10 times.\n' +
+        `Cases: ${cases.map(({ id }) => id).join(', ')}`,
     );
     process.exit(1);
   }
-  const results: SavedResult[] = [];
-  for (const model of models) {
-    const result = await run(apiKey, model, chosen);
-    const outcomes = outcomesOf(result);
-    report(result, outcomes);
-    if (only) console.log(`This run cost ${spent(outcomes)}. Not saved: only some cases ran.`);
-    else {
-      judge(outcomes);
-      save(result);
-    }
-    results.push(result);
-  }
-  if (results.length > 1 && !only) compare(results);
+
+  await Promise.all(
+    models.map(async (model) => {
+      for (let round = 0; round < repeat; round++) {
+        const result = await run(apiKey, model, chosen);
+        if (!only) {
+          saveRun(result);
+          continue;
+        }
+        for (const { each, grade: own, error, milliseconds } of outcomesOf(result, chosen)) {
+          console.log(`${each.id}: ${own.right}/${count(own)}, ${seconds(milliseconds)}`);
+          for (const mistake of error ? [error] : own.mistakes) console.log(`  ${mistake}`);
+        }
+      }
+    }),
+  );
+}
+
+if (!options.only) {
+  const saved = savedRuns();
+  const summaries = summarize(saved);
+  const shown = options.saved ? [] : summaries.filter(({ model }) => models.includes(model));
+  for (const summary of shown) printDetails(summary);
+  printComparison(summaries);
+  const outdated = outdatedRuns(saved);
+  if (outdated > 0)
+    console.log(`${outdated} older runs left out: the cases or the prompt changed.`);
+  console.log(`Charts: ${writeReport(summaries, outdated)}`);
 }

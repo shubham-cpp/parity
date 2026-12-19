@@ -6,6 +6,7 @@ export interface Reply {
   inputTokens: number;
   /** Includes the tokens spent on thinking. */
   outputTokens: number;
+  thinkingTokens: number;
   dollars: number;
 }
 
@@ -14,6 +15,7 @@ const replySchema = z.object({
   usage: z.object({
     prompt_tokens: z.number(),
     completion_tokens: z.number(),
+    completion_tokens_details: z.object({ reasoning_tokens: z.number().nullish() }).nullish(),
     cost: z.number().default(0),
   }),
 });
@@ -63,6 +65,7 @@ export async function ask(
         milliseconds,
         inputTokens: reply.usage.prompt_tokens,
         outputTokens: reply.usage.completion_tokens,
+        thinkingTokens: reply.usage.completion_tokens_details?.reasoning_tokens ?? 0,
         dollars: reply.usage.cost,
       };
     }
