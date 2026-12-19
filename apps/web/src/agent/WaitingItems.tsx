@@ -11,7 +11,7 @@ export function WaitingItems({ isReading }: { isReading: boolean }) {
           </h2>
           <ol className="what-happens">
             <li aria-current={isReading ? 'step' : undefined}>
-              {isReading && 'Now: '}the AI suggests a value and a quote for each item.
+              {isReading ? 'Now: the' : 'The'} AI suggests a value and a quote for each item.
             </li>
             <li>Then code checks that each quote is really in the policy.</li>
             <li>Then you confirm each value.</li>
