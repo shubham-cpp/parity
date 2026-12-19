@@ -1,9 +1,10 @@
-// Judges models for Parity. See docs/model-evals.md.
-//   pnpm eval:models                           the model in OPENROUTER_MODEL_SLUG
-//   pnpm eval:models a/model b/model@low       these models, with an optional thinking effort
-//   pnpm eval:models --repeat 3                three runs, to see how steady a model is
+// Judges the app's model. See docs/model-evals.md.
+//   pnpm eval:models                           with the thinking effort that the app uses
+//   pnpm eval:models low medium high           with these efforts
+//   pnpm eval:models --repeat 3                three runs, to see how steady the model is
 //   pnpm eval:models --only sums,broken-text   only these, e.g. after changing them
 //   pnpm eval:models --saved                   compare everything recorded, for free
+import { EFFORT, MODEL } from '@parity/reading';
 import { parseArgs } from 'node:util';
 import { cases, fingerprintOf, promptFor, type Case } from './cases.js';
 import { ask } from './openrouter.js';
@@ -12,13 +13,17 @@ import { savedRuns, saveRun, type SavedAnswer, type SavedRun } from './results.j
 import { outcomeOf, outdatedAnswers, summarize, type Summary } from './summary.js';
 import { count } from './verdict.js';
 
-/** For each model. More would be faster, but could make the answers themselves slower. */
+/** The efforts that OpenRouter accepts for this model and that a reading can afford. */
+const EFFORTS = ['low', 'medium', 'high'];
+const nameOf = (effort: string) => `${MODEL}@${effort}`;
+
+/** For each effort. More would be faster, but could make the answers themselves slower. */
 const AT_ONCE = 5;
 
-async function answer(apiKey: string, model: string, each: Case): Promise<SavedAnswer> {
+async function answer(apiKey: string, effort: string, each: Case): Promise<SavedAnswer> {
   const about = { caseId: each.id, fingerprint: fingerprintOf(each) };
   try {
-    const { text, ...used } = await ask(apiKey, model, promptFor(each));
+    const { text, ...used } = await ask(apiKey, effort, promptFor(each));
     return { ...about, output: text, ...used };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'failed';
@@ -34,17 +39,17 @@ async function answer(apiKey: string, model: string, each: Case): Promise<SavedA
   }
 }
 
-async function run(apiKey: string, model: string, chosen: readonly Case[]): Promise<SavedRun> {
+async function run(apiKey: string, effort: string, chosen: readonly Case[]): Promise<SavedRun> {
   const waiting = [...chosen];
   const answers: SavedAnswer[] = [];
   const work = async () => {
     for (let each = waiting.shift(); each; each = waiting.shift()) {
-      answers.push(await answer(apiKey, model, each));
+      answers.push(await answer(apiKey, effort, each));
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
-  console.log(`${model}: ${answers.length} cases done`);
-  return { model, ranAt: new Date().toISOString(), answers };
+  console.log(`${effort}: ${answers.length} cases done`);
+  return { model: nameOf(effort), ranAt: new Date().toISOString(), answers };
 }
 
 const seconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(1)} s`;
@@ -69,10 +74,10 @@ function printDetails({ model, runs, mistakes, gates, passed }: Summary): void {
   console.log(passed ? 'GOOD ENOUGH for Parity.' : 'NOT GOOD ENOUGH yet.');
 }
 
-function printComparison(models: readonly Summary[]): void {
+function printComparison(summaries: readonly Summary[]): void {
   console.table(
     Object.fromEntries(
-      models.map((each) => [
+      summaries.map((each) => [
         each.model,
         {
           runs: each.runs,
@@ -89,7 +94,7 @@ function printComparison(models: readonly Summary[]): void {
   );
 }
 
-const { values: options, positionals: models } = parseArgs({
+const { values: options, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     only: { type: 'string' },
@@ -98,27 +103,27 @@ const { values: options, positionals: models } = parseArgs({
   },
 });
 
+const efforts = positionals.length > 0 ? positionals : [EFFORT];
+
 if (!options.saved) {
   const apiKey = process.env.OPENROUTER_API_KEY;
-  if (models.length === 0 && process.env.OPENROUTER_MODEL_SLUG) {
-    models.push(process.env.OPENROUTER_MODEL_SLUG);
-  }
   const only = options.only?.split(',');
   const chosen = only ? cases.filter(({ id }) => only.includes(id)) : cases;
   const repeat = Number(options.repeat);
   const validRepeat = Number.isInteger(repeat) && repeat >= 1 && repeat <= 10;
-  if (!apiKey || models.length === 0 || chosen.length !== (only ?? cases).length || !validRepeat) {
+  const validEfforts = efforts.every((effort) => EFFORTS.includes(effort));
+  if (!apiKey || !validEfforts || chosen.length !== (only ?? cases).length || !validRepeat) {
     console.error(
-      'Set OPENROUTER_API_KEY, and name a model or set OPENROUTER_MODEL_SLUG. Repeat 1 to 10 times.\n' +
+      `Set OPENROUTER_API_KEY. Efforts: ${EFFORTS.join(', ')}. Repeat 1 to 10 times.\n` +
         `Cases: ${cases.map(({ id }) => id).join(', ')}`,
     );
     process.exit(1);
   }
 
   await Promise.all(
-    models.map(async (model) => {
+    efforts.map(async (effort) => {
       for (let round = 0; round < repeat; round++) {
-        const result = await run(apiKey, model, chosen);
+        const result = await run(apiKey, effort, chosen);
         saveRun(result);
         if (!only) continue;
         for (const each of chosen) {
@@ -135,7 +140,7 @@ if (!options.saved) {
 
 const saved = savedRuns();
 const summaries = summarize(saved);
-const shown = options.saved || options.only ? [] : models;
+const shown = options.saved || options.only ? [] : efforts.map(nameOf);
 for (const summary of summaries) if (shown.includes(summary.model)) printDetails(summary);
 printComparison(summaries);
 const outdated = outdatedAnswers(saved);

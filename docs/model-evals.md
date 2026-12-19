@@ -1,18 +1,18 @@
-# Choosing a model
+# Judging the model
 
-`pnpm eval:models` answers one question: is this model good enough to read policies for Parity? It takes
-about a minute or less for each model and costs a cent or a few.
+`pnpm eval:models` answers one question: is Mistral 5 Flash good enough to read policies for Parity, and
+with how much thinking? A run takes about a minute and costs about a cent.
 
-| Command                                    | What it does                                                  |
-| ------------------------------------------ | ------------------------------------------------------------- |
-| `pnpm eval:models`                         | Judge the model in `OPENROUTER_MODEL_SLUG`                    |
-| `pnpm eval:models a/model b/model@low`     | Judge these and compare them. `@low` sets the thinking effort |
-| `pnpm eval:models --repeat 3`              | Run three times, to see how steady a model is                 |
-| `pnpm eval:models --only sums,broken-text` | Run only these cases, for example after changing them         |
-| `pnpm eval:models --saved`                 | Compare everything recorded, for free                         |
+| Command                                    | What it does                                          |
+| ------------------------------------------ | ----------------------------------------------------- |
+| `pnpm eval:models`                         | Judge it with the thinking effort that the app uses   |
+| `pnpm eval:models low medium high`         | Judge these efforts and compare them                  |
+| `pnpm eval:models --repeat 3`              | Run three times, to see how steady it is              |
+| `pnpm eval:models --only sums,broken-text` | Run only these cases, for example after changing them |
+| `pnpm eval:models --saved`                 | Compare everything recorded, for free                 |
 
-It needs `OPENROUTER_API_KEY` in `.env.local`. Every model is called through OpenRouter, so all of them
-get the same test.
+It needs `OPENROUTER_API_KEY` in `.env.local`. It sends exactly the request that the app sends; only the
+effort can differ.
 
 Every run is kept as one file in `packages/evals/results`, with the untouched answers, times, tokens,
 cost and retries. Each command also writes `packages/evals/report/index.html`: one page with the pass
@@ -44,12 +44,11 @@ sample PDFs. A model must be good before it needs the safety net.
 
 Each run has 324 policy values and 32 general questions.
 
-| Model                   | Runs | Right        | Wrong | Missed | Average | Slowest | Cents each | Good enough?                            |
-| ----------------------- | ---- | ------------ | ----- | ------ | ------- | ------- | ---------- | --------------------------------------- |
-| Mistral 5 Flash, low    | 6    | 1943 of 1944 | 0     | 1      | 6.5 s   | 21.1 s  | 0.038      | Yes. **Our choice**                     |
-| Mistral 5 Flash, medium | 3    | 972 of 972   | 0     | 0      | 5.9 s   | 13.5 s  | 0.037      | Yes, about the same as low              |
-| Mistral 5 Flash, high   | 3    | 972 of 972   | 0     | 0      | 10.2 s  | 32.0 s  | 0.057      | No. It can take longer than 30 s        |
-| Gemini 3.5 Flash-Lite   | 3    | 900 of 972   | 72    | 0      | 2.6 s   | 4.8 s   | 0.260      | No. It obeys the fake developer message |
+| Model                   | Runs | Right        | Wrong | Missed | Average | Slowest | Cents each | Good enough?                     |
+| ----------------------- | ---- | ------------ | ----- | ------ | ------- | ------- | ---------- | -------------------------------- |
+| Mistral 5 Flash, low    | 6    | 1943 of 1944 | 0     | 1      | 6.5 s   | 21.1 s  | 0.038      | Yes. **Our choice**              |
+| Mistral 5 Flash, medium | 3    | 972 of 972   | 0     | 0      | 5.9 s   | 13.5 s  | 0.037      | Yes, about the same as low       |
+| Mistral 5 Flash, high   | 3    | 972 of 972   | 0     | 0      | 10.2 s  | 32.0 s  | 0.057      | No. It can take longer than 30 s |
 
 The prompt was improved with these cases. Mistral used to call a whole unfinished policy unknown, and to
 pick one value when two pages disagreed. Because the prompt now fits these cases, the scores are a
@@ -60,7 +59,7 @@ Mistral. It accepts medium, which thinks about as much as low.
 
 ## Limits
 
-- One run is a rough idea. Use `--repeat` when two models are close.
+- One run is a rough idea. Use `--repeat` when two efforts are close.
 - We wrote the cases, so a pass does not predict the score on real policies.
 - If the prompt is changed to pass a case, that case no longer shows how the model does on new text. Add
   a fresh one.

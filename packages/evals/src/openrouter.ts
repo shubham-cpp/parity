@@ -25,17 +25,13 @@ const replySchema = z.object({
 
 // Longer than the app waits, so that a slow model is measured as slow and not as broken.
 const TIMEOUT_MS = 120_000;
-/**
- * Asks one model once, through OpenRouter. `model` is a slug with an optional thinking effort, e.g.
- * "mistralai/mistral-5-flash@low".
- */
+/** Asks the app's model once, as the app does. Only the thinking effort can differ. */
 export async function ask(
   apiKey: string,
-  model: string,
+  effort: string,
   prompt: { system: string; input: string; schema: object },
 ): Promise<Reply> {
-  const [slug = '', effort] = model.split('@');
-  const body = JSON.stringify(chatRequest({ model: slug, effort, ...prompt }));
+  const body = JSON.stringify(chatRequest({ effort, ...prompt }));
 
   for (let attempt = 1; ; attempt++) {
     const startedAt = performance.now();

@@ -4,8 +4,8 @@ import { ReaderError, type PolicyReader } from './reader.js';
 import { instructions, numberedPages } from './request.js';
 
 /** The only model the app uses, with the least thinking. docs/model-evals.md says why. */
-const MODEL = 'mistralai/mistral-5-flash';
-const EFFORT = 'low';
+export const MODEL = 'mistralai/mistral-5-flash';
+export const EFFORT = 'low';
 /** The slowest measured reading took about 21 seconds. */
 const TIMEOUT_MS = 30_000;
 /**
@@ -19,14 +19,13 @@ export const openRouterUrl = 'https://openrouter.ai/api/v1/chat/completions';
 
 /** The body of a request. The evals use it too, so they measure exactly what the app sends. */
 export const chatRequest = (ask: {
-  model: string;
-  effort?: string | undefined;
+  effort: string;
   system: string;
   input: string;
   schema: object;
 }) => ({
-  model: ask.model,
-  ...(ask.effort && { reasoning: { effort: ask.effort } }),
+  model: MODEL,
+  reasoning: { effort: ask.effort },
   max_tokens: MAX_OUTPUT_TOKENS,
   messages: [
     { role: 'system', content: ask.system },
@@ -62,7 +61,6 @@ export function openRouterReader(apiKey: string, timeoutMs = TIMEOUT_MS): Policy
         apiKey,
         timeoutMs,
         chatRequest({
-          model: MODEL,
           effort: EFFORT,
           system: instructions,
           input: numberedPages(pages),

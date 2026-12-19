@@ -49,7 +49,7 @@ text is sent to OpenRouter and Mistral, so never upload a real policy.
 | `pnpm build`       | Build every package                                                          |
 | `pnpm test:e2e`    | Browser tests on desktop and phone sizes, with accessibility checks          |
 | `pnpm eval`        | Check the recorded readings against the answer keys; `--live` asks the model |
-| `pnpm eval:models` | Judge which model is good enough ([guide](docs/model-evals.md))              |
+| `pnpm eval:models` | Judge if the model is good enough ([guide](docs/model-evals.md))             |
 | `pnpm record`      | Read the samples with the model and store the results; takes sample ids      |
 | `pnpm samples`     | Make the sample PDFs again                                                   |
 | `pnpm secrets`     | Scan the git history for secrets                                             |

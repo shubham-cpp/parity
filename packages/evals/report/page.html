@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Which model should read policies?</title>
+    <title>Is the model good enough to read policies?</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -99,11 +99,11 @@
     </script>
   </head>
   <body>
-    <h1>Which model should read policies?</h1>
+    <h1>Is the model good enough to read policies?</h1>
     <p id="about"></p>
 
     <h2>Pass marks</h2>
-    <p>A model is good enough when it passes all of them. All its runs count together.</p>
+    <p>An effort is good enough when it passes all of them. All its runs count together.</p>
     <div class="scroll"><table id="gates"></table></div>
 
     <h2>Values that are not right</h2>
@@ -142,7 +142,7 @@
 
     <script>
       const data = /* DATA */ null;
-      const { models, cases, limitMs } = data;
+      const { efforts, cases, limitMs } = data;
       const $ = (id) => document.getElementById(id);
       const nameOf = ({ model }) => model.split('/').at(-1).replace('@', ', ');
 
@@ -162,27 +162,27 @@
       const row = (...cells) => el('tr', undefined, ...cells);
       const head = (text, small) => el('th', text, ...(small ? [note(small)] : []));
 
-      const runs = models.reduce((sum, { runs }) => sum + runs, 0);
+      const runs = efforts.reduce((sum, { runs }) => sum + runs, 0);
       $('about').textContent =
-        `${cases.length} cases, ${models.length} models, ${runs} runs. Made ${data.madeAt.slice(0, 10)}. ` +
+        `${cases.length} cases, ${efforts.length} thinking efforts, ${runs} runs. Made ${data.madeAt.slice(0, 10)}. ` +
         'We wrote the cases ourselves, so this is a rough guide and does not predict results on real policies.' +
         (data.outdated
           ? ` ${data.outdated} older answers are left out: the case or the prompt changed.`
           : '');
 
-      const columns = models.map((each) =>
+      const columns = efforts.map((each) =>
         head(nameOf(each), `${each.runs} ${each.runs === 1 ? 'run' : 'runs'}`),
       );
       $('gates').append(
         row(head(''), ...columns.map((node) => node.cloneNode(true))),
         row(
           head('Good enough?'),
-          ...models.map(({ passed }) => el('td', undefined, mark(passed, passed ? 'Yes' : 'No'))),
+          ...efforts.map(({ passed }) => el('td', undefined, mark(passed, passed ? 'Yes' : 'No'))),
         ),
-        ...(models[0]?.gates ?? []).map(({ name, needed }, index) =>
+        ...(efforts[0]?.gates ?? []).map(({ name, needed }, index) =>
           row(
             head(name, needed),
-            ...models.map(({ gates }) =>
+            ...efforts.map(({ gates }) =>
               el('td', undefined, mark(gates[index].passed, gates[index].measured)),
             ),
           ),
@@ -194,7 +194,7 @@
         ...cases.map(({ id, group, about }, index) =>
           row(
             head(id, `${group}. ${about}`),
-            ...models.map((each) => {
+            ...efforts.map((each) => {
               const { right, total, averageMs } = each.cases[index];
               const cell = el(
                 'td',
@@ -213,7 +213,7 @@
         ),
       );
 
-      for (const each of models) {
+      for (const each of efforts) {
         const items = each.mistakes.map(({ caseId, text, runs }) =>
           el('li', `${caseId}: ${text} (${runs} of ${each.runs} runs)`),
         );
@@ -251,13 +251,13 @@
             colour(`--${name}`),
           ]),
         );
-        const names = models.map(nameOf);
+        const names = efforts.map(nameOf);
         const narrow = innerWidth < 600;
         const left = narrow ? 132 : 190;
 
         function chart(id, series, { unit, legend, top = 8, tooltip, max, half }) {
           const node = $(id);
-          node.style.height = `${top + 44 + models.length * (id === 'times' ? 54 : 40)}px`;
+          node.style.height = `${top + 44 + efforts.length * (id === 'times' ? 54 : 40)}px`;
           const own = echarts.init(node, null, { renderer: 'svg' });
           own.setOption({
             animation: false,
@@ -312,7 +312,7 @@
         const part = (name, key, color, extra) => ({
           ...bar(
             color,
-            models.map((each) => share(each.readings[key], each)),
+            efforts.map((each) => share(each.readings[key], each)),
           ),
           name,
           stack: 'all',
@@ -330,8 +330,8 @@
                 position: 'right',
                 color: c.ink,
                 formatter: ({ dataIndex }) => {
-                  const { wrong, missed } = models[dataIndex].readings;
-                  return share(wrong + missed, models[dataIndex]).toFixed(1);
+                  const { wrong, missed } = efforts[dataIndex].readings;
+                  return share(wrong + missed, efforts[dataIndex]).toFixed(1);
                 },
               },
             }),
@@ -341,14 +341,14 @@
             legend: true,
             top: 32,
             tooltip: ({ seriesIndex, dataIndex }) => {
-              const { wrong, missed, total } = models[dataIndex].readings;
+              const { wrong, missed, total } = efforts[dataIndex].readings;
               return `${names[dataIndex]}: ${seriesIndex ? missed : wrong} of ${total} values ${seriesIndex ? 'missed' : 'wrong or made up'}`;
             },
           },
         );
 
         const limit = limitMs / 1000;
-        const slowest = Math.max(0, ...models.flatMap((m) => m.times.map((t) => t.milliseconds)));
+        const slowest = Math.max(0, ...efforts.flatMap((m) => m.times.map((t) => t.milliseconds)));
         chart(
           'times',
           [
@@ -356,7 +356,7 @@
               type: 'scatter',
               symbolSize: 10,
               itemStyle: { color: c.one, borderColor: c.surface, borderWidth: 1.5 },
-              data: models.flatMap(({ times }, index) =>
+              data: efforts.flatMap(({ times }, index) =>
                 times.map(({ caseId, milliseconds }) => ({
                   value: [milliseconds / 1000, index],
                   name: caseId,
@@ -384,7 +384,7 @@
           [
             bar(
               c.one,
-              models.map((m) => m.averageCents),
+              efforts.map((m) => m.averageCents),
               ({ value }) => value.toFixed(3),
             ),
           ],
@@ -399,7 +399,7 @@
           [
             bar(
               c.one,
-              models.map((m) => Math.round(m.averageThinking)),
+              efforts.map((m) => Math.round(m.averageThinking)),
               ({ value }) => value.toLocaleString('en-US'),
             ),
           ],

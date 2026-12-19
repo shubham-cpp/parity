@@ -16,6 +16,7 @@ const answerSchema = z.object({
   retries: z.number().optional(),
 });
 const runSchema = z.object({
+  /** With the thinking effort, e.g. "mistralai/mistral-5-flash@low". */
   model: z.string(),
   ranAt: z.string(),
   answers: z.array(answerSchema),

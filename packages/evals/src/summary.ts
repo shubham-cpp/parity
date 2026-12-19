@@ -3,8 +3,9 @@ import { grade } from './grade.js';
 import type { SavedAnswer, SavedRun } from './results.js';
 import { count, gatesFor, isAppReading, total, type Gate, type Outcome } from './verdict.js';
 
-/** Everything known about one model from all its runs that still count. */
+/** Everything known about one thinking effort from all its runs that still count. */
 export interface Summary {
+  /** The model with its effort, as in the saved runs. */
   model: string;
   runs: number;
   lastRun: string;
@@ -45,9 +46,9 @@ export const outdatedAnswers = (saved: readonly SavedRun[]) =>
   saved.flatMap(({ answers }) => answers).filter((answer) => !isCurrent(answer)).length;
 
 /**
- * One summary for each model, in the order of their first run. After a case has changed, only that
+ * One summary for each thinking effort, in the order of their first run. After a case has changed, only that
  * case has to run again. Every case then counts equally often: as often as the one with fewest
- * answers. A model without an answer to every case is left out.
+ * answers. An effort without an answer to every case is left out.
  */
 export function summarize(saved: readonly SavedRun[]): Summary[] {
   return [...new Set(saved.map(({ model }) => model))].flatMap((model) => {

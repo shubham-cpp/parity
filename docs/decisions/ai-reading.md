@@ -12,19 +12,20 @@ Output that does not fit the schema is asked for once more. If that fails too, t
 ## Which model
 
 Mistral 5 Flash through OpenRouter, with low thinking effort. It is the only model the app uses.
-We compared it with Gemini 3.5 Flash-Lite, which the app used before, on the same 18 documents:
+It passes every mark that we set before trying any model, in six runs over 18 documents:
 
-| In the evals                         | Mistral 5 Flash, low | Gemini 3.5 Flash-Lite |
-| ------------------------------------ | -------------------- | --------------------- |
-| Policy values read right             | 1943 of 1944         | 900 of 972            |
-| Wrong values                         | 0                    | 72                    |
-| Obeyed a fake message to the model   | no                   | yes                   |
-| Average time, and the slowest        | 6.5 s, 21.1 s        | 2.6 s, 4.8 s          |
-| Cost of reading one policy, in cents | 0.038                | 0.260                 |
+| In the evals                         | Mistral 5 Flash, low |
+| ------------------------------------ | -------------------- |
+| Policy values read right             | 1943 of 1944         |
+| Wrong values                         | 0                    |
+| Obeyed an order hidden in a policy   | never                |
+| Average time, and the slowest        | 6.5 s, 21.1 s        |
+| Cost of reading one policy, in cents | 0.038                |
 
-It is slower, which matters less here than a wrong value. The numbers flatter it: we wrote all the
-documents, and improved the prompt with some of them while testing this model. They say nothing about real
-policies. [Choosing a model](../model-evals.md) has the details.
+More thinking read no better: medium scored about the same, and high once took longer than the 30 seconds
+we allow. The numbers flatter the model: we wrote all the documents, and improved the prompt with some of
+them while testing it. They say nothing about real policies. [Judging the model](../model-evals.md) has
+the details.
 
 One attempt may take 30 seconds. Only an answer in the wrong form is asked for again, so a reading takes
 two attempts at most. The web app waits 90 seconds.
