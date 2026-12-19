@@ -1,20 +1,9 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { securityHeaders } from '../security-headers.ts';
-
-declare global {
-  interface Window {
-    cspViolations: string[];
-  }
-}
+import { checkPage, watchCsp } from './page-checks.ts';
 
 test('the start page explains Parity, reaches the database and is accessible', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.cspViolations = [];
-    document.addEventListener('securitypolicyviolation', (event) => {
-      window.cspViolations.push(`${event.violatedDirective}: ${event.blockedURI}`);
-    });
-  });
+  await watchCsp(page);
   const response = await page.goto('/');
   for (const [name, value] of Object.entries(securityHeaders)) {
     expect(await response?.headerValue(name)).toBe(value);
@@ -23,17 +12,7 @@ test('the start page explains Parity, reaches the database and is accessible', a
   await expect(page.getByText('Running', { exact: true })).toBeVisible();
   await expect(page.getByText('Connected', { exact: true })).toBeVisible();
   await expect(page.getByRole('contentinfo')).toContainText('Not affiliated');
-
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBe(0);
-
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(violations).toEqual([]);
-  expect(await page.evaluate(() => window.cspViolations)).toEqual([]);
+  await checkPage(page);
 });
 
 // Ant Design renders dialogs, menus and messages there, outside the app's own element.

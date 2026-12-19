@@ -48,6 +48,11 @@ main:has(.page-head) {
   font-weight: 600;
 }
 
+/* Ant Design takes the line away, and then only the colour would tell a link from its sentence. */
+:root main p a {
+  text-decoration: underline;
+}
+
 /* Choosing a policy */
 
 .samples {

@@ -59,7 +59,7 @@ export function NewPolicyPage() {
                     href={`/api/v1/samples/${id}/pdf`}
                     target="_blank"
                     rel="noreferrer"
-                    aria-label={`Open the PDF of ${insured} in a new tab`}
+                    aria-label={`Open PDF of ${insured} in a new tab`}
                   >
                     Open PDF
                   </a>

@@ -64,7 +64,8 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [openId, setOpenId] = useState<ItemId | null>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
+  /** The element to move to, once it is on the page. */
+  const focusNext = useRef<string | null>(null);
 
   // What was read never changes, so an item stays in its list after it is confirmed.
   const single = itemIds.filter((itemId) => !canConfirmTogether(items[itemId]));
@@ -97,7 +98,7 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
     }
     if (updated.confirmedPolicy) {
       setOpenId(null);
-      setFocusId('done');
+      focusNext.current = 'done';
       return;
     }
     const current = change.action === 'confirm_item' ? change.item.itemId : undefined;
@@ -105,12 +106,16 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
     const after = current ? list.indexOf(current) + 1 : 0;
     const next = [...list.slice(after), ...list.slice(0, after)].find(stillOpen);
     setOpenId(next ?? null);
-    setFocusId(next ? `${next}-row` : list === single ? 'together' : 'single');
+    focusNext.current = next ? `${next}-row` : list === single ? 'together' : 'single';
   }
 
+  // After every render, because the saved policy can arrive one render later than the rest.
   useEffect(() => {
-    if (focusId) document.getElementById(focusId)?.focus();
-  }, [focusId]);
+    const target = focusNext.current && document.getElementById(focusNext.current);
+    if (!target) return;
+    focusNext.current = null;
+    target.focus();
+  });
 
   // The list scrolls by itself on a wide screen, so only the text has to follow the open item.
   const text = useRef<HTMLDivElement>(null);
@@ -144,12 +149,10 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
               : undefined
           }
           onToggle={() => {
-            setFocusId(null);
             setOpenId(openId === itemId ? null : itemId);
           }}
           onShowInText={showInText}
           onConfirm={(value) => {
-            setFocusId(null);
             confirm.mutate({
               action: 'confirm_item',
               item: { itemId, value },
@@ -226,7 +229,6 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
                     disabled={confirm.isPending}
                     aria-describedby={bulkError() ? 'together-error' : undefined}
                     onClick={() => {
-                      setFocusId(null);
                       confirm.mutate({ action: 'confirm_checked' });
                     }}
                   >
