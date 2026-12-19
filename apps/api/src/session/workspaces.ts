@@ -60,5 +60,5 @@ export class Workspaces {
   }
 }
 
-// The token is 256 random bits, so a plain fast hash is enough. Slow hashes are for passwords.
-const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+/** For tokens of 256 random bits, where a plain fast hash is enough. Slow hashes are for passwords. */
+export const hash = (token: string) => createHash('sha256').update(token).digest('hex');

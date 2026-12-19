@@ -6,7 +6,7 @@ import { itemIds } from '@parity/coverage';
 import { assertPdfFile, PdfError, type PdfProblem } from '@parity/reading';
 import { samples, sha256, type Sample } from '@parity/samples';
 import { mongo, type Model } from 'mongoose';
-import { Cases, confirmedPolicy, notRead, ownedBy } from '../cases/cases.js';
+import { Cases, confirmedPolicy, notRead, ownedBy, sentOf } from '../cases/cases.js';
 import type { StoredPolicy, Workspace } from '../database/models.js';
 import { ENV, type Env } from '../env.js';
 import { ApiException } from '../http/api.exception.js';
@@ -218,7 +218,14 @@ export class PoliciesService {
 function viewOf(policy: StoredPolicy): PolicyView {
   const { _id, title, expiresAt, origin, pages, extracted, confirmed, readingUntil } = policy;
   const { revision } = policy;
-  const opened = { id: _id.toString(), revision, title, expiresAt: expiresAt.toISOString(), pages };
+  const opened = {
+    id: _id.toString(),
+    revision,
+    title,
+    expiresAt: expiresAt.toISOString(),
+    sent: sentOf(policy),
+    pages,
+  };
   if (!origin || !extracted) {
     if (!readingUntil) return { ...opened, state: 'unread' };
     return { ...opened, state: readingUntil > new Date() ? 'reading' : 'failed' };

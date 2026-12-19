@@ -57,6 +57,7 @@ const ref = {
   policyId: 'p1',
   title: 'Juniper Street Bakery',
   expiresAt: '2026-12-20T12:00:00.000Z',
+  sent: null,
   revision: 18,
 };
 
@@ -706,6 +707,7 @@ describe('a review', () => {
     ...ref,
     currentPremiumCents: 3_476_00,
     carrier: { id: 'd', name: 'Dogwood' },
+    returned: null,
     result: {
       status: 'quoted',
       premiumCents: 2_576_00,
@@ -879,9 +881,9 @@ describe('a review', () => {
 
   it('has the policy page load again after a decision', async () => {
     const client = new QueryClient();
-    const { policyId: id, revision, title, expiresAt } = ref;
+    const { policyId: id, revision, title, expiresAt, sent } = ref;
     client.setQueryData(['policy', id], {
-      ...{ id, revision, title, expiresAt },
+      ...{ id, revision, title, expiresAt, sent },
       state: 'failed',
       pages: ['The old copy'],
     });

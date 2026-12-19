@@ -1,9 +1,9 @@
-import { hasText, itemIds, type Signature } from '@parity/coverage';
+import { hasText } from '@parity/coverage';
 import { z } from 'zod';
 import { anyValueSchema, findingSchema, itemIdSchema } from './coverage.js';
 import { carrierNameSchema, policyRefSchema } from './submission.js';
 
-const textSchema = (max: number) =>
+export const textSchema = (max: number) =>
   z.string().trim().max(max).refine(hasText, 'Enter at least one letter or number');
 
 /** Long enough for a short sentence. Nobody can check that it is a good one. */
@@ -20,13 +20,6 @@ export const acceptRequestSchema = z.strictObject({
   ),
 });
 export type AcceptRequest = z.infer<typeof acceptRequestSchema>;
-
-export const signatureSchema = z.strictObject({
-  name: textSchema(100),
-  fingerprint: z.string().min(1).max(100_000),
-  /** A list, never one string: `'spoilage_deductible'.includes('spoilage')` is true. */
-  acknowledged: z.array(z.enum(itemIds)).max(itemIds.length),
-}) satisfies z.ZodType<Signature>;
 
 /** Why a carrier gives no price. It never stops the other carriers. */
 const noQuoteSchemas = [
@@ -135,6 +128,10 @@ export type AgentBlock = z.infer<typeof agentBlockSchema>;
 /** `GET /policies/:id/reviews/:carrierId`: one quote beside the current policy. */
 export const reviewViewSchema = policyRefSchema.extend({
   carrier: carrierNameSchema,
+  /** What the client did not want to give up, when the last offer of this quote came back. */
+  returned: z
+    .strictObject({ items: z.array(itemIdSchema), note: z.string().nullable() })
+    .nullable(),
   result: z.discriminatedUnion('status', [
     z.strictObject({
       status: z.literal('quoted'),

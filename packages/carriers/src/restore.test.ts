@@ -1,11 +1,4 @@
-import {
-  canBind,
-  compare,
-  fingerprint,
-  type Finding,
-  type Policy,
-  type Review,
-} from '@parity/coverage';
+import { canBind, compare, type Finding, type Policy, type Review } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
 import {
   businessFrom,
@@ -159,11 +152,11 @@ describe('a value the agent supplies', () => {
   const reviewWith = (supplied: SuppliedValues, endorsements: string[] = []) => {
     const result = quoted(quote(ferrowick, form, { supplied, endorsements }));
     const findings = compare(currentPolicy, result.cover, businessFrom(form.answers));
-    return { carrierId: 'ferrowick', premiumCents: result.premiumCents, findings, accepted: {} };
+    return { fingerprint: 'as shown', premiumCents: result.premiumCents, findings, accepted: {} };
   };
   const sign = (review: Review, acknowledged: Finding['itemId'][] = []): Review => ({
     ...review,
-    signature: { name: 'June Park', fingerprint: fingerprint(review), acknowledged },
+    signature: { name: 'June Park', fingerprint: 'as shown', acknowledged },
   });
 
   it('is needed before Ferrowick can be bound', () => {

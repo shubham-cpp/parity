@@ -94,6 +94,7 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
     id: 'p1',
     title: 'Juniper Street Bakery',
     expiresAt: '2026-12-20T12:00:00.000Z',
+    sent: null,
     revision: 3,
     origin: origin ?? { kind: 'recorded', because: 'no_key', model: 'some-model' },
     pages,
@@ -478,6 +479,7 @@ describe('a policy without values', () => {
     revision,
     title,
     expiresAt,
+    sent: null,
     pages,
   });
   /** The API: what it stores, and how it answers the request to read. */

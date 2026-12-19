@@ -5,7 +5,7 @@ import { canBeAccepted, type ItemId, type Value } from '@parity/coverage';
 import { Cases, refOf } from '../cases/cases.js';
 import type { Decisions, StoredPolicy, Workspace } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
-import { CARRIERS } from './carriers.js';
+import { carrierIn, CARRIERS } from './carriers.js';
 import { decisionsOf, evaluate, reviewOf, summaryOf, type Client } from './evaluate.js';
 
 /** One carrier's quote for one policy, as the page showed it. */
@@ -44,7 +44,7 @@ export class ReviewsService {
   async get(workspace: Workspace, policyId: string, carrierId: string): Promise<ReviewView> {
     const policy = await this.cases.find(workspace, policyId);
     const client = this.cases.clientOf(policy);
-    return this.viewOf(policy, client, this.carrierOf(carrierId));
+    return this.viewOf(policy, client, carrierIn(this.carriers, carrierId));
   }
 
   addEndorsement(shown: Shown, endorsementId: string): Promise<ReviewView> {
@@ -117,7 +117,7 @@ export class ReviewsService {
       client: Client,
     ) => Partial<Decisions>,
   ): Promise<ReviewView> {
-    const carrier = this.carrierOf(carrierId);
+    const carrier = carrierIn(this.carriers, carrierId);
     const policy = await this.cases.change(workspace, policyId, revision, (policy) => {
       const client = this.cases.clientOf(policy);
       const decisions = decisionsOf(policy, carrier);
@@ -132,13 +132,14 @@ export class ReviewsService {
       const evaluated = evaluate(carrier, client, decisionsOf(policy, carrier));
       return evaluated.status === 'quoted' ? reviewOf(carrier, client, evaluated) : evaluated;
     });
-    return { ...refOf(policy), carrier: { id: carrier.id, name: carrier.name }, result };
-  }
-
-  private carrierOf(carrierId: string): Carrier {
-    const carrier = this.carriers.find(({ id }) => id === carrierId);
-    if (!carrier) throw new NotFoundException('There is no such carrier');
-    return carrier;
+    const { returned } = policy;
+    return {
+      ...refOf(policy),
+      carrier: { id: carrier.id, name: carrier.name },
+      returned:
+        returned?.carrierId === carrier.id ? { items: returned.items, note: returned.note } : null,
+      result,
+    };
   }
 
   /** A fault in one carrier must not hide the quotes of the others. */

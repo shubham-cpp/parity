@@ -101,6 +101,12 @@ describe('starting a demo', () => {
       visitor.patch(`policies/${id}/submission`, { currentPremiumCents: 1 }),
       visitor.put(`policies/${id}/reviews/northgale/endorsements/spoilage_50k`),
       visitor.delete(`policies/${id}/reviews/northgale/acceptances/spoilage`),
+      visitor.post(`policies/${id}/offer?revision=0`, { carrierId: 'northgale' }),
+      visitor.post(`policies/${id}/offer/binding?revision=0`, {}),
+      visitor.delete(`policies/${id}/offer`),
+      visitor.post('client-offer', {}),
+      visitor.post('client-offer/signature', {}),
+      visitor.post('client-offer/refusal', {}),
     ]) {
       await send.set('Sec-Fetch-Site', 'cross-site').expect(403);
     }
@@ -122,6 +128,10 @@ describe('the end of a demo', () => {
       visitor.patch(`policies/${id}/submission`, {}),
       visitor.get(`policies/${id}/quotes`),
       visitor.get(`policies/${id}/reviews/northgale`),
+      visitor.get(`policies/${id}/offer`),
+      visitor.post(`policies/${id}/offer?revision=0`, {}),
+      visitor.post(`policies/${id}/offer/binding?revision=0`, {}),
+      visitor.delete(`policies/${id}/offer`),
       ...['endorsements/spoilage_50k', 'acceptances/spoilage', 'supplied/spoilage'].flatMap(
         (path) => [
           visitor.put(`policies/${id}/reviews/northgale/${path}`),

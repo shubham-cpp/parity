@@ -101,11 +101,22 @@ export const revisionQuerySchema = z
   .regex(/^\d{1,9}$/, 'Say which revision the page showed')
   .transform(Number);
 
+/** How far an offer is. Nothing in the case can be changed in any of these states. */
+export const offerStateSchema = z.enum(['sent', 'opened', 'signed', 'sent_back', 'bound']);
+export type OfferState = z.infer<typeof offerStateSchema>;
+
+/** What is out with the client, if anything. */
+export const sentSchema = z
+  .strictObject({ carrierId: z.string(), state: offerStateSchema })
+  .nullable();
+export type Sent = z.infer<typeof sentSchema>;
+
 const openedShape = {
   id: z.string(),
   revision: revisionSchema,
   title: z.string(),
   expiresAt: z.iso.datetime(),
+  sent: sentSchema,
   /** The text of each page. It is untrusted: show it as text, never as HTML. */
   pages: z.array(z.string()),
 };

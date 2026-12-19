@@ -2,7 +2,6 @@ import { itemIds, type ItemId, type Value } from './catalogue.js';
 import { blocksBinding, type Finding } from './compare.js';
 
 export interface Review {
-  carrierId: string;
   premiumCents: number;
   /**
    * The latest comparison. Restoring coverage means adding an endorsement, quoting again and comparing
@@ -11,7 +10,9 @@ export interface Review {
   findings: readonly Finding[];
   /** What the client is asked to accept. See `canBeAccepted`. */
   accepted: { readonly [I in ItemId]?: Acceptance | undefined };
-  signature?: Signature;
+  /** Of everything that the owner would sign now. Without one, no signature counts. */
+  fingerprint?: string | undefined;
+  signature?: Signature | undefined;
 }
 
 export interface Acceptance {
@@ -23,7 +24,7 @@ export interface Acceptance {
 
 export interface Signature {
   name: string;
-  /** `fingerprint` of the review the owner saw. */
+  /** The fingerprint of what the owner saw. */
   fingerprint: string;
   /** The accepted items the owner ticked. */
   acknowledged: readonly ItemId[];
@@ -53,8 +54,8 @@ export function canBeAccepted({ result, current, quote }: Finding): boolean {
  * Whether the new policy may be bound and, if not, everything that still has to be done.
  *
  * It trusts that the review is true. When binding, the server must quote and compare again from the
- * stored policy and answers, and pass that in. A changed answer, such as 80 employees instead of 8,
- * shows up here only if it changes the premium or a finding.
+ * stored policy and answers, and pass that in with its fingerprint. This is what makes a signature
+ * count only for what was signed.
  */
 export function canBind(review: Review): BindDecision {
   const { premiumCents, findings, accepted, signature } = review;
@@ -82,33 +83,11 @@ export function canBind(review: Review): BindDecision {
   }
 
   if (!signature || !hasText(signature.name)) blocks.push({ rule: 'not_signed' });
-  else if (signature.fingerprint !== fingerprint(review)) {
+  else if (signature.fingerprint !== review.fingerprint) {
     blocks.push({ rule: 'signature_outdated' });
   }
 
   return blocks.length === 0 ? { allowed: true } : { allowed: false, blocks };
-}
-
-/**
- * Everything the owner agrees to, as one string. Two reviews have the same fingerprint only when they
- * say the same thing, so a signature cannot outlive a change, whoever made it.
- */
-export function fingerprint({
-  carrierId,
-  premiumCents,
-  findings,
-  accepted,
-}: Omit<Review, 'signature'>): string {
-  // Lists in a fixed order, because the order of object keys and findings must not matter.
-  return JSON.stringify([
-    carrierId,
-    premiumCents,
-    findings.map(factsOf).sort(),
-    itemIds.map((itemId) => {
-      const acceptance = accepted[itemId];
-      return acceptance ? [itemId, acceptance.reason, factsOf(acceptance.finding)] : null;
-    }),
-  ]);
 }
 
 /**
@@ -118,7 +97,7 @@ export function fingerprint({
 export const hasText = (text: string) =>
   /[[\p{L}\p{N}]--\p{Default_Ignorable_Code_Point}]/v.test(text);
 
-/** Everything that an acceptance or a signature is about, so that neither outlives a change in it. */
+/** Everything that an acceptance is about, so that it does not outlive a change in any of it. */
 const factsOf = ({ itemId, result, materiality, reason, current, quote }: Finding) =>
   JSON.stringify([itemId, result, materiality, reason, plain(current), plain(quote)]);
 

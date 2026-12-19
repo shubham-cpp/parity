@@ -4,7 +4,6 @@ import {
   canBeAccepted,
   canBind,
   compare,
-  fingerprint,
   hasText,
   itemIds,
   type Acceptance,
@@ -33,7 +32,7 @@ function reviewOf(
     const { itemId } = finding;
     if (accept.includes(itemId)) accepted[itemId] = { reason: 'Agreed by phone.', finding };
   }
-  return { carrierId: 'northgale', premiumCents: 2_576_00, findings, accepted };
+  return { premiumCents: 2_576_00, findings, accepted, fingerprint: 'as shown' };
 }
 
 /** What the owner does: ticks every accepted loss and signs what they see. */
@@ -41,7 +40,7 @@ const sign = (review: Review) => ({
   ...review,
   signature: {
     name: 'June Park',
-    fingerprint: fingerprint(review),
+    fingerprint: review.fingerprint ?? '',
     acknowledged: Object.keys(review.accepted) as ItemId[],
   },
 });
@@ -197,7 +196,12 @@ describe('canBind', () => {
     ],
     [
       'a signature for something else',
-      { ...ready, premiumCents: 2_577_00 },
+      { ...ready, fingerprint: 'as it is now' },
+      [{ rule: 'signature_outdated' }],
+    ],
+    [
+      'a signature that nothing can be held against',
+      { ...ready, fingerprint: undefined },
       [{ rule: 'signature_outdated' }],
     ],
   ])('is blocked by %s', (_name, review, blocks) => {
@@ -213,87 +217,14 @@ describe('canBind', () => {
       { ...quote, each_occurrence: { status: 'unknown' }, contents: stated(1_00) },
       ['spoilage'],
     );
-    expect(blocksFor({ ...after, signature: { ...signature, acknowledged: [] } })).toEqual([
+    expect(
+      blocksFor({ ...after, signature: { ...signature, fingerprint: 'x', acknowledged: [] } }),
+    ).toEqual([
       { rule: 'loss_not_resolved', itemId: 'contents' },
       { rule: 'loss_not_acknowledged', itemId: 'spoilage' },
       { rule: 'value_unclear', itemId: 'each_occurrence' },
       { rule: 'signature_outdated' },
     ]);
-  });
-});
-
-describe('a signature only counts for exactly what was signed', () => {
-  it.each<[string, Review]>([
-    ['another carrier', { ...ready, carrierId: 'ferrowick' }],
-    ['another premium', { ...ready, premiumCents: 2_576_01 }],
-    [
-      'a quote value that got better',
-      { ...ready, ...reviewOf({ ...quote, cyber: stated(9) }, ['spoilage']) },
-    ],
-    [
-      'a corrected current policy',
-      {
-        ...ready,
-        ...reviewOf(quote, ['spoilage'], { ...current, medical_expenses: stated(4_000_00) }),
-      },
-    ],
-    ['a corrected business answer', { ...ready, ...reviewOf(quote, ['spoilage'], current, {}) }],
-    ['another reason', { ...ready, accepted: because('Other.') }],
-  ])('%s', (_, review) => {
-    expect(blocksFor(review)).toEqual([{ rule: 'signature_outdated' }]);
-  });
-
-  it('a corrected current value that leaves every result as it was', () => {
-    const better = { ...quote, medical_expenses: stated(10_000_00) };
-    const corrected = { ...current, medical_expenses: stated(4_000_00) };
-    const before = sign(reviewOf(better, ['spoilage']));
-    const after = { ...before, ...reviewOf(better, ['spoilage'], corrected) };
-    expect(after.findings.map(({ result }) => result)).toEqual(
-      before.findings.map(({ result }) => result),
-    );
-    expect(blocksFor(after)).toEqual([{ rule: 'signature_outdated' }]);
-  });
-
-  it('never reads two different reviews as the same text', () => {
-    const [first, second] = ready.findings;
-    if (!first || !second) throw new Error('Expected findings');
-    const print = (findings: object[]) =>
-      fingerprint({ ...unsigned, findings: findings as Review['findings'] });
-    // The number 5 and the text "5".
-    expect(print([{ ...first, quote: { status: 'stated', value: '5' } }])).not.toBe(
-      print([{ ...first, quote: stated(5) }]),
-    );
-    // One finding whose reason spells out the rest of it and the whole of the next one.
-    const values = ({ current, quote }: typeof first) =>
-      [current, quote].map((value) =>
-        value.status === 'stated' ? `stated,${String(value.value)}` : value.status,
-      );
-    for (const separator of ['|', ',', '\n']) {
-      const { itemId, result, materiality, reason } = second;
-      const spelled = [first.reason, ...values(first), itemId, result, materiality, reason];
-      expect(
-        print([{ ...second, itemId: first.itemId, reason: spelled.join(separator) }]),
-      ).not.toBe(print([first, second]));
-    }
-  });
-
-  it('stays valid when the same content arrives in another order', () => {
-    const backwards = <T extends object>(value: T) =>
-      Object.fromEntries(Object.entries(value).reverse()) as T;
-    const reordered: Review = backwards({
-      ...ready,
-      findings: ready.findings
-        .map((finding) =>
-          backwards({
-            ...finding,
-            current: backwards(finding.current),
-            quote: backwards(finding.quote),
-          }),
-        )
-        .reverse(),
-      accepted: { spoilage: backwards(because('Agreed by phone.').spoilage ?? {}) as Acceptance },
-    });
-    expect(canBind(reordered)).toEqual({ allowed: true });
   });
 });
 

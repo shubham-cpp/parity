@@ -1,21 +1,22 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { merge, type Carrier } from '@parity/carriers';
-import { policySchema, type SubmissionView } from '@parity/contracts';
+import { policySchema, type OfferState, type Sent, type SubmissionView } from '@parity/contracts';
 import type { Policy } from '@parity/coverage';
 import type { Model } from 'mongoose';
 import { CARRIERS } from '../comparison/carriers.js';
 import { settle, type Client } from '../comparison/evaluate.js';
-import type { StoredPolicy, Workspace } from '../database/models.js';
+import type { StoredOffer, StoredPolicy, Workspace } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 
-/** What an agent changes. All of it is in one document, so that one update can check all of it. */
+/** What an agent changes, and what is locked while an offer is out. All of it is in one document, so that one update can check all of it. */
 type Contents = Pick<StoredPolicy, 'confirmed' | 'answers' | 'currentPremiumCents' | 'reviews'>;
 
 /**
  * A case is one client's policy, the answers about them and the decisions about each quote. It is one
  * document with one revision, and `change` is the only way to change it. So nothing can be decided
- * about values that are no longer true, whatever arrives late, twice or from another window.
+ * about values that are no longer true, whatever arrives late, twice or from another window. Sending an
+ * offer, the client's answer and binding are further steps of the same document: see `OffersService`.
  */
 @Injectable()
 export class Cases {
@@ -35,7 +36,8 @@ export class Cases {
 
   /**
    * Changes a case that is still at `revision`, the one that the page showed. `change` gets the case
-   * as it is, returns what is new, and throws when that is not allowed.
+   * as it is, returns what is new, and throws when that is not allowed. Nothing changes while an offer
+   * is out, so that what the client reads, signs and gets stays the same.
    */
   async change(
     workspace: Workspace,
@@ -44,6 +46,7 @@ export class Cases {
     change: (policy: StoredPolicy) => Partial<Contents>,
   ): Promise<StoredPolicy> {
     const policy = await this.find(workspace, id);
+    if (policy.offer) throw locked(policy.offer);
     if (policy.revision !== revision) throw caseChanged();
     const { confirmed, answers, currentPremiumCents, reviews } = { ...policy, ...change(policy) };
     const next = { confirmed, answers, currentPremiumCents };
@@ -85,12 +88,35 @@ export class Cases {
   }
 }
 
-const caseChanged = () =>
+export const caseChanged = () =>
   new ApiException(
     409,
     'CASE_CHANGED',
     'Something about this client was changed after this page was loaded, so nothing was saved.',
   );
+
+export const locked = ({ bound }: StoredOffer) =>
+  bound
+    ? new ApiException(
+        409,
+        'ALREADY_BOUND',
+        'This policy is bound, so nothing about this client can be changed or taken back.',
+      )
+    : new ApiException(
+        409,
+        'OFFER_IS_OUT',
+        'An offer is out with the client, so nothing can be changed. Take the offer back first.',
+      );
+
+export function stateOf({ openedAt, signature, sentBack, bound }: StoredOffer): OfferState {
+  if (bound) return 'bound';
+  if (signature) return 'signed';
+  if (sentBack) return 'sent_back';
+  return openedAt ? 'opened' : 'sent';
+}
+
+export const sentOf = ({ offer }: StoredPolicy): Sent =>
+  offer ? { carrierId: offer.snapshot.carrier.id, state: stateOf(offer) } : null;
 
 export const notRead = () =>
   new ApiException(
@@ -116,11 +142,12 @@ export const refOf = (
   policy: StoredPolicy,
 ): Pick<
   SubmissionView,
-  'policyId' | 'revision' | 'title' | 'expiresAt' | 'currentPremiumCents'
+  'policyId' | 'revision' | 'title' | 'expiresAt' | 'sent' | 'currentPremiumCents'
 > => ({
   policyId: policy._id.toString(),
   revision: policy.revision,
   title: policy.title,
   expiresAt: policy.expiresAt.toISOString(),
+  sent: sentOf(policy),
   currentPremiumCents: policy.currentPremiumCents,
 });

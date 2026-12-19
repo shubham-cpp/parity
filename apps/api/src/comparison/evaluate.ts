@@ -54,7 +54,7 @@ export function evaluate(carrier: Carrier, client: Client, decisions: Decisions)
 
   const { premiumCents } = quoted;
   const findings = compare(current, quoted.cover, businessFrom(form.answers));
-  const decision = canBind({ carrierId: carrier.id, premiumCents, findings, accepted });
+  const decision = canBind({ premiumCents, findings, accepted });
   return {
     status: 'quoted' as const,
     quoted,

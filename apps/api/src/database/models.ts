@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-class-instance-assignment --
    Mongoose types a field's options as a class, but is meant to be given plain objects. */
 import { MongooseModule } from '@nestjs/mongoose';
-import type { Confirmed, Extracted, Origin } from '@parity/contracts';
+import type { Confirmed, Extracted, Origin, Snapshot } from '@parity/contracts';
 import type { Answers } from '@parity/carriers';
-import type { ItemId, Review, Value } from '@parity/coverage';
+import type { ItemId, Review, Signature, Value } from '@parity/coverage';
 import { Schema, type Types } from 'mongoose';
 
 // Our own Zod schemas check this data on the way in, so Mongoose only stores it. `Mixed` also keeps
@@ -44,9 +44,25 @@ export interface StoredPolicy {
   currentPremiumCents: number | null;
   /** By carrier id. A carrier that nothing was decided about is missing. */
   reviews: Record<string, Decisions>;
-  /** Goes up by one with every change to `confirmed` and what follows it. See `Cases.change`. */
+  /** What is out with the client. While it is there, nothing above can change. */
+  offer?: StoredOffer;
+  /** What the client said when the last offer came back, for the agent to work on. */
+  returned?: { carrierId: string; items: ItemId[]; note: string | null };
+  /** Goes up by one with every change to `confirmed` and what follows it, except a first opening. */
   revision: number;
   expiresAt: Date;
+}
+
+export interface StoredOffer {
+  /** SHA-256 of the secret in the client's link. */
+  tokenHash: string;
+  /** What the client was shown. It never changes, not even when a release changes the rates. */
+  snapshot: Snapshot;
+  openedAt?: Date;
+  /** The client either signs or sends it back, once. */
+  signature?: Signature & { at: Date; acknowledged: ItemId[] };
+  sentBack?: { items: ItemId[]; note: string | null; at: Date };
+  bound?: { policyNumber: string; at: Date };
 }
 
 /**
@@ -98,12 +114,17 @@ export const models = MongooseModule.forFeature([
         answers: { type: Mixed, required },
         currentPremiumCents: { type: Number, default: null },
         reviews: { type: Mixed, required },
+        offer: Mixed,
+        returned: Mixed,
         revision: { type: Number, required },
         expiresAt,
       },
       { minimize: false }, // keeps `{}`
+    )
       // A demo has each PDF once, also when two requests for it arrive together.
-    ).index({ workspaceId: 1, sha256: 1 }, { unique: true }),
+      .index({ workspaceId: 1, sha256: 1 }, { unique: true })
+      // Finds the offer of a link.
+      .index({ 'offer.tokenHash': 1 }, { unique: true, sparse: true }),
   },
   {
     name: 'Counter',

@@ -12,6 +12,10 @@ import { models } from './database/models.js';
 import { ENV, type Env } from './env.js';
 import { HealthController } from './health/health.controller.js';
 import { SameOriginGuard } from './http/same-origin.guard.js';
+import { ClientOffersController } from './offers/client-offers.controller.js';
+import { ClientOffersService } from './offers/client-offers.service.js';
+import { OffersController } from './offers/offers.controller.js';
+import { OffersService } from './offers/offers.service.js';
 import { PoliciesController } from './policies/policies.controller.js';
 import { PoliciesService } from './policies/policies.service.js';
 import { PageText } from './policies/page-text.js';
@@ -36,6 +40,8 @@ export class AppModule {
         PoliciesController,
         SubmissionsController,
         ReviewsController,
+        OffersController,
+        ClientOffersController,
       ],
       providers: [
         { provide: ENV, useValue: env },
@@ -49,6 +55,8 @@ export class AppModule {
         PoliciesService,
         SubmissionsService,
         ReviewsService,
+        OffersService,
+        ClientOffersService,
       ],
       exports: [ENV],
     };
