@@ -85,8 +85,20 @@ export const originSchema = z.discriminatedUnion('kind', [
 ]);
 export type Origin = z.infer<typeof originSchema>;
 
+/**
+ * How a value was confirmed: with all that were checked, by itself as it was read, or as a value of
+ * the agent's own.
+ */
+const confirmations = ['together', 'individually', 'corrected'] as const;
+
+export interface Confirmed<I extends ItemId = ItemId> {
+  value: Value<I>;
+  how: (typeof confirmations)[number];
+  /** When, by the server's clock. */
+  at: string;
+}
 export type PolicyItems = {
-  [I in ItemId]: ExtractedItem<I> & { confirmed: Value<I> | null };
+  [I in ItemId]: ExtractedItem<I> & { confirmed: Confirmed<I> | null };
 };
 
 /** `GET /policies/:id` */
@@ -98,7 +110,12 @@ export const policyViewSchema = z.strictObject({
   /** The text of each page. It is untrusted: show it as text, never as HTML. */
   pages: z.array(z.string()),
   items: perItem<PolicyItems>((itemId) =>
-    z.strictObject({ ...extractedShape(itemId), confirmed: shape[itemId].nullable() }),
+    z.strictObject({
+      ...extractedShape(itemId),
+      confirmed: z
+        .strictObject({ value: shape[itemId], how: z.enum(confirmations), at: z.iso.datetime() })
+        .nullable(),
+    }),
   ),
   /** The policy to compare. Null until the agent has confirmed every item. */
   confirmedPolicy: (policySchema as z.ZodType<Policy>).nullable(),

@@ -34,6 +34,11 @@ export class Limits {
     }
     return false;
   }
+
+  /** Returns one that was taken for something that then failed. */
+  async giveBack(key: string): Promise<void> {
+    await this.counters.updateOne({ _id: key }, { $inc: { count: -1 } });
+  }
 }
 
 /** Parts of a counter's key, so that a new count starts each day or hour (UTC). */

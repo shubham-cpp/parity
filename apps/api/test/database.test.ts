@@ -1,5 +1,5 @@
 import { Controller, Get, Inject, Module } from '@nestjs/common';
-import { InjectModel, MongooseModule } from '@nestjs/mongoose';
+import { getModelToken, InjectModel, MongooseModule } from '@nestjs/mongoose';
 import { apiErrorSchema } from '@parity/contracts';
 import { Schema, type Model } from 'mongoose';
 import request from 'supertest';
@@ -81,4 +81,23 @@ it('gives database routes a quick 503 while down, then recovers without a health
   expect(up.body).toEqual({ count: 0, port: 3000 });
   // The reconnect made a new client. Vercel must wait for that one's idle connections too.
   expect(waitUntil).toHaveBeenCalled();
+});
+
+it('lets no request store anything before the indexes are made', async ({ onTestFinished }) => {
+  const mongod = await TestMongod.create();
+  onTestFinished(() => mongod.destroy());
+  await mongod.start();
+  const app = await startTestApi(mongod.uri, {}, [NotesModule]);
+  onTestFinished(() => app.close());
+  let made = false;
+  vi.spyOn(app.get<Model<unknown>>(getModelToken('Note')), 'createIndexes')
+    .mockRejectedValueOnce(new Error('no rights'))
+    .mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      made = true;
+    });
+  const getNotes = () => request(app.getHttpServer()).get('/api/v1/notes');
+  expect((await getNotes()).status).toBe(503);
+  expect((await getNotes()).status).toBe(200);
+  expect(made).toBe(true);
 });

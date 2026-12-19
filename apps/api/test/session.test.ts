@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { getConnectionToken } from '@nestjs/mongoose';
+import { policyViewSchema } from '@parity/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -84,6 +85,19 @@ describe('starting a demo', () => {
       expect(response.body).toMatchObject({ error: { code: 'CROSS_SITE' } });
     }
     await new Visitor(app).startDemo().set('Sec-Fetch-Site', 'same-origin').expect(201);
+  });
+
+  it('refuses a change to a policy that another site sent', async () => {
+    const visitor = await Visitor.withDemo(app);
+    const { id } = await visitor.addSample('juniper-street-bakery');
+    for (const send of [
+      visitor.patch(`policies/${id}`, { action: 'confirm_checked' }),
+      visitor.post('policies', { sampleId: 'juniper-street-bakery' }),
+    ]) {
+      await send.set('Sec-Fetch-Site', 'cross-site').expect(403);
+    }
+    const policy = policyViewSchema.parse((await visitor.get(`policies/${id}`)).body);
+    expect(policy.items.contents.confirmed).toBeNull();
   });
 });
 

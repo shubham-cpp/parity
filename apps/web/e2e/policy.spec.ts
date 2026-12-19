@@ -51,13 +51,13 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   await checkPage(page);
   await amount.fill('45,000');
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-  await expect(row(page, /^Spoilage \$45,000 Confirmed/)).toBeVisible();
+  await expect(row(page, /^Spoilage \$45,000 Corrected/)).toBeVisible();
 
   // The others follow together, and the correction stays.
   await page.getByRole('button', { name: /^Confirm these \d+$/ }).click();
   await expect(page.getByText('18 of 18 values confirmed')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
-  await expect(row(page, /^Spoilage \$45,000 Confirmed/)).toBeVisible();
+  await expect(row(page, /^Spoilage \$45,000 Corrected/)).toBeVisible();
   await checkPage(page);
 
   await page.reload();

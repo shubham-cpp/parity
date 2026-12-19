@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-class-instance-assignment --
    Mongoose types a field's options as a class, but is meant to be given plain objects. */
 import { MongooseModule } from '@nestjs/mongoose';
-import type { Extracted, Origin } from '@parity/contracts';
-import type { Policy } from '@parity/coverage';
+import type { Confirmed, Extracted, Origin } from '@parity/contracts';
+import type { ItemId } from '@parity/coverage';
 import { Schema, type Types } from 'mongoose';
 
 // Our own Zod schemas check this data on the way in, so Mongoose only stores it. `Mixed` also keeps
@@ -29,8 +29,8 @@ export interface StoredPolicy {
   origin: Origin;
   /** What was read. Never changed afterwards. */
   extracted: Extracted;
-  /** What the agent confirmed. Only this counts as the policy. */
-  confirmed: Partial<Policy>;
+  /** What the agent confirmed, how and when. Only this counts as the policy. */
+  confirmed: { [I in ItemId]?: Confirmed<I> };
   expiresAt: Date;
 }
 
@@ -52,7 +52,7 @@ export const models = MongooseModule.forFeature([
     name: 'Policy',
     schema: new Schema<StoredPolicy>(
       {
-        workspaceId: { type: ObjectId, required, index: true },
+        workspaceId: { type: ObjectId, required },
         title: { type: String, required },
         sha256: { type: String, required },
         pages: { type: [String], required },
@@ -62,7 +62,8 @@ export const models = MongooseModule.forFeature([
         expiresAt,
       },
       { minimize: false }, // keeps `confirmed: {}`
-    ),
+      // A demo has each PDF once, also when two requests for it arrive together.
+    ).index({ workspaceId: 1, sha256: 1 }, { unique: true }),
   },
   {
     name: 'Counter',

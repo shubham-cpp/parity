@@ -41,7 +41,10 @@ export class PoliciesController {
   @Post()
   // In memory only: the PDF is read and then forgotten.
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: pdfLimits.bytes, files: 1 } }))
-  @ApiOperation({ summary: 'Read a policy: a sample, or an uploaded PDF in the field `file`' })
+  @ApiOperation({
+    summary: 'Read a policy: a sample, or an uploaded PDF in the field `file`',
+    description: 'A PDF that this demo has read already is returned as it is.',
+  })
   @ApiConsumes('application/json', 'multipart/form-data')
   @ApiBody({ schema: openApiSchema(pickSampleSchema) })
   @ApiCreatedResponse({ schema: openApiSchema(policyViewSchema) })
@@ -65,7 +68,7 @@ export class PoliciesController {
   @Patch(':id')
   @ApiOperation({
     summary: 'Confirm one item, or every value that passed the source check',
-    description: 'Items that are unknown or failed the check can only be confirmed one at a time.',
+    description: 'Items that need a look or failed the check can only be confirmed one at a time.',
   })
   @ApiBody({ schema: openApiSchema(confirmRequestSchema) })
   @ApiOkResponse({ schema: openApiSchema(policyViewSchema) })

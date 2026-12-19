@@ -7,6 +7,7 @@ import { HealthController } from './health/health.controller.js';
 import { SameOriginGuard } from './http/same-origin.guard.js';
 import { PoliciesController } from './policies/policies.controller.js';
 import { PoliciesService } from './policies/policies.service.js';
+import { PageText } from './policies/page-text.js';
 import { PolicyReading } from './policies/policy-reading.js';
 import { SamplesController } from './policies/samples.controller.js';
 import { DemoController } from './session/demo.controller.js';
@@ -27,6 +28,7 @@ export class AppModule {
         { provide: APP_GUARD, useClass: SameOriginGuard },
         Limits,
         Workspaces,
+        PageText,
         PolicyReading,
         PoliciesService,
       ],

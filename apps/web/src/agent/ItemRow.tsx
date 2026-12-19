@@ -35,7 +35,7 @@ export function ItemRow(props: Props) {
           onClick={onToggle}
         >
           <span className="item-label">{label}</span>
-          <span className="item-value">{describe(itemId, confirmed ?? value)}</span>
+          <span className="item-value">{describe(itemId, confirmed?.value ?? value)}</span>
           <span className="item-status">{status()}</span>
           <DownOutlined aria-hidden className="item-arrow" />
         </button>
@@ -69,7 +69,7 @@ export function ItemRow(props: Props) {
             <ItemForm
               itemId={itemId}
               // A refused value is never filled in: the agent has to choose.
-              initial={confirmed ?? (flag && !isLook(flag) ? null : value)}
+              initial={confirmed?.value ?? (flag && !isLook(flag) ? null : value)}
               saving={saving}
               error={error}
               onConfirm={onConfirm}
@@ -82,10 +82,12 @@ export function ItemRow(props: Props) {
 
   function status() {
     if (confirmed) {
-      return confirmed.status === 'unknown' ? (
+      return confirmed.value.status === 'unknown' ? (
         <StatusLabel tone="unknown">Left unknown</StatusLabel>
       ) : (
-        <StatusLabel tone="good">Confirmed</StatusLabel>
+        <StatusLabel tone="good">
+          {confirmed.how === 'corrected' ? 'Corrected' : 'Confirmed'}
+        </StatusLabel>
       );
     }
     if (isLook(flag)) return <StatusLabel tone="look">Needs a look</StatusLabel>;

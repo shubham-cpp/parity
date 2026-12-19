@@ -2,8 +2,25 @@ import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import PDFDocument from 'pdfkit';
-import { describe, expect, it } from 'vitest';
+import type { WorkerOptions } from 'node:worker_threads';
+import { describe, expect, it, vi } from 'vitest';
 import { assertPdfFile, PdfError, readPdfPages } from './pdf.js';
+
+/** The real worker, which also remembers how it was started. */
+const started = vi.hoisted(() => [] as { options: WorkerOptions; threadId: number }[]);
+vi.mock('node:worker_threads', async (importOriginal) => {
+  const original = await importOriginal<typeof import('node:worker_threads')>();
+  class Worker extends original.Worker {
+    constructor(
+      file: URL,
+      readonly options: WorkerOptions,
+    ) {
+      super(file, options);
+      started.push(this);
+    }
+  }
+  return { ...original, Worker };
+});
 
 type Doc = InstanceType<typeof PDFDocument>;
 
@@ -81,6 +98,27 @@ describe('readPdfPages', () => {
         problemOf(whole.subarray(0, 60)),
       ]),
     ).toEqual(['encrypted', 'no_text', 'too_many_pages', 'corrupt', 'corrupt']);
+  });
+
+  it('refuses more text than 15 dense pages have', async () => {
+    const line = 'word '.repeat(2_000);
+    const pdf = await makePdf((doc) => {
+      doc.fontSize(1);
+      for (let count = 0; count < 16; count++) doc.text(line);
+    });
+    expect(await problemOf(pdf)).toBe('too_much_text');
+  });
+
+  it('gives the worker limited memory and none of our settings, and ends it', async () => {
+    started.length = 0;
+    await readPdfPages(await makePdf((doc) => doc.text('Policy')));
+    expect(await problemOf(bomb(60), 300)).toBe('too_slow');
+    expect(started).toHaveLength(2);
+    for (const { options, threadId } of started) {
+      expect(options.env).toEqual({});
+      expect(options.resourceLimits?.maxOldGenerationSizeMb).toBe(256);
+      expect(threadId).toBe(-1); // it has ended
+    }
   });
 
   it('stops a PDF that takes too long, and the server keeps answering meanwhile', async () => {

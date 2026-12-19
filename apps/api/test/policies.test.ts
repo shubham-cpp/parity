@@ -162,13 +162,55 @@ describe('adding a policy', () => {
     expect((await visitor.post('policies', { sampleId: 'other' })).status).toBe(404);
   });
 
-  it('limits the policies of one demo', async () => {
+  it('opens every sample, and the same policy when one is chosen again', async () => {
     const visitor = await Visitor.withDemo(await api());
-    const responses = await Promise.all(
-      Array.from({ length: 13 }, async () => visitor.post('policies', { sampleId: BAKERY })),
+    const add = () => Promise.all(samples.map(({ id }) => visitor.addSample(id)));
+    const first = await add();
+    expect(new Set(first.map(({ id }) => id)).size).toBe(samples.length);
+    const [bakeryPolicy] = first;
+    await visitor.patch(`policies/${bakeryPolicy?.id}`, { action: 'confirm_checked' }).expect(200);
+    const again = await add();
+    expect(again.map(({ id }) => id)).toEqual(first.map(({ id }) => id));
+    expect(again[0]?.items.contents.confirmed).not.toBeNull();
+  });
+
+  it('stores a sample once when it is chosen several times at the same moment', async () => {
+    const app = await api();
+    const visitor = await Visitor.withDemo(app);
+    const policies = await Promise.all(
+      Array.from({ length: 5 }, async () => visitor.addSample(BAKERY)),
     );
-    expect(responses.filter(({ status }) => status === 201)).toHaveLength(10);
-    expect(responses.filter(({ status }) => status === 429)).toHaveLength(3);
+    expect(new Set(policies.map(({ id }) => id)).size).toBe(1);
+    const other = await Visitor.withDemo(app);
+    expect((await other.addSample(BAKERY)).id).not.toBe(policies[0]?.id);
+  });
+
+  it('limits the files of one demo, and gives back the place of a file that was not read', async () => {
+    const fetch = stubGemini(500, handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(
+      await api({ GEMINI_API_KEY: 'key', ALLOW_ANY_PDF: true, LIVE_READINGS_PER_WORKSPACE: 99 }),
+    );
+    const upload = async (text: string) =>
+      (await visitor.upload(await makePdf((doc) => doc.text(text)))).status;
+    expect(await upload('File 0')).toBe(503);
+    expect((await visitor.upload(Buffer.from('%PDF-1.7 nonsense'))).status).toBe(422);
+    for (let file = 1; file <= 10; file++) expect(await upload(`File ${file}`)).toBe(201);
+    expect(await upload('File 11')).toBe(429);
+    expect(fetch).toHaveBeenCalledTimes(11);
+    await visitor.addSample(BAKERY);
+  });
+
+  it('limits files that cannot be read as well', async () => {
+    const app = await api({ ALLOW_ANY_PDF: true });
+    const visitor = await Visitor.withDemo(app);
+    const broken = Buffer.from('%PDF-1.7 nonsense');
+    expect((await visitor.upload(broken)).status).toBe(422);
+    const counter = databaseOf(app).collection('counters');
+    await counter.updateOne({ _id: /^readings:/ }, { $set: { count: 39 } });
+    expect((await visitor.upload(broken)).status).toBe(422);
+    expect((await visitor.upload(broken)).body).toMatchObject({
+      error: { code: 'TOO_MANY_READINGS' },
+    });
   });
 });
 
@@ -242,14 +284,13 @@ describe('live and recorded results', () => {
     const fetch = stubGemini(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ ...key, LIVE_READINGS_PER_WORKSPACE: 3 }));
     const policies = await Promise.all(
-      Array.from({ length: 8 }, async () => visitor.addSample(BAKERY)),
+      samples.slice(0, 8).map(async ({ id }) => visitor.addSample(id)),
     );
     expect(policies.filter(({ origin }) => origin.kind === 'live')).toHaveLength(3);
     expect(fetch).toHaveBeenCalledTimes(3);
     const limited = policies.filter(({ origin }) => origin.kind === 'recorded');
-    expect(limited.map(({ origin }) => origin)).toEqual(
-      Array.from({ length: 5 }, () => ({ ...stored, because: 'workspace_limit' })),
-    );
+    expect(limited).toHaveLength(5);
+    expect(limited[0]?.origin).toMatchObject({ because: 'workspace_limit' });
   });
 
   it('holds the daily limit across servers and workspaces', async () => {
@@ -348,7 +389,7 @@ describe('confirming', () => {
     for (const itemId of itemIds) {
       const { confirmed, ...extracted }: PolicyItems[ItemId] = done.items[itemId];
       expect({ ...extracted, confirmed: null }).toEqual(policy.items[itemId]);
-      expect(confirmed).toEqual(bakery.answers[itemId]);
+      expect(confirmed?.value).toEqual(bakery.answers[itemId]);
     }
   });
 
@@ -357,13 +398,27 @@ describe('confirming', () => {
     const corrected = { status: 'stated', value: 123_00 };
     await confirm(confirmItem('contents', corrected));
     const after = await confirm({ action: 'confirm_checked' });
-    expect(after.items.contents.confirmed).toEqual(corrected);
+    expect(after.items.contents.confirmed?.value).toEqual(corrected);
   });
 
   it('lets the agent leave an item unknown on purpose', async () => {
     const { confirm } = await bakeryPolicy();
     const after = await confirm(confirmItem('water_backup', { status: 'unknown' }));
-    expect(after.items.water_backup.confirmed).toEqual({ status: 'unknown' });
+    expect(after.items.water_backup.confirmed?.value).toEqual({ status: 'unknown' });
+  });
+
+  it('stores how and when each value was confirmed', async () => {
+    const { policy, confirm } = await bakeryPolicy();
+    const before = Date.now();
+    await confirm(confirmItem('contents', { status: 'stated', value: 123_00 }));
+    await confirm(confirmItem('spoilage', policy.items.spoilage.value));
+    const { items } = await confirm({ action: 'confirm_checked' });
+    expect(items.contents.confirmed?.how).toBe('corrected');
+    expect(items.spoilage.confirmed?.how).toBe('individually');
+    expect(items.each_occurrence.confirmed?.how).toBe('together');
+    const at = Date.parse(items.each_occurrence.confirmed?.at ?? '');
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(Date.now());
   });
 
   it('refuses values that do not fit the item', async () => {

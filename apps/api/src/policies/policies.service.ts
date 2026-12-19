@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import {
@@ -8,17 +9,20 @@ import {
   type PolicyView,
 } from '@parity/contracts';
 import { itemIds, type Policy } from '@parity/coverage';
-import { assertPdfFile, PdfError, readPdfPages, type PdfProblem } from '@parity/reading';
-import { samples, sha256 } from '@parity/samples';
-import type { Model } from 'mongoose';
+import { assertPdfFile, PdfError, type PdfProblem } from '@parity/reading';
+import { samples, sha256, type Sample } from '@parity/samples';
+import { mongo, type Model } from 'mongoose';
 import type { StoredPolicy, Workspace } from '../database/models.js';
 import { ENV, type Env } from '../env.js';
 import { ApiException } from '../http/api.exception.js';
 import { Limits } from '../session/limits.js';
+import { PageText } from './page-text.js';
 import { PolicyReading } from './policy-reading.js';
 
-/** Enough for a demo, and it keeps the free database from filling up. */
-const POLICIES_PER_WORKSPACE = 10;
+/** Enough for a demo, and it keeps the free database from filling up. Samples come on top. */
+const UPLOADS_PER_WORKSPACE = 10;
+/** Counts failures too, so that nobody can keep the server busy with files that cannot be read. */
+const READINGS_PER_WORKSPACE = 40;
 
 const pdfMessages: Record<PdfProblem, string> = {
   not_pdf: 'This file is not a PDF.',
@@ -38,6 +42,7 @@ export class PoliciesService {
     @InjectModel('Policy') private readonly policies: Model<StoredPolicy>,
     @Inject(ENV) private readonly env: Env,
     private readonly limits: Limits,
+    private readonly pageText: PageText,
     private readonly reading: PolicyReading,
   ) {}
 
@@ -48,11 +53,12 @@ export class PoliciesService {
   }
 
   async add(workspace: Workspace, pdf: Uint8Array): Promise<PolicyView> {
-    const workspaceId = workspace._id.toString();
     const hash = sha256(pdf);
     const sample = samples.find((candidate) => candidate.sha256 === hash);
     try {
       assertPdfFile(pdf);
+      const known = await this.findByHash(workspace, hash);
+      if (known) return viewOf(known);
       // Before the file is opened: the public demo never parses a PDF it does not know.
       if (!sample && !this.env.ALLOW_ANY_PDF) {
         throw new ApiException(
@@ -61,15 +67,58 @@ export class PoliciesService {
           'This demo reads only its own sample policies. Google may use what is sent to its free AI service, so a real policy must not end up there.',
         );
       }
-      if (!(await this.limits.take(`policies:${workspaceId}`, POLICIES_PER_WORKSPACE))) {
+      const readings = `readings:${workspace._id.toString()}`;
+      if (!(await this.limits.take(readings, READINGS_PER_WORKSPACE))) {
         throw new ApiException(
           429,
-          'TOO_MANY_POLICIES',
-          `One demo can hold ${POLICIES_PER_WORKSPACE} policies, and this one is full.`,
+          'TOO_MANY_READINGS',
+          'This demo has read as many files as it may. You can still use the policies you have.',
         );
       }
-      const pages = await readPdfPages(pdf);
-      const { origin, extracted } = await this.reading.read(workspaceId, pages, sample);
+      return await (sample
+        ? this.read(workspace, pdf, hash, sample)
+        : this.readUpload(workspace, pdf, hash));
+    } catch (error) {
+      if (!(error instanceof PdfError)) throw error;
+      const { problem } = error;
+      throw new ApiException(
+        problem === 'too_large' ? 413 : 422,
+        `PDF_${problem.toUpperCase()}`,
+        pdfMessages[problem],
+      );
+    }
+  }
+
+  private async readUpload(
+    workspace: Workspace,
+    pdf: Uint8Array,
+    hash: string,
+  ): Promise<PolicyView> {
+    const uploads = `uploads:${workspace._id.toString()}`;
+    if (!(await this.limits.take(uploads, UPLOADS_PER_WORKSPACE))) {
+      throw new ApiException(
+        429,
+        'TOO_MANY_POLICIES',
+        `One demo can hold ${UPLOADS_PER_WORKSPACE} of your own files, and this one is full.`,
+      );
+    }
+    try {
+      return await this.read(workspace, pdf, hash);
+    } catch (error) {
+      await this.limits.giveBack(uploads);
+      throw error;
+    }
+  }
+
+  private async read(
+    workspace: Workspace,
+    pdf: Uint8Array,
+    hash: string,
+    sample?: Sample,
+  ): Promise<PolicyView> {
+    const pages = await (sample ? this.pageText.ofSample(sample) : this.pageText.ofUpload(pdf));
+    const { origin, extracted } = await this.reading.read(workspace._id.toString(), pages, sample);
+    try {
       const policy = await this.policies.create({
         workspaceId: workspace._id,
         title: sample?.insured ?? 'Uploaded policy',
@@ -82,14 +131,16 @@ export class PoliciesService {
       });
       return viewOf(policy.toObject());
     } catch (error) {
-      if (!(error instanceof PdfError)) throw error;
-      const { problem } = error;
-      throw new ApiException(
-        problem === 'too_large' ? 413 : 422,
-        `PDF_${problem.toUpperCase()}`,
-        pdfMessages[problem],
-      );
+      // Another request of this visitor stored the same PDF first.
+      const isDuplicate = error instanceof mongo.MongoServerError && error.code === 11000;
+      const known = isDuplicate && (await this.findByHash(workspace, hash));
+      if (!known) throw error;
+      return viewOf(known);
     }
+  }
+
+  private findByHash(workspace: Workspace, hash: string) {
+    return this.policies.findOne({ workspaceId: workspace._id, sha256: hash }).lean<StoredPolicy>();
   }
 
   async get(workspace: Workspace, id: string): Promise<PolicyView> {
@@ -100,15 +151,17 @@ export class PoliciesService {
     const { extracted } = await this.find(workspace, id);
     const filter = ownedBy(workspace, id);
     const options = { returnDocument: 'after', updatePipeline: true } as const;
+    const at = new Date().toISOString();
     let update;
     if (request.action === 'confirm_item') {
       const { itemId, value } = request.item;
-      update = { $set: { [`confirmed.${itemId}`]: value } };
+      const how = isDeepStrictEqual(value, extracted[itemId].value) ? 'individually' : 'corrected';
+      update = { $set: { [`confirmed.${itemId}`]: { value, how, at } } };
     } else {
       const checked = Object.fromEntries(
         itemIds
           .filter((itemId) => canConfirmTogether(extracted[itemId]))
-          .map((itemId) => [itemId, extracted[itemId].value]),
+          .map((itemId) => [itemId, { value: extracted[itemId].value, how: 'together', at }]),
       );
       // What the agent has already confirmed or corrected comes last, and so wins.
       const merged = { $mergeObjects: [{ $literal: checked }, '$confirmed'] };
@@ -135,7 +188,8 @@ const ownedBy = (workspace: Workspace, id: string) => ({ _id: id, workspaceId: w
 
 /** The policy as the agent confirmed it. Null while any item is still open. */
 export function confirmedPolicy({ confirmed }: Pick<StoredPolicy, 'confirmed'>): Policy | null {
-  const complete = policySchema.safeParse(confirmed);
+  const values = Object.entries(confirmed).map(([itemId, { value }]) => [itemId, value]);
+  const complete = policySchema.safeParse(Object.fromEntries(values));
   return complete.success ? complete.data : null;
 }
 

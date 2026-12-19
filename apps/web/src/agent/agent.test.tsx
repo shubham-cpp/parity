@@ -69,7 +69,9 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
           : itemId === 'spoilage'
             ? look
             : { value: statedValue(itemId), flag: null, claimed: null, source, mentions: [] }),
-        confirmed: confirmed[itemId] ?? null,
+        confirmed: confirmed[itemId]
+          ? { value: confirmed[itemId], how: 'corrected', at: '2026-12-19T12:00:00.000Z' }
+          : null,
       },
     ]),
   ) as unknown as PolicyItems;
@@ -149,7 +151,7 @@ it('shows why a value was refused, marks its source, and does not fill it in', a
   fetchMock.mockResolvedValueOnce(Response.json(policyView({ water_backup: value })));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   expect(
-    await screen.findByRole('button', { name: /Water backup.*\$25,000\.50.*Confirmed/ }),
+    await screen.findByRole('button', { name: /Water backup.*\$25,000\.50.*Corrected/ }),
   ).toBeTruthy();
   expect(sentBody(1)).toEqual({ action: 'confirm_item', item: { itemId: 'water_backup', value } });
 });
