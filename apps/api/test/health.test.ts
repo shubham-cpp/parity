@@ -1,6 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { healthSchema } from '@parity/contracts';
 import request from 'supertest';
-import { describe, expect, it, type TestContext } from 'vitest';
+import { describe, expect, it, vi, type TestContext } from 'vitest';
 import { startTestApi } from './api.js';
 import { TestMongod } from './mongod.js';
 
@@ -17,12 +18,12 @@ async function startApi(mongod: TestMongod, { onTestFinished }: TestContext) {
   const app = await startTestApi(mongod.uri);
   onTestFinished(() => app.close());
 
-  return async function expectHealth(status: number, body: object) {
+  return async function expectHealth(status: number, body: object, within = 6_000) {
     const startedAt = Date.now();
     const response = await request(app.getHttpServer()).get('/api/v1/health');
     expect(healthSchema.parse(response.body)).toEqual(body);
     expect(response.status).toBe(status);
-    expect(Date.now() - startedAt).toBeLessThan(6_000);
+    expect(Date.now() - startedAt).toBeLessThan(within);
   };
 }
 
@@ -59,9 +60,13 @@ describe.concurrent('GET /api/v1/health', () => {
     await mongod.start();
     const expectHealth = await startApi(mongod, context);
     await expectHealth(200, up);
+    const warn = vi.spyOn(Logger.prototype, 'warn');
     mongod.pause();
     try {
-      await expectHealth(503, down);
+      // Our own limit of 5 s must end the wait. Without it the driver gives up after about 13 s, so
+      // 10 s tells the two apart and leaves a busy computer time to deliver the reply.
+      await expectHealth(503, down, 10_000);
+      expect(warn).toHaveBeenCalledWith('Database is not ready: No reply within 5000 ms');
     } finally {
       mongod.resume();
     }
