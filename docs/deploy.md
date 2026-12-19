@@ -37,7 +37,8 @@ Import the repository in Vercel and set:
 | Root Directory        | `apps/api`                                                            |
 | Environment variables | `MONGODB_URI` (secret), and the Corepack variable described in step 4 |
 
-Everything else comes from `apps/api/vercel.json`. Check
+Everything else comes from `apps/api/vercel.json` and `apps/api/tsconfig.json`. Vercel compiles the API itself and
+ignores options that a `tsconfig.json` inherits, so that file repeats the ones it needs. Check
 `https://<api-project>.vercel.app/api/v1/health`: it should answer
 `{"status":"ok","database":"up"}`.
 
@@ -48,14 +49,17 @@ Optional variables:
 | `OPENROUTER_API_KEY` (secret) | none    | Reads samples live. Without it, or when it fails, samples show their recorded result. |
 | `LIVE_READINGS_PER_DAY`       | 200     | For all visitors, from midnight UTC. It caps the cost, see below.                     |
 | `LIVE_READINGS_PER_WORKSPACE` | 5       | For one demo.                                                                         |
-| `WORKSPACES_PER_HOUR`         | 60      | New demos, for all visitors.                                                          |
+| `WORKSPACES_PER_HOUR`         | 240     | New demos, for all visitors. See below.                                               |
 
 Set a limit to 0 to switch it off completely, for example `LIVE_READINGS_PER_DAY=0` to stop live reading.
 `ALLOW_ANY_PDF` and `INSECURE_COOKIE` are for local use, and the API refuses to start with them on
 Vercel.
 
-**What live reading costs.** A reading of a sample normally costs about 0.05 cents, so 200 a day cost about
-10 cents. The worst case is 200 readings that each take two requests, with the longest answer allowed:
+**Why 240 new demos an hour.** A demo in which every sample was opened takes about 85 KB, so even 24 hours of 240
+such demos (about 490 MB) fit in the 512 MB of Atlas Free before they are deleted.
+
+**What live reading costs.** Reading one policy cost 0.038 cents on average [in our tests](model-evals.md), so 200
+a day cost about 8 cents. The worst case is 200 readings that each take two requests, with the longest answer allowed:
 
 | Per day, at most                           | Tokens      | Price per million | Cost      |
 | ------------------------------------------ | ----------- | ----------------- | --------- |
@@ -69,6 +73,9 @@ discount of 50%, so without it a day could cost $4.08.
 Give the key its own credit limit in OpenRouter and leave automatic top-up off. That is the limit that
 holds even when the key leaks or prices change. When the credit is used up, samples show their recorded
 results.
+
+The first request of a new server instance may wait 5 seconds for the database, and 8 more for its indexes. If the
+database does not answer in the first 5, the API says that it is down.
 
 The API makes its own database indexes, including those that delete data after 24 hours. The database user
 needs no extra rights for this.
@@ -88,10 +95,14 @@ Import the same repository again and set:
 | --------------------- | --------------------------------------------------------------------------- |
 | Root Directory        | `apps/web`                                                                  |
 | Environment variables | `API_ORIGIN`, e.g. `https://<api-project>.vercel.app`, and the Corepack one |
+| Optional              | `SOURCE_URL`, the `https` address of the public code                        |
 
 `apps/web/vercel.ts` reads `API_ORIGIN` when the project builds, so redeploy after changing it. The
 build stops if it is missing. Use the API's production address: preview addresses are behind Vercel's
 login by default, so the web project cannot reach them. Web previews therefore use the production API.
+
+With `SOURCE_URL`, the foot of the pages links to "Source code". Without it there is no link. It is also read when
+the project builds.
 
 The security headers, including the Content-Security-Policy, are in `apps/web/security-headers.ts`. The
 browser tests run under the same policy and fail if the page breaks it.

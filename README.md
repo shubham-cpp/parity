@@ -10,9 +10,10 @@ Parity compares the policy a business has with the new quotes and lists every co
 disappear. The agent has to restore each one or ask the client to accept it. The client decides on their phone,
 and only what they signed can be bound.
 
-**Live demo:** not deployed yet. Until then, the [quick start](#quick-start) takes three commands.
+**Live demo:** not deployed yet. Until then, the [quick start](#quick-start) takes three commands. "Skip ahead to
+the three quotes" on the start page opens the screen below at once.
 
-![A quote for the bakery, with the items that still need a decision](docs/images/quote.png)
+![Three quotes for the bakery, each with what it costs and what it leaves out](docs/images/quotes.png)
 
 |                  The agent confirms each value beside its source                   |                       The client decides on a phone                       |
 | :--------------------------------------------------------------------------------: | :-----------------------------------------------------------------------: |
@@ -21,8 +22,8 @@ and only what they signed can be bound.
 ## How it works
 
 ```text
-policy PDF ─▶ AI suggests 18 values ─▶ code checks each quote ─▶ the agent confirms every value
-                                                                              │
+policy PDF ─▶ AI suggests 18 values ─▶ code checks each cited line ─▶ the agent confirms every value
+                                                                                   │
      signed offer ◀── the client decides ◀── code lists every loss ◀── one form, three quotes
           │
           └─▶ code works it all out again ─▶ bound only if nothing differs
@@ -32,7 +33,7 @@ React and Vite, NestJS, MongoDB, Zod schemas shared by both sides, TypeScript th
 
 ## Key decisions
 
-- **AI reads, code decides.** The model only suggests values, each with a quote from the policy. Tested code
+- **AI reads, code decides.** The model only suggests values, and cites the line of the policy for each. Tested code
   compares the policies. [What the AI may do](docs/decisions/ai-reading.md)
 - **"Unknown" never means "not covered".** It stops the policy from being bound until someone resolves it.
 - **One form for every carrier.** A carrier is one file of data, and a question that several of them ask is

@@ -147,7 +147,8 @@ signed, so it stops.
 
 A person can confirm values without reading them. The page asks for an explicit choice where a wrong
 click would hide a loss: when a value is unknown, and when the suggestion is "Not covered". Elsewhere,
-pressing Enter quickly confirms one value after another. A delay would only annoy the people who do read.
+pressing Enter again and again confirms one value after another. Only presses too quick to be meant are ignored,
+because a longer delay would annoy the people who do read.
 For the same reason, a written reason has a minimum length, but nobody checks that it is a good one.
 
 ## Simplifications

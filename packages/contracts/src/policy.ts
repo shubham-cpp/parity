@@ -9,14 +9,14 @@ export const pdfLimits = { bytes: 2 * 1024 * 1024, pages: 15 } as const;
 /** Why a value that was read was refused. The value is then `unknown`. */
 export const failures = [
   'not_found', // the reading found nothing about this item
-  'no_source', // the quote is not in the document
-  'wrong_page', // the quote is on another page than the one given
-  'wrong_item', // the quote names only another item
-  'not_supported', // the quote does not hold the value
+  'no_source', // the cited words are not in the document
+  'wrong_page', // the cited words are on another page than the one given
+  'wrong_item', // the cited words name only another item
+  'not_supported', // the cited words do not hold the value
 ] as const;
 export type Failure = (typeof failures)[number];
 
-/** Where a quote was found. `start` and `end` are positions in that page's text. */
+/** Where the cited words were found. `start` and `end` are positions in that page's text. */
 const sourceSchema = z.strictObject({
   page: z.int().positive(),
   start: z.int().nonnegative(),
@@ -31,7 +31,7 @@ const mentionSchema = sourceSchema.extend({
 export type Mention = z.infer<typeof mentionSchema>;
 
 /**
- * What was read for one item. A value without a failure has a real quote. That does not make it right,
+ * What was read for one item. The source of a value without a failure is real. That does not make it right,
  * so a person confirms each one. `extra`, `named` and `mentions` help that person to look.
  */
 export interface ExtractedItem<I extends ItemId = ItemId> {

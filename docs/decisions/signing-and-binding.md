@@ -9,9 +9,9 @@ out again at that moment, is still the one they saw. If anything at all differs,
 
 **1. Sending freezes what the client sees.** The server works the review out again, requires that only the
 signature is missing, and stores a snapshot in the case document: the business, the PDF's hash, the
-carrier, the price and its parts, what was added to the quote, every item, every answer on the form, the
-sentence to agree to, the agent's message, what the client sent back last, and the time. The client sees
-this and never live data.
+carrier, the price and its parts, the day on which the policy starts, what was added to the quote, every item,
+every answer on the form, the sentence to agree to, the agent's message, what the client sent back last, and the
+time. The client sees this and never live data.
 
 Words are stored too, not only values. For each item: its name, its explanation, the result, both values as
 text, what accepting it means, and both reasons. For each answer: the question and the answer as text. The
@@ -24,7 +24,7 @@ for every offer:
 - headings, buttons, hints and error messages, such as "Today", "Why it matters" and "I accept this"
 - sentences that are put together from stored numbers: the price difference at the top, how many items there
   are of a kind, and the remark that the agent entered or asked for a value
-- the text about the start date, and the notes that this is a demo
+- the sentence around the day on which the policy starts, and the notes that this is a demo
 - how dates and amounts of money are written, and the order and layout of the page and the record
 
 A release can change these under an offer that is out. It must not move anything there that a client decides
@@ -44,8 +44,8 @@ no harm. A different one is refused.
 
 **5. Binding works everything out again** from the stored policy and answers, with today's rules. It compares
 the fingerprints and runs `canBind`. If a release changed a rate or any stored wording meanwhile, the agent
-is told to take the offer back and send it again. Three parts are not worked out again but taken from the
-snapshot: the time, the agent's message and what the client sent back last. The signature covers them all
+is told to take the offer back and send it again. Four parts are not worked out again but taken from the
+snapshot: the day on which the policy starts, the time, the agent's message and what the client sent back last. The signature covers them all
 the same, because its own fingerprint has to match too.
 
 **Each step is one update.** The offer is part of the case, so sending, signing, taking back and binding are
@@ -64,8 +64,17 @@ The sentence to agree to covers two things: each item that they accepted, if the
 of answers about their business. The answers are folded away, so that the page stays short on a phone. They
 have their own heading right above the signature, and a button beside the box opens them.
 
-No date in a case says when the new policy starts. So the page and the record say that the agent will
-confirm it, and that the client must not cancel the current policy before that.
+The client also sees when the new policy starts, and is told not to cancel the current one before the new one is
+confirmed.
+
+## When the new policy starts
+
+The agent chooses the day when sending. It is a day on the calendar and not a moment, so it reads the same in every
+time zone. The page offers today up to 90 days ahead by the agent's own calendar, and fills in tomorrow.
+
+The server does not know where the agent is. So it refuses only a day that is over everywhere on earth, or more than
+90 days ahead everywhere. The same rule holds for binding: once the day is over everywhere, nothing can be bound with
+it. The agent then takes the offer back and sends it with a later day, which the client signs again.
 
 ## After the client sends an offer back
 
@@ -73,7 +82,8 @@ When the agent takes it back, the case keeps what the client refused, their note
 they could have agreed to. From then on the server refuses to send that same content again, also when other
 offers were out in between. The agent has two ways forward:
 
-- Change something that the client reads. Another reason is enough, even with the same price and coverage.
+- Change something that the client reads. Another reason or another first day is enough, even with the same price and
+  coverage.
 - Write the client an answer, for example when they changed their mind on the phone. It goes out with the
   offer, and the same answer does not work twice.
 

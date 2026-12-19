@@ -1,9 +1,10 @@
-# The AI suggests, code rejects false quotes, a person confirms every value
+# The AI suggests, code rejects false citations, a person confirms every value
 
 ## What the model does
 
 The model gets the text of a policy, page by page, and a fixed list of 18 items. For each item it answers
-`stated`, `not_included` or `unknown`, with a value, a page and an exact quote. That is all. It has no
+`stated`, `not_included` or `unknown`, with a value, a page and an exact quote. On this page a quote is always the
+words that the model cites from the policy, never a carrier's price. That is all. It has no
 tools, sees one document, and its answer is data that code checks. The policy text is untrusted: a policy
 can contain sentences written for an AI. One of the samples does.
 
@@ -66,9 +67,10 @@ progress.
 **"Read" does not mean "right".** A quote can be real and still hold last year's limit, a premium, or a
 coverage that the next page removes. Code never calls a value safe.
 
-**Notes** say what is worth a look: the other words and numbers in the marked line, whether the line names
-the item at all, and the other lines that mention the item. Lines that may change or remove coverage
-come first. Names are found when a line break splits them. When there are no notes, the screen says nothing
+**Notes** say what is worth a look: what else is in the marked line, whether the line names the item at all, and
+the other lines that mention the item. Of a row in a table, everything else is shown, such as a form number or a
+premium. Of a sentence, only other amounts and conditions are, because the whole line is on the screen and half
+a sentence helps nobody. Lines that may change or remove coverage come first. Names are found when a line break splits them. When there are no notes, the screen says nothing
 about that, because it is not a sign that all is well.
 
 **When it may say "not covered".** Only when the quote says so in words, such as "Not covered" or
@@ -78,12 +80,17 @@ is.
 ## What the agent does
 
 The agent confirms every value, one at a time, with its source on the screen: the marked line, the lines
-around it, also across a page break, and the numbered heading above.
+around it, also across a page break, and the title of the part it is in. A part ends where the next title stands,
+such as "Section II. Liability" or "Change endorsement (NM 30 02)", and not at the end of a page. Where no title is
+recognised, none is shown.
 
 Confirming 18 values must be quick, or people stop reading. Enter confirms the open item and opens the
-next one, so agreeing with all of them takes 20 key presses: two to reach the first item and one for each.
-A key that is held down does not count again, and a new item takes no press in its first 0.4 seconds.
-An item without a value needs an actual choice.
+next one, so a suggested value takes one press. Two kinds of item need an actual choice: one without a value, and
+one where the AI suggests "Not covered", because a wrong one would hide a loss.
+
+One press must never confirm two values. A key that is held down does not count again. Neither does a press within
+0.4 seconds of the last one, or within 0.2 seconds of the next item opening, since nobody can have read it. The
+first press always counts.
 
 What was read and what was confirmed are stored separately, and only confirmed values are the policy. For
 each item the API stores the value, whether it was accepted as read or corrected, and when. A request
@@ -113,16 +120,19 @@ confirmation was removed, and with it all the rules about layout.
 
 ## The prepared example
 
-Confirming 18 values takes the first minute of a demo. So the start page has a second button, after the main
-one, that opens the bakery with its values already confirmed, at the questions. It does not open at the quotes,
-because one form for three carriers is worth seeing, and one click fills it in.
+Confirming 18 values and answering 17 questions takes the first minutes of a demo. So the start page has a second
+button, after the main one: "Skip ahead to the three quotes". It opens the bakery with its values confirmed and its
+questions answered. "See the values" and "See the answers" lead back to both.
 
 - **It is the bakery and nothing else.** `POST /policies/prepared` takes no file and no sample id, so it cannot
   confirm anything in an uploaded PDF.
-- **It goes through the normal rules.** The values are those of the stored result after the source check. They are
-  saved with the same revision check as any change, and not at all while an offer is out.
-- **It never says that an agent confirmed them.** They are stored as `prepared`. The questions and every such value
-  say so, and what an agent already confirmed stays as it is. The agent can still check each one.
+- **It goes through the normal rules.** The values are those of the stored result after the source check, and the
+  answers pass the same checks as typed ones. Both are saved with the same revision check as any change, and not at
+  all while an offer is out.
+- **It never says that an agent did this.** Values are stored as `prepared`, and so is the list of answers that were
+  filled in. The page with the three quotes, the form and every such value say so. In an offer these values count as
+  read from the policy, and not as entered by the agent. What an agent already confirmed
+  or answered stays as it is, and the agent can still change everything.
 
 ## Recorded results
 
@@ -187,9 +197,15 @@ tests use it.
 - **Counters are in MongoDB**, because every serverless instance has its own memory. Checking and counting
   are one operation, so simultaneous requests cannot pass the limit together.
 - **New demos are limited for everyone together, per hour.** The visitor's address is not reliable behind
-  two proxies. Someone can therefore use up the hour for others, which is acceptable for a demo.
+  two proxies. A script can therefore still use up the hour for others, which is acceptable for a demo.
+  [The deployment guide](../deploy.md) says how the number was chosen.
 
 ## Sessions and requests from other sites
+
+"Start a fresh demo" gives the browser a new session with an empty workspace. The old workspace is not changed and
+not deleted early, so a link that a client has keeps working, but nobody can act as its agent any more. The page
+says so, and the server asks for a second confirmation while an offer is out. A demo that is still empty is kept
+instead of replaced, so repeated clicks do not use up new demos.
 
 A session is 32 random bytes in a cookie; the database has only its hash. The cookie is `HttpOnly`,
 `Secure` and `SameSite=Lax`, and its `__Host-` name ties it to this exact host. Every policy query
