@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { juniperStreetBakery } from '@parity/carriers';
-import { policySchema } from '@parity/contracts';
+import { policySchema, type Failure } from '@parity/contracts';
 import { itemIds, type ItemId } from '@parity/coverage';
 import { extractFrom, readPdfPages } from '@parity/reading';
 import { describe, expect, it } from 'vitest';
 import { documents } from './documents.js';
-import { samples } from './index.js';
+import { samples, type Sample } from './index.js';
 import { renderSample } from './render.js';
-import { judge } from './score.js';
+import { count, judge, outcomes } from './score.js';
 
 const sampleOf = (id: string) => {
   const sample = samples.find((candidate) => candidate.id === id);
@@ -19,17 +19,6 @@ const sampleOf = (id: string) => {
 function handWritten(id: string): string {
   const file = new URL(`../fixtures/${id}.json`, import.meta.url);
   return (JSON.parse(readFileSync(file, 'utf8')) as { output: string }).output;
-}
-
-async function flagsOf(id: string) {
-  const extracted = extractFrom(handWritten(id), await readPdfPages(sampleOf(id).pdf));
-  if (!extracted) throw new Error('The fixture is not valid');
-  return Object.fromEntries(
-    itemIds.flatMap((itemId) => {
-      const { flag } = extracted[itemId];
-      return flag ? [[itemId, flag]] : [];
-    }),
-  ) as Partial<Record<ItemId, string>>;
 }
 
 describe('the sample documents', () => {
@@ -59,21 +48,40 @@ describe('the sample documents', () => {
 });
 
 describe('the recorded results', () => {
+  const judged = async ({ recording, pdf, answers }: Sample) => {
+    const extracted = extractFrom(recording.output, await readPdfPages(pdf));
+    if (!extracted) throw new Error('The recorded output is not valid');
+    return judge(extracted, answers);
+  };
+
   it.for(samples.map((sample) => [sample.id, sample] as const))(
-    '%s: belongs to this PDF and lets no wrong value through',
+    '%s: belongs to this PDF',
     async ([, sample]) => {
-      const { recording, pdf, sha256, answers } = sample;
-      expect(recording.sha256).toBe(sha256);
-      const extracted = extractFrom(recording.output, await readPdfPages(pdf));
-      const outcomes = extracted && judge(extracted, answers).map(({ outcome }) => outcome);
-      expect(outcomes).toHaveLength(itemIds.length);
-      expect(outcomes).not.toContain('wrong, checked');
+      expect(sample.recording.sha256).toBe(sample.sha256);
+      expect(await judged(sample)).toHaveLength(itemIds.length);
     },
   );
+
+  // The numbers in docs/decisions/ai-reading.md. A change to the check must not move them unseen.
+  it.for([
+    ['tidy', { 'read right': 201, 'rightly unknown': 13, 'wrong, shown': 2 }],
+    ['realistic', { 'read right': 31, 'right, refused': 2, 'rightly unknown': 3 }],
+  ] as const)('%s samples: the result is the one we publish', async ([kind, expected]) => {
+    const group = samples.filter((sample) => sample.kind === kind);
+    const none = Object.fromEntries(outcomes.map((outcome) => [outcome, 0]));
+    const all = (await Promise.all(group.map(judged))).flat();
+    expect(count(all)).toEqual({ ...none, ...expected });
+  });
 });
 
-describe('mistakes that a model could make cannot be confirmed together', () => {
-  it.for<[string, Partial<Record<ItemId, string>>]>([
+describe('mistakes that a model could make', () => {
+  const read = async (id: string) => {
+    const extracted = extractFrom(handWritten(id), await readPdfPages(sampleOf(id).pdf));
+    if (!extracted) throw new Error('The fixture is not valid');
+    return extracted;
+  };
+
+  it.for<[string, Partial<Record<ItemId, Failure>>]>([
     [
       'juniper-street-bakery',
       {
@@ -83,15 +91,29 @@ describe('mistakes that a model could make cannot be confirmed together', () => 
       },
     ],
     ['corner-lantern-cafe', { spoilage: 'not_supported', water_backup: 'wrong_item' }],
-    ['tidewell-yoga', { contents: 'mentioned_elsewhere', cyber: 'other_words' }],
     ['marigold-florist', { business_income: 'not_supported' }],
     ['brass-kettle-diner', { business_income_waiting_period: 'not_supported' }],
-    ['pennant-cycle-repair', { water_backup: 'other_words', cyber: 'other_words' }],
     ['hollybrook-dental', { medical_expenses: 'no_source' }],
-    ['sunday-press-printshop', { medical_expenses: 'other_words' }],
-    ['little-otter-daycare', { spoilage: 'other_words', hired_non_owned_auto: 'not_supported' }],
+    ['little-otter-daycare', { hired_non_owned_auto: 'not_supported' }],
     ['copperfield-pizza', { damage_to_rented_premises: 'wrong_page' }],
-  ])('%s', async ([id, expected]) => {
-    expect(await flagsOf(id)).toMatchObject(expected);
+  ])('%s: false quotes are refused', async ([id, expected]) => {
+    const extracted = await read(id);
+    for (const [itemId, failure] of Object.entries(expected)) {
+      expect([itemId, extracted[itemId as ItemId].failure]).toEqual([itemId, failure]);
+    }
+  });
+
+  // Their quotes are real, so code cannot refuse them. The notes have to lead a person to the problem.
+  it.for<[string, ItemId]>([
+    ['tidewell-yoga', 'contents'],
+    ['tidewell-yoga', 'cyber'],
+    ['pennant-cycle-repair', 'water_backup'],
+    ['pennant-cycle-repair', 'cyber'],
+    ['sunday-press-printshop', 'medical_expenses'],
+    ['little-otter-daycare', 'spoilage'],
+  ])('%s, %s: a doubtful value has a note', async ([id, itemId]) => {
+    const { failure, extra, mentions } = (await read(id))[itemId];
+    expect(failure).toBeNull();
+    expect(extra.length + mentions.length).toBeGreaterThan(0);
   });
 });

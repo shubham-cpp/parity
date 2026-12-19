@@ -89,9 +89,10 @@ describe('starting a demo', () => {
 
   it('refuses a change to a policy that another site sent', async () => {
     const visitor = await Visitor.withDemo(app);
-    const { id } = await visitor.addSample('juniper-street-bakery');
+    const { id, items } = await visitor.addSample('juniper-street-bakery');
+    const { value } = items.contents;
     for (const send of [
-      visitor.patch(`policies/${id}`, { action: 'confirm_checked' }),
+      visitor.patch(`policies/${id}`, { itemId: 'contents', read: value, value }),
       visitor.post('policies', { sampleId: 'juniper-street-bakery' }),
     ]) {
       await send.set('Sec-Fetch-Site', 'cross-site').expect(403);
@@ -108,7 +109,7 @@ describe('the end of a demo', () => {
     const responses = await Promise.all([
       visitor.post('policies', { sampleId: 'juniper-street-bakery' }),
       visitor.get(`policies/${id}`),
-      visitor.patch(`policies/${id}`, { action: 'confirm_checked' }),
+      visitor.patch(`policies/${id}`, {}),
     ]);
     for (const { status, body } of responses) {
       expect(status).toBe(401);

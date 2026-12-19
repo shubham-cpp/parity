@@ -4,9 +4,9 @@ A coverage check before switching business insurance. Parity compares a client's
 new quotes and lists the cover that would shrink or disappear, so that nobody switches to a cheaper
 policy without knowing what it leaves out.
 
-**Status:** early build. An agent can start a demo, have a sample policy read, see each value beside its
-source and why it may need a look, and correct and confirm it. The comparison, the carriers and the rules for binding are written
-and tested as plain TypeScript, but the API and web app do not use them yet.
+**Status:** early build. An agent can start a demo, have a sample policy read by AI, and confirm or correct
+each value beside its source. The comparison, the carriers and the rules for binding are written and
+tested as plain TypeScript, but the API and web app do not use them yet.
 
 > Personal portfolio project. Not affiliated with any insurer or insurance platform. Carriers,
 > policies, prices and payments are fictional.

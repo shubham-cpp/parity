@@ -1,9 +1,9 @@
-import { canConfirmTogether, type ConfirmRequest, type PolicyView } from '@parity/contracts';
+import type { ConfirmRequest, PolicyView } from '@parity/contracts';
 import { catalogue, itemIds, type ItemId } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button } from 'antd';
-import { useEffect, useRef, useState } from 'react';
+import { Button } from 'antd';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { confirmPolicy, getPolicy, messageOf, RequestError, sessionEnded } from '../api';
 import { PageLoading, PageMessage } from '../PageStates';
@@ -57,28 +57,39 @@ const deletedAt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeSt
 
 function PolicyCheck({ policy }: { policy: PolicyView }) {
   const { items, origin, pages } = policy;
-  const { message } = App.useApp();
   const queryClient = useQueryClient();
-  const [openId, setOpenId] = useState<ItemId | null>(null);
-  const [shown, setShown] = useState<Shown | null>(null);
-  /** The element to move to, once it is on the page. */
-  const focusNext = useRef<string | null>(null);
-
-  // What was read never changes, so an item stays in its list after it is confirmed.
-  const single = itemIds.filter((itemId) => !canConfirmTogether(items[itemId]));
-  const together = itemIds.filter((itemId) => canConfirmTogether(items[itemId]));
   const isOpen = (itemId: ItemId) => items[itemId].confirmed === null;
   const left = itemIds.filter(isOpen).length;
-  const nothingFound = itemIds.every((itemId) => items[itemId].flag === 'not_found');
+  const nothingFound = itemIds.every((itemId) => items[itemId].failure === 'not_found');
   const [byHand, setByHand] = useState(false);
   const askFirst = nothingFound && left === itemIds.length && !byHand;
-  const togetherLeft = together.filter(isOpen).length;
+
+  const [openId, setOpenId] = useState<ItemId | null>(() => itemIds.find(isOpen) ?? null);
+  const [shown, setShown] = useState<Shown | null>(() => sourceOf(openId));
+  /** Where to go once it is on the page: an item, or the message that all is done. */
+  const goTo = useRef<ItemId | 'done' | null>(null);
+
+  function sourceOf(itemId: ItemId | null): Shown | null {
+    const source = itemId && items[itemId].source;
+    return source ? { source, jump: false } : null;
+  }
+
+  function open(itemId: ItemId | null) {
+    setOpenId(itemId);
+    setShown(sourceOf(itemId));
+  }
 
   const confirm = useMutation({
     mutationFn: (change: ConfirmRequest) => confirmPolicy(policy.id, change),
-    onSuccess: (updated, change) => {
+    onSuccess: (updated, { itemId }) => {
       queryClient.setQueryData(['policy', policy.id], updated);
-      moveOn(updated, change);
+      // The next item that is still open, and after the last one those that were skipped.
+      const after = itemIds.indexOf(itemId) + 1;
+      const next = [...itemIds.slice(after), ...itemIds.slice(0, after)].find(
+        (candidate) => updated.items[candidate].confirmed === null,
+      );
+      open(next ?? null);
+      goTo.current = next ?? 'done';
     },
     onError: (error) => {
       // Reading the policy again brings up the page for an ended demo.
@@ -88,78 +99,20 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
     },
   });
 
-  function open(itemId: ItemId | null) {
-    setOpenId(itemId);
-    const source = itemId && items[itemId].source;
-    setShown(source ? { source, jump: false } : null);
-  }
-
-  /** Opens the next item to check, so that the agent can go on without searching for it. */
-  function moveOn(updated: PolicyView, change: ConfirmRequest) {
-    const stillOpen = (itemId: ItemId) => updated.items[itemId].confirmed === null;
-    if (change.action === 'confirm_checked') {
-      void message.success('Confirmed the values with a source');
-    } else {
-      void message.success(`${catalogue[change.item.itemId].label}: confirmed`);
-    }
-    if (updated.confirmedPolicy) {
-      open(null);
-      focusNext.current = 'done';
-      return;
-    }
-    const current = change.action === 'confirm_item' ? change.item.itemId : undefined;
-    const list = current && together.includes(current) ? together : single;
-    const after = current ? list.indexOf(current) + 1 : 0;
-    const next = [...list.slice(after), ...list.slice(0, after)].find(stillOpen);
-    open(next ?? null);
-    focusNext.current = next ? `${next}-row` : list === single ? 'together' : 'single';
-  }
-
   // After every render, because the saved policy can arrive one render later than the rest.
   useEffect(() => {
-    const target = focusNext.current && document.getElementById(focusNext.current);
+    const target = goTo.current && document.getElementById(goTo.current);
     if (!target) return;
-    focusNext.current = null;
-    target.focus();
+    goTo.current = null;
+    target.scrollIntoView({ block: 'start' });
+    // An item's Confirm button, or its first answer when there is nothing to accept.
+    const control = target.querySelector<HTMLElement>('[data-first], input[type=radio]');
+    (control ?? target).focus({ preventScroll: true });
   });
 
   function backToItem() {
     document.getElementById(`${openId}-row`)?.focus();
   }
-
-  const rows = (list: ItemId[]) => (
-    <ul className="items">
-      {list.map((itemId) => (
-        <ItemRow
-          key={itemId}
-          itemId={itemId}
-          item={items[itemId]}
-          pages={pages}
-          open={openId === itemId}
-          saving={confirm.isPending}
-          error={
-            confirm.isError &&
-            confirm.variables.action === 'confirm_item' &&
-            confirm.variables.item.itemId === itemId
-              ? messageOf(confirm.error)
-              : undefined
-          }
-          onToggle={() => {
-            open(openId === itemId ? null : itemId);
-          }}
-          onShowInText={(source) => {
-            setShown({ source, jump: true });
-          }}
-          onConfirm={(value) => {
-            confirm.mutate({
-              action: 'confirm_item',
-              item: { itemId, value },
-            });
-          }}
-        />
-      ))}
-    </ul>
-  );
 
   const about = originText(origin);
   return (
@@ -193,7 +146,7 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
               <Button
                 onClick={() => {
                   setByHand(true);
-                  focusNext.current = 'single';
+                  goTo.current = openId;
                 }}
               >
                 Enter the values by hand
@@ -214,58 +167,48 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
                     <StatusLabel tone="good">Policy confirmed</StatusLabel>
                   </h2>
                   <p>
-                    Only these confirmed values count as the current policy. You can still correct
+                    Only these confirmed values count as the current policy. You can still change
                     them. Comparing them with quotes is not available yet.
                   </p>
                 </section>
               )}
 
-              {single.length > 0 && (
-                <section aria-labelledby="single">
-                  <h2 id="single" tabIndex={-1} className="section-title">
-                    Check one by one
-                  </h2>
-                  <p className="section-note">
-                    Each of these needs its own decision. A value is filled in when its words were
-                    found in the policy but leave something open. Otherwise the AI found nothing, or
-                    the value was refused.
-                  </p>
-                  {rows(single)}
-                </section>
-              )}
-
-              {together.length > 0 && (
-                <section aria-labelledby="together">
-                  <h2 id="together" tabIndex={-1} className="section-title">
-                    Found in plain words
-                  </h2>
-                  <p className="section-note">
-                    Each line names the item and one value and says nothing else, and no other line
-                    was found that mentions the item. Still compare them with the policy: an
-                    endorsement can change a cover without naming it.
-                  </p>
-                  {rows(together)}
-                  {bulkError() && (
-                    <p id="together-error" className="field-error" role="alert">
-                      {bulkError()}
-                    </p>
-                  )}
-                  {togetherLeft > 0 && (
-                    <Button
-                      className="confirm-together"
-                      type="primary"
-                      loading={confirm.isPending && confirm.variables.action === 'confirm_checked'}
-                      disabled={confirm.isPending}
-                      aria-describedby={bulkError() ? 'together-error' : undefined}
-                      onClick={() => {
-                        confirm.mutate({ action: 'confirm_checked' });
+              <section aria-labelledby="values">
+                <h2 id="values" className="section-title">
+                  Check each value
+                </h2>
+                <p className="section-note">
+                  The AI suggests these values. Compare each one with the marked line and what
+                  stands around it.
+                </p>
+                <ul className="items" onKeyDown={ignoreHeldEnter}>
+                  {itemIds.map((itemId) => (
+                    <ItemRow
+                      key={itemId}
+                      itemId={itemId}
+                      item={items[itemId]}
+                      pages={pages}
+                      open={openId === itemId}
+                      saving={confirm.isPending}
+                      error={
+                        confirm.isError && confirm.variables.itemId === itemId
+                          ? messageOf(confirm.error)
+                          : undefined
+                      }
+                      onToggle={() => {
+                        open(openId === itemId ? null : itemId);
                       }}
-                    >
-                      {togetherLeft === 1 ? 'Confirm this value' : `Confirm these ${togetherLeft}`}
-                    </Button>
-                  )}
-                </section>
-              )}
+                      onShowInText={(source) => {
+                        setShown({ source, jump: true });
+                      }}
+                      onConfirm={(value) => {
+                        const change = { itemId, read: items[itemId].value, value };
+                        confirm.mutate(change);
+                      }}
+                    />
+                  ))}
+                </ul>
+              </section>
             </>
           )}
           <p className="section-note">
@@ -283,10 +226,9 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
       </div>
     </>
   );
+}
 
-  function bulkError(): string | undefined {
-    return confirm.isError && confirm.variables.action === 'confirm_checked'
-      ? messageOf(confirm.error)
-      : undefined;
-  }
+/** A key that is held down repeats itself, and would confirm one item after the other. */
+function ignoreHeldEnter(event: KeyboardEvent) {
+  if (event.repeat && event.key === 'Enter') event.preventDefault();
 }

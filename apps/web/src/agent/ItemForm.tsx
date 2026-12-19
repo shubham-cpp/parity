@@ -1,10 +1,13 @@
 import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
 import { Button, Form, Input, Radio } from 'antd';
+import { useEffect, useRef } from 'react';
 import { notIncludedLabel } from './wording';
 
 interface Props {
   itemId: ItemId;
   initial: Value | null;
+  /** Whether the agent just asked for this form. */
+  autoFocus: boolean;
   saving: boolean;
   error: string | undefined;
   onConfirm: (value: Value) => void;
@@ -16,9 +19,13 @@ interface Fields {
   amount?: string;
 }
 
-export function ItemForm({ itemId, initial, saving, error, onConfirm }: Props) {
+export function ItemForm({ itemId, initial, autoFocus, saving, error, onConfirm }: Props) {
   const [form] = Form.useForm<Fields>();
   const answer = Form.useWatch('answer', form);
+  const answers = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (autoFocus) answers.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+  }, [autoFocus]);
   const item: CoverageItem = catalogue[itemId];
   const unit = item.type === 'money' ? 'dollars' : item.type;
 
@@ -40,6 +47,7 @@ export function ItemForm({ itemId, initial, saving, error, onConfirm }: Props) {
         rules={[{ required: true, message: 'Choose what the policy says.' }]}
       >
         <Radio.Group
+          ref={answers}
           aria-labelledby={`${itemId}-question`}
           className="answers"
           options={[

@@ -1,39 +1,25 @@
-import { isLook, type Extracted, type ExtractedItem } from '@parity/contracts';
-import type { ReadingFlag, Source } from '@parity/contracts';
+import type { Extracted, ExtractedItem, Failure, Source } from '@parity/contracts';
 import { catalogue, itemIds, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import { findAmounts } from './amounts.js';
 import type { Claim, Claims } from './claims.js';
 import {
   cut,
   flatten,
   mentionsOf,
+  otherLines,
   overlaps,
   readDocument,
   type Doc,
-  type Line,
 } from './document.js';
-import {
-  anyExclusion,
-  anyInclusion,
-  exclusion,
-  inclusion,
-  neutral,
-  onlyWords,
-  pattern,
-  plainHeading,
-  wordings,
-} from './wording.js';
+import { exclusion, filler, inclusion, otherCover, pattern, wordings } from './wording.js';
 
 /**
- * Compares each value that was read with the document. There are three outcomes:
+ * Compares each value that was read with the document, and refuses it when its quote is false: not on
+ * the page, only about another item, or without the value.
  *
- * - failed: the quote is not on the page, is about another item, or does not hold the value. The
- *   value becomes `unknown`.
- * - look: the quote is real, but something is not simple. The value stays, with a flag, and the agent
- *   has to confirm it individually.
- * - checked (no flag): take the item's name and the value out of the line, and only neutral words are
- *   left. The lines around it are plain too, and no other line mentions the item.
- *
- * A list of bad words would always miss one. Here a word we did not think of only costs a look.
+ * It does not say that any value is right. A quote can be real and still be last year's limit, a
+ * premium, or a cover that a later page removes. A person has to read each value in its place. The
+ * notes (`extra`, `named` and `mentions`) help with that, and no notes does not mean no problem.
  */
 export function checkSources(claims: Claims, pageTexts: readonly string[]): Extracted {
   const doc = readDocument(pageTexts);
@@ -42,61 +28,91 @@ export function checkSources(claims: Claims, pageTexts: readonly string[]): Extr
   ) as unknown as Extracted;
 }
 
-function checkItem(itemId: ItemId, claim: Claim, doc: Doc): ExtractedItem {
-  const { value } = claim;
-  const mentions = mentionsOf(itemId, doc);
-  /** The other lines that could be about the item. */
-  const elsewhere = (source: Source | null) =>
-    doc.lines
-      .filter((line) => mentions.some((mention) => overlaps(line, mention)))
-      .filter((line) => !source || !overlaps(line, source))
-      .map(({ page, start, end }) => ({ page, start, end }));
+function checkItem(itemId: ItemId, { value, page, quote }: Claim, doc: Doc): ExtractedItem {
+  const own = mentionsOf(itemId, doc);
+  const refused = (failure: Failure, source: Source | null): ExtractedItem => ({
+    value: { status: 'unknown' },
+    failure,
+    claimed: value?.status === 'unknown' ? null : value,
+    source,
+    extra: [],
+    named: true,
+    mentions: otherLines(itemId, doc, source),
+  });
 
-  const result = (flag: ReadingFlag | null, source: Source | null): ExtractedItem => {
-    const usable = flag === null || isLook(flag);
-    return {
-      value: usable && value ? value : { status: 'unknown' },
-      flag,
-      claimed: usable || value?.status === 'unknown' ? null : value,
-      source,
-      mentions: elsewhere(source),
-    };
-  };
-
-  const places = findQuote(doc, flatten(claim.quote ?? '').trim());
-  const onPage = places.filter(({ page }) => page === claim.page);
+  const places = findQuote(doc, flatten(quote ?? '').trim());
+  const onPage = places.filter((place) => place.page === page);
   const [first] = onPage;
-  if (value?.status === 'unknown') return result('not_found', first ?? null);
-  if (!first) return places[0] ? result('wrong_page', places[0]) : result('no_source', null);
+  if (value?.status === 'unknown') return refused('not_found', first ?? null);
+  if (!first) return places[0] ? refused('wrong_page', places[0]) : refused('no_source', null);
 
   // The same words can be on a page twice: "Spoilage $50" inside "Spoilage $50,000", and by itself.
-  const named = onPage.filter((place) => mentions.some((mention) => overlaps(mention, place)));
-  const place = named.find((candidate) => value && holds(itemId, value, candidate, doc));
-  if (!value || !place) return result(named[0] ? 'not_supported' : 'wrong_item', named[0] ?? first);
-  const flag = notSimple(itemId, value, place, doc);
-  return result(flag ?? (elsewhere(place).length > 0 ? 'mentioned_elsewhere' : null), place);
-}
-
-/** Whether the quote has the value in it, however it is worded. */
-function holds(itemId: ItemId, value: Value, place: Source, { pages, lines }: Doc): boolean {
-  const { type } = catalogue[itemId];
-  if (value.status === 'stated' && typeof value.value === 'number') {
-    // Only whole amounts count, so a quote that stops inside "$50,000" does not hold "$50".
-    return lines
-      .filter((line) => overlaps(line, place))
-      .flatMap(({ amounts }) => amounts)
-      .filter(({ start, end }) => start >= place.start && end <= place.end)
-      .some((amount) => amount.unit === type && amount.value === value.value);
+  const possible = onPage.filter((place) => !namesOnlyAnother(place, own, doc));
+  for (const source of possible) {
+    const held = value && findValue(itemId, value, source, doc);
+    if (!held) continue;
+    const line = wholeLines(source, doc);
+    return {
+      value,
+      failure: null,
+      claimed: null,
+      source,
+      extra: extraWords(itemId, line, held, doc),
+      named: own.some((mention) => overlaps(mention, line)),
+      mentions: otherLines(itemId, doc, source),
+    };
   }
-  const quoted = textAt(pages, place);
-  if (value.status === 'not_included') return anyExclusion.test(quoted);
-  return (type === 'included' ? anyInclusion : valueWords(itemId, value)).test(quoted);
+  return refused(possible[0] ? 'not_supported' : 'wrong_item', possible[0] ?? first);
 }
 
-const textAt = (pages: string[], { page, start, end }: Source) =>
+const textAt = ({ pages }: Doc, { page, start, end }: Source) =>
   (pages[page - 1] ?? '').slice(start, end);
 
-/** The plain words for a value that is not a number. */
+/** The lines that the quote touches, from the start of the first to the end of the last. */
+function wholeLines(place: Source, { lines }: Doc): Source {
+  const touched = lines.filter((line) => overlaps(line, place));
+  return {
+    page: place.page,
+    start: touched[0]?.start ?? place.start,
+    end: touched.at(-1)?.end ?? place.end,
+  };
+}
+
+/** The quote decides. If it names nothing, such as "$25,000", the rest of its line does. */
+function namesOnlyAnother(quote: Source, own: Source[], doc: Doc): boolean {
+  for (const part of [quote, wholeLines(quote, doc)]) {
+    if (own.some((mention) => overlaps(mention, part))) return false;
+    const names = doc.lines.flatMap((line) =>
+      line.names.filter(
+        ({ itemId, ...at }) => itemId && overlaps({ page: line.page, ...at }, part),
+      ),
+    );
+    if (names.length > 0 || otherCover.test(textAt(doc, part))) return true;
+  }
+  return false;
+}
+
+/** Where in the quote the value is, however it is worded. */
+function findValue(itemId: ItemId, value: Value, quote: Source, doc: Doc): Source | undefined {
+  const { page } = quote;
+  if (value.status === 'stated' && typeof value.value === 'number') {
+    // Amounts come from the whole page, so a quote that stops inside "$50,000" does not hold "$50".
+    const amount = findAmounts(doc.pages[page - 1] ?? '').find(
+      ({ unit, value: found, start, end }) =>
+        unit === catalogue[itemId].type &&
+        found === value.value &&
+        start >= quote.start &&
+        end <= quote.end,
+    );
+    return amount && { page, start: amount.start, end: amount.end };
+  }
+  const match = valueWords(itemId, value).exec(textAt(doc, quote));
+  if (!match) return undefined;
+  const start = quote.start + match.index;
+  return { page, start, end: start + match[0].length };
+}
+
+/** The words for a value that is not a number. */
 function valueWords(itemId: ItemId, value: Value): RegExp {
   if (value.status === 'not_included') return exclusion;
   const item: CoverageItem = catalogue[itemId];
@@ -105,59 +121,18 @@ function valueWords(itemId: ItemId, value: Value): RegExp {
   return pattern(choice?.label ?? '');
 }
 
-/** Why a person has to look at the line. Undefined when everything in and around it is plain. */
-function notSimple(itemId: ItemId, value: Value, place: Source, doc: Doc): ReadingFlag | undefined {
-  const lines = doc.lines.filter((line) => overlaps(line, place));
-  const [first, ...more] = lines;
-  if (!first) return 'other_words';
-  const { start } = first;
-  let rest = textAt(doc.pages, { ...first, end: more.at(-1)?.end ?? first.end });
-
-  // Only one value is taken out. A second one stays, and a number is never neutral.
-  const [amount] = lines.flatMap(({ amounts }) => amounts);
-  if (value.status === 'stated' && typeof value.value === 'number') {
-    if (amount) rest = cut(rest, amount.start - start, amount.end - start);
-  } else {
-    rest = rest.replace(valueWords(itemId, value), ' ');
-  }
-  const name = pattern(wordings[itemId].name);
-  if (!name.test(rest)) return 'unclear_name';
-  const own = wordings[itemId].neutral?.split(' ') ?? [];
-  if (!onlyWords(rest.replace(name, ' '), new Set([...neutral, ...own]))) return 'other_words';
-  // "Deductible: none" is a deductible of $0 and not a cover that is left out.
-  if (value.status === 'not_included' && 'termOf' in catalogue[itemId]) return 'other_words';
-  return isPlainLayout(lines, doc.body) ? undefined : 'unclear_layout';
+/** What the line says apart from the item's name and the value, such as a form number or premium. */
+function extraWords(itemId: ItemId, line: Source, value: Source, doc: Doc): string[] {
+  const { name, any } = wordings[itemId];
+  const text = cut(textAt(doc, line), value.start - line.start, value.end - line.start);
+  const fullName = pattern(name);
+  const ownWords = fullName.test(text) ? fullName : new RegExp(`(?<!\\w)(?:${any})\\w*`, 'i');
+  return text
+    .replace(ownWords, (found) => ' '.repeat(found.length))
+    .split(/\s{2,}/)
+    .map((part) => part.replace(/^[\s.,:;)-]+|[\s.,:;(-]+$/g, ''))
+    .filter((part) => part && !filler.test(part));
 }
-
-/**
- * A value belongs to the name beside it, or above it, only when the lines around agree.
- *
- * Above: going up over rows of the same shape must end at a plain heading. That rules out tables that
- * were read column by column, values printed above their names, and headings such as "Last year".
- * Below: there must be another item or a plain heading, and not "Not purchased" or a second value.
- */
-function isPlainLayout(own: Line[], body: Line[]): boolean {
-  const [first, second, ...more] = own;
-  if (!first || more.length > 0) return false;
-  // A small letter means that the line goes on with the sentence before it.
-  if (/^[a-z]/.test(first.text) || (second && !isPair(first, second))) return false;
-
-  let above = body.indexOf(first) - 1;
-  if (second) while (isPair(body[above - 1], body[above])) above -= 2;
-  else while (isRow(body[above])) above--;
-  const heading = body[above];
-  if (heading && !isPlainHeading(heading)) return false;
-
-  const below = body[body.indexOf(second ?? first) + 1];
-  if (below?.page !== first.page) return true;
-  return below.startsWithName || isPlainHeading(below);
-}
-
-const isRow = (line?: Line) => line?.startsWithName && line.hasValue;
-const isPair = (name?: Line, value?: Line) =>
-  name?.startsWithName && !name.hasValue && value?.hasValue && !value.named;
-// "Part 2. Property" is plain. A longer number could be an amount or a date.
-const isPlainHeading = ({ text }: Line) => onlyWords(text.replace(/\b\d\b/g, ''), plainHeading);
 
 /** Every place where the quote stands as whole words. */
 function findQuote({ pages }: Doc, quote: string): Source[] {

@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import {
-  canConfirmTogether,
   policySchema,
   type ConfirmRequest,
   type PolicyItems,
@@ -151,27 +150,24 @@ export class PoliciesService {
   }
 
   async confirm(workspace: Workspace, id: string, request: ConfirmRequest): Promise<PolicyView> {
+    const { itemId, read, value } = request;
     const { extracted } = await this.find(workspace, id);
-    const filter = ownedBy(workspace, id);
-    const options = { returnDocument: 'after', updatePipeline: true } as const;
-    const at = new Date().toISOString();
-    let update;
-    if (request.action === 'confirm_item') {
-      const { itemId, value } = request.item;
-      const how = isDeepStrictEqual(value, extracted[itemId].value) ? 'individually' : 'corrected';
-      update = { $set: { [`confirmed.${itemId}`]: { value, how, at } } };
-    } else {
-      const checked = Object.fromEntries(
-        itemIds
-          .filter((itemId) => canConfirmTogether(extracted[itemId]))
-          .map((itemId) => [itemId, { value: extracted[itemId].value, how: 'together', at }]),
+    const stored = extracted[itemId].value;
+    if (!isDeepStrictEqual(read, stored)) {
+      throw new ApiException(
+        409,
+        'OTHER_VALUE',
+        'This page shows another value than the one that was read. Load the page again.',
       );
-      // What the agent has already confirmed or corrected comes last, and so wins.
-      const merged = { $mergeObjects: [{ $literal: checked }, '$confirmed'] };
-      update = [{ $set: { confirmed: merged } }];
     }
+    const how = isDeepStrictEqual(value, stored) ? 'accepted' : 'corrected';
+    const confirmation = { value, how, at: new Date().toISOString() };
     const policy = await this.policies
-      .findOneAndUpdate(filter, update, options)
+      .findOneAndUpdate(
+        ownedBy(workspace, id),
+        { $set: { [`confirmed.${itemId}`]: confirmation } },
+        { returnDocument: 'after' },
+      )
       .lean<StoredPolicy>();
     if (!policy) throw new NotFoundException('There is no such policy');
     return viewOf(policy);

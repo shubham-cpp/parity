@@ -4,12 +4,12 @@ import { Logger } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import {
-  canConfirmTogether,
   policyViewSchema,
   samplesSchema,
   type PolicyItems,
+  type PolicyView,
 } from '@parity/contracts';
-import { itemIds, type ItemId, type Policy } from '@parity/coverage';
+import { itemIds, type ItemId, type Policy, type Value } from '@parity/coverage';
 import { samples } from '@parity/samples';
 import type { Connection } from 'mongoose';
 import PDFDocument from 'pdfkit';
@@ -78,9 +78,11 @@ async function makePdf(draw: (doc: PDFKit.PDFDocument) => void, options = {}): P
   return Buffer.concat(chunks);
 }
 
-const confirmItem = (itemId: ItemId, value: unknown) => ({
-  action: 'confirm_item',
-  item: { itemId, value },
+/** What the web app sends: the read value it shows, and the value that the agent wants. */
+const confirmation = ({ items }: PolicyView, itemId: ItemId, value?: unknown) => ({
+  itemId,
+  read: items[itemId].value,
+  value: value ?? items[itemId].value,
 });
 
 describe('samples', () => {
@@ -168,7 +170,9 @@ describe('adding a policy', () => {
     const first = await add();
     expect(new Set(first.map(({ id }) => id)).size).toBe(samples.length);
     const [bakeryPolicy] = first;
-    await visitor.patch(`policies/${bakeryPolicy?.id}`, { action: 'confirm_checked' }).expect(200);
+    if (!bakeryPolicy) throw new Error('No policy');
+    const change = confirmation(bakeryPolicy, 'contents');
+    await visitor.patch(`policies/${bakeryPolicy.id}`, change).expect(200);
     const again = await add();
     expect(again.map(({ id }) => id)).toEqual(first.map(({ id }) => id));
     expect(again[0]?.items.contents.confirmed).not.toBeNull();
@@ -399,13 +403,13 @@ describe('workspaces', () => {
   it('answers 404 for a policy of another workspace', async () => {
     const app = await api();
     const [owner, stranger] = [await Visitor.withDemo(app), await Visitor.withDemo(app)];
-    const { id } = await owner.addSample(BAKERY);
-    const change = confirmItem('spoilage', { status: 'stated', value: 1 });
+    const policy = await owner.addSample(BAKERY);
+    const { id } = policy;
+    const change = confirmation(policy, 'spoilage');
     const missing = await stranger.get(`policies/${'0'.repeat(24)}`);
     for (const response of [
       await stranger.get(`policies/${id}`),
       await stranger.patch(`policies/${id}`, change),
-      await stranger.patch(`policies/${id}`, { action: 'confirm_checked' }),
       await stranger.get('policies/not-an-id'),
     ]) {
       expect(response.status).toBe(404);
@@ -423,30 +427,96 @@ describe('confirming', () => {
     stubGemini(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ GEMINI_API_KEY: 'key' }));
     const policy = await visitor.addSample(BAKERY);
-    const confirm = async (body: object) =>
-      policyViewSchema.parse((await visitor.patch(`policies/${policy.id}`, body).expect(200)).body);
-    return { visitor, policy, confirm };
+    const send = async (body: object) => visitor.patch(`policies/${policy.id}`, body);
+    const confirm = async (itemId: ItemId, value?: unknown) => {
+      const response = await send(confirmation(policy, itemId, value));
+      expect(response.status).toBe(200);
+      return policyViewSchema.parse(response.body);
+    };
+    const stored = async () =>
+      policyViewSchema.parse((await visitor.get(`policies/${policy.id}`)).body).items;
+    return { policy, send, confirm, stored };
   }
+  const openItems = (items: PolicyItems) =>
+    itemIds.filter((itemId) => items[itemId].confirmed === null);
 
-  it('never confirms an item that needs a look together with the others', async () => {
-    const { policy, confirm } = await bakeryPolicy();
-    const after = await confirm({ action: 'confirm_checked' });
-    const open = itemIds.filter((itemId) => after.items[itemId].confirmed === null);
-    expect(open).toEqual(['off_premises_property', 'water_backup', 'employee_dishonesty']);
-    expect(open.some((itemId) => canConfirmTogether(policy.items[itemId]))).toBe(false);
-    expect(after.confirmedPolicy).toBeNull();
+  it('confirms the one item that was sent and no other', async () => {
+    const { confirm } = await bakeryPolicy();
+    const { items, confirmedPolicy } = await confirm('contents');
+    expect(openItems(items)).toEqual(itemIds.filter((itemId) => itemId !== 'contents'));
+    expect(confirmedPolicy).toBeNull();
   });
 
-  it('gives the policy to compare once every item is confirmed', async () => {
-    const { policy, confirm } = await bakeryPolicy();
-    await confirm({ action: 'confirm_checked' });
-    for (const itemId of ['off_premises_property', 'water_backup'] as const) {
-      const after = await confirm(confirmItem(itemId, bakery.answers[itemId]));
-      expect(after.confirmedPolicy).toBeNull();
+  it('has no way to confirm several items at once', async () => {
+    const { policy, send, stored } = await bakeryPolicy();
+    const [one, two] = [confirmation(policy, 'contents'), confirmation(policy, 'spoilage')];
+    for (const body of [
+      [one, two],
+      { items: [one, two] },
+      { ...one, itemId: ['contents', 'spoilage'] },
+      { ...one, others: [two] },
+      { action: 'confirm_checked' },
+      {},
+    ]) {
+      expect((await send(body)).status).toBe(400);
     }
-    const done = await confirm(
-      confirmItem('employee_dishonesty', bakery.answers.employee_dishonesty),
-    );
+    expect(openItems(await stored())).toEqual(itemIds);
+  });
+
+  it('refuses a page that shows another value than the one that was read', async () => {
+    const { policy, send, stored } = await bakeryPolicy();
+    const other: Value = { status: 'stated', value: 1_00 };
+    for (const [itemId, read] of [
+      ['contents', other],
+      ['contents', { status: 'unknown' }],
+      // Refused by the source check, so the page must show it as unknown.
+      ['water_backup', policy.items.water_backup.claimed],
+    ] as const) {
+      const response = await send({ itemId, read, value: read });
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ error: { code: 'OTHER_VALUE' } });
+    }
+    expect(openItems(await stored())).toEqual(itemIds);
+    const { read: _, ...withoutRead } = confirmation(policy, 'contents');
+    expect((await send(withoutRead)).status).toBe(400);
+  });
+
+  it('stores the value, whether it was accepted as read or corrected, and when', async () => {
+    const { confirm } = await bakeryPolicy();
+    const before = Date.now();
+    const corrected = { status: 'stated', value: 123_00 };
+    await confirm('contents', corrected);
+    const { items } = await confirm('spoilage');
+    expect(items.contents.confirmed).toMatchObject({ value: corrected, how: 'corrected' });
+    const { confirmed, value } = items.spoilage;
+    expect(confirmed).toMatchObject({ value, how: 'accepted' });
+    const at = Date.parse(confirmed?.at ?? '');
+    expect(at).toBeGreaterThanOrEqual(before);
+    expect(at).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('lets a confirmed item be changed again', async () => {
+    const { confirm } = await bakeryPolicy();
+    await confirm('contents');
+    const after = await confirm('contents', { status: 'stated', value: 123_00 });
+    expect(after.items.contents.confirmed).toMatchObject({ how: 'corrected' });
+    const back = await confirm('contents');
+    expect(back.items.contents.confirmed).toMatchObject({ how: 'accepted' });
+  });
+
+  it('keeps every confirmation when several requests arrive together', async () => {
+    const { confirm, stored } = await bakeryPolicy();
+    await Promise.all(itemIds.map(async (itemId) => confirm(itemId)));
+    expect(openItems(await stored())).toEqual([]);
+  });
+
+  it('gives the policy to compare only once every item is confirmed', async () => {
+    const { policy, confirm } = await bakeryPolicy();
+    for (const itemId of itemIds.slice(0, -1)) {
+      expect((await confirm(itemId, bakery.answers[itemId])).confirmedPolicy).toBeNull();
+    }
+    const last = itemIds.at(-1) as ItemId;
+    const done = await confirm(last, bakery.answers[last]);
     expect(done.confirmedPolicy).toEqual(bakery.answers);
     // What was read stays as it was.
     for (const itemId of itemIds) {
@@ -456,46 +526,22 @@ describe('confirming', () => {
     }
   });
 
-  it('keeps a correction when the others are confirmed together afterwards', async () => {
-    const { confirm } = await bakeryPolicy();
-    const corrected = { status: 'stated', value: 123_00 };
-    await confirm(confirmItem('contents', corrected));
-    const after = await confirm({ action: 'confirm_checked' });
-    expect(after.items.contents.confirmed?.value).toEqual(corrected);
-  });
-
   it('lets the agent leave an item unknown on purpose', async () => {
     const { confirm } = await bakeryPolicy();
-    const after = await confirm(confirmItem('water_backup', { status: 'unknown' }));
-    expect(after.items.water_backup.confirmed?.value).toEqual({ status: 'unknown' });
-  });
-
-  it('stores how and when each value was confirmed', async () => {
-    const { policy, confirm } = await bakeryPolicy();
-    const before = Date.now();
-    await confirm(confirmItem('contents', { status: 'stated', value: 123_00 }));
-    await confirm(confirmItem('spoilage', policy.items.spoilage.value));
-    const { items } = await confirm({ action: 'confirm_checked' });
-    expect(items.contents.confirmed?.how).toBe('corrected');
-    expect(items.spoilage.confirmed?.how).toBe('individually');
-    expect(items.each_occurrence.confirmed?.how).toBe('together');
-    const at = Date.parse(items.each_occurrence.confirmed?.at ?? '');
-    expect(at).toBeGreaterThanOrEqual(before);
-    expect(at).toBeLessThanOrEqual(Date.now());
+    const after = await confirm('contents', { status: 'unknown' });
+    expect(after.items.contents.confirmed?.value).toEqual({ status: 'unknown' });
   });
 
   it('refuses values that do not fit the item', async () => {
-    const { visitor, policy } = await bakeryPolicy();
+    const { policy, send } = await bakeryPolicy();
     for (const body of [
-      confirmItem('contents', { status: 'stated', value: -1 }),
-      confirmItem('contents', { status: 'stated', value: 'replacement_cost' }),
-      confirmItem('valuation', { status: 'stated', value: 100 }),
-      confirmItem('contents', { status: 'stated' }),
-      { action: 'confirm_item', item: { itemId: '$where', value: { status: 'unknown' } } },
-      { action: 'confirm_checked', itemIds: ['water_backup'] },
-      { action: 'confirm_all' },
+      confirmation(policy, 'contents', { status: 'stated', value: -1 }),
+      confirmation(policy, 'contents', { status: 'stated', value: 'replacement_cost' }),
+      confirmation(policy, 'valuation', { status: 'stated', value: 100 }),
+      confirmation(policy, 'contents', { status: 'stated' }),
+      { ...confirmation(policy, 'contents'), itemId: '$where' },
     ]) {
-      await visitor.patch(`policies/${policy.id}`, body).expect(400);
+      expect((await send(body)).status).toBe(400);
     }
   });
 });

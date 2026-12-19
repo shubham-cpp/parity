@@ -1,5 +1,5 @@
 import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
-import type { Origin, ReadingFlag } from '@parity/contracts';
+import type { Failure, Origin } from '@parity/contracts';
 
 const dollars = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -29,16 +29,8 @@ export function describe(itemId: ItemId, value: Value): string {
   }
 }
 
-/** Why an item needs a decision of its own, and what to look for. */
-export const flagText: Record<ReadingFlag, string> = {
-  other_words:
-    'The marked line says more than the name and one value. Read the whole line: does it set a condition, belong to something else, or take the cover away?',
-  unclear_name:
-    'The marked line does not name this item in full. Check which cover it belongs to, for example under which heading it stands.',
-  unclear_layout:
-    'The lines around the marked one leave open what the value belongs to. Check that it is not the value of the line above or below.',
-  mentioned_elsewhere:
-    'Other lines in this policy mention this too. Check that none of them changes the value.',
+/** Why there is no value to accept, and what to look for. */
+export const failureText: Record<Failure, string> = {
   not_found:
     'The AI found nothing about this. That does not mean it is not covered. Look for it in the policy, also under another name.',
   no_source:
@@ -46,7 +38,7 @@ export const flagText: Record<ReadingFlag, string> = {
   wrong_page:
     'The AI gave the wrong page for these words, so the value was refused. Read the marked line and enter what it says.',
   wrong_item:
-    'The marked line does not name this item, so the value was refused. It may belong to another cover. Look for the line about this one.',
+    'The marked line names another cover and not this one, so the value was refused. Look for the line about this one.',
   not_supported:
     'The marked line is about this item, but the value the AI read is not in it. Read the line and enter what it says.',
 };

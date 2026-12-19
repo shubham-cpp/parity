@@ -3,10 +3,8 @@ import type { ItemId } from '@parity/coverage';
 interface Wording {
   /** Names that can mean nothing else. Regular expressions, like `any`. */
   name: string;
-  /** Whatever could be about the item, also in a sentence. Too much here costs a look, not an error. */
+  /** Whatever could be about the item, also in a sentence. Too much here costs a note. */
   any: string;
-  /** Words that may stand next to the name and the value without changing what they mean. */
-  neutral?: string;
 }
 
 /**
@@ -17,36 +15,30 @@ export const wordings: Readonly<Record<ItemId, Wording>> = {
   each_occurrence: {
     name: 'liability and medical expenses(?: limit)?|liability,? each occurrence|(?:each|per|any one) occurrence',
     any: 'occurrence',
-    neutral: 'liability each per any one occurrence',
   },
   general_aggregate: {
     name: '(?:general aggregate(?: limit)? \\()?other than products(?: and |[-/ ]+)completed operations(?: aggregate|\\))?|general aggregate',
     any: 'aggregate',
-    neutral: 'policy year',
   },
   products_aggregate: {
     name: 'products(?:,? and |[-/ ]+)completed operations(?: aggregate)?',
     any: 'products|completed operations',
-    neutral: 'policy year',
   },
   damage_to_rented_premises: {
     name: 'damage to (?:rented premises|premises (?:you rent|rented to you))|fire (?:damage )?legal(?: liability)?',
     any: 'rent|fire (?:damage )?legal',
-    neutral: 'any one premises',
   },
   medical_expenses: {
     name: 'medical (?:expenses?|payments)',
     any: 'medical|med exp',
-    neutral: 'each any one person',
   },
   hired_non_owned_auto: {
     name: 'hired (?:autos? )?(?:and|&) non-?owned auto(?:mobile)?s?|non-?owned (?:autos? )?(?:and|&) hired auto(?:mobile)?s?',
     any: 'hired|non-?owned',
-    neutral: 'liability each accident',
   },
   off_premises_property: {
     name: '(?:(?:business )?personal )?property (?:away from|off)[ -](?:your |the )?premises',
-    any: 'off[- ]premises|away from|in transit',
+    any: 'off[- ]?premises|away from|in transit',
   },
   contents: {
     name: 'bpp \\(business personal property\\)|business personal property|contents|bpp',
@@ -55,12 +47,10 @@ export const wordings: Readonly<Record<ItemId, Wording>> = {
   spoilage_deductible: {
     name: 'spoilage deductible|deductible for spoilage|for spoilage the deductible',
     any: 'deductible',
-    neutral: 'you first each claim occurrence',
   },
   property_deductible: {
     name: 'property deductible',
     any: 'deductible',
-    neutral: 'you first each claim occurrence',
   },
   business_income_waiting_period: {
     name: 'business income waiting period|waiting period for business income',
@@ -69,12 +59,10 @@ export const wordings: Readonly<Record<ItemId, Wording>> = {
   business_income: {
     name: '(?:loss of )?business income(?: and extra expense)?|business interruption',
     any: 'income|interruption',
-    neutral: 'paid',
   },
   valuation: {
     name: '(?:how )?damaged property is valued|valuation',
     any: 'replacement|cash value|valued|valuation',
-    neutral: 'at',
   },
   spoilage: { name: 'spoilage(?: of perishable stock)?', any: 'spoil|perishable' },
   equipment_breakdown: { name: 'equipment breakdown(?: protection)?', any: 'breakdown' },
@@ -86,7 +74,6 @@ export const wordings: Readonly<Record<ItemId, Wording>> = {
   cyber: {
     name: 'cyber(?: (?:incident|liability))?',
     any: 'cyber|breach|hack|data compromise',
-    neutral: 'annual aggregate',
   },
 };
 
@@ -94,36 +81,19 @@ export const wordings: Readonly<Record<ItemId, Wording>> = {
 export const pattern = (source: string, flags = '') =>
   new RegExp(`(?<!\\w)(?:${source})(?!\\w)`, `i${flags}`);
 
-/** Plain punctuation does not count. A mark such as "*" or "[ ]" does: it may point to a footnote. */
-export const onlyWords = (text: string, allowed: ReadonlySet<string>) =>
-  text
-    .replace(/^\d{1,2}\. /, '') // the number of a clause
-    .split(/[\s.,:()/-]+/)
-    .filter(Boolean)
-    .every((word) => allowed.has(word.toLowerCase()));
-
-const words = (text: string) => new Set(text.split(' '));
-
-/** Allowed beside every item. A word such as "premium", "not" or "only" is left out on purpose. */
-export const neutral = words(
-  'a an are cover coverage covered covers for in insurance is limit limits of pay per the to up we will',
-);
-
-export const beforeName = new Set([...neutral, ...words('do more no not than')]);
-
-/** A heading made of these words says nothing more about the lines below it. */
-export const plainHeading = words(
-  'and business businessowners cover coverage coverages declarations i ii iii insurance liability limit limits of optional part policy property schedule section the your',
-);
-
-/** "Not covered" in so many words. */
-export const exclusion =
-  /\b(?:not (?:covered|included|insured|provided|purchased)|excluded|none|we do not (?:cover|insure))\b/i;
-export const inclusion = /\b(?:included|covered)\b/i;
-/** Covers we do not compare, and short names. They often stand between the items we do compare. */
+/** Covers we do not compare, and short names. A quote about one of them is not about our item. */
 export const otherCover =
-  /\b(?:building|outdoor signs?|money and securities|waiting period|(?:glass |wind(?:storm)? (?:and|or) hail )?deductible)\b/i;
-/** Anything that may mean "covered" or "not covered": enough to show, never enough to accept. */
-export const anyInclusion = /\b(?:included|covered|insured|provided|yes)\b/i;
-export const anyExclusion =
-  /\b(?:no|not|none|never|cannot|without|exclu\w+|declined|deleted|removed)\b|n't\b/i;
+  /\b(?:building|outdoor signs?|money and securities|waiting period|deductible)\b/i;
+
+/** "Covered" and "not covered" in any words. Only for finding them: the agent reads what they mean. */
+export const inclusion = /\b(?:included|covered|insured|provided|yes)\b/i;
+export const exclusion =
+  /\b(?:not (?:covered|included|insured|provided|purchased)|no longer|no|not|none|never|cannot|without|exclu\w+|declined)\b|n't\b/i;
+
+/** Words of an endorsement that changes or removes something. */
+export const change =
+  /\b(?:amend\w*|cancel\w*|change[ds]?|delet\w*|increased?|instead|no longer|now|reduc\w*|remov\w*|replaced|void)\b/i;
+
+/** Words that are not worth a note when nothing else is left in the line. */
+export const filler =
+  /^(?:(?:an?|are|at|cover(?:age|ed|s)?|for|in|insurance|is|limits?|of|pay|per|the|to|up|we|will)[\s.,:]*)+$/i;

@@ -40,6 +40,7 @@ export function findAmounts(text: string): Amount[] {
   const amounts: Amount[] = [];
   for (const match of text.matchAll(money)) {
     const [whole, digits = '', decimals = '', suffix = ''] = match;
+    if (decimals.length > 3 && !suffix) continue; // "$50.000" is not fifty dollars
     const dollars =
       Number(digits.replaceAll(',', '') + decimals) * (scale[suffix.toLowerCase()] ?? 1);
     amounts.push({

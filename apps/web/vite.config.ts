@@ -8,5 +8,5 @@ export default defineConfig({
   plugins: [react()],
   server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy },
   preview: { host: '127.0.0.1', strictPort: true, proxy, headers: securityHeaders },
-  test: { environment: 'jsdom', include: ['src/**/*.test.tsx', '*.test.ts'] },
+  test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}', '*.test.ts'] },
 });

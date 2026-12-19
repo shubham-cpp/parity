@@ -8,7 +8,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { routes } from '../routes';
 
 const fetchMock = vi.fn<typeof fetch>();
+const now = performance.now.bind(performance);
+let skipped = 0;
+/** An item takes no press in the moment after it appears. */
+const aMomentLater = () => {
+  skipped += 1000;
+};
 beforeEach(() => {
+  vi.spyOn(performance, 'now').mockImplementation(() => now() + skipped);
   vi.stubGlobal('fetch', fetchMock);
   Element.prototype.scrollIntoView = vi.fn(); // jsdom has no layout
 });
@@ -16,6 +23,7 @@ afterEach(() => {
   cleanup();
   fetchMock.mockReset();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function renderAt(path: string) {
@@ -32,11 +40,14 @@ const refusal = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message, requestId: 'r1' } }, { status });
 
 const pages = [
-  'Spoilage $50,000\nSpoiled stock needs a log.\nWater backup $25,000',
+  'Section I. Property\nSpoilage $50,000 NM 10\nSpoiled stock needs a log.\nWater backup $25,000',
   '<img src=x onerror=alert(1)>',
 ];
-const source = { page: 1, start: 0, end: 16 };
-const mention = { page: 1, start: 17, end: 43 };
+const at = (words: string) => {
+  const start = pages[0]?.indexOf(words) ?? 0;
+  return { page: 1, start, end: start + words.length };
+};
+const source = at('Spoilage $50,000');
 
 function statedValue(itemId: ItemId): Value {
   const item: CoverageItem = catalogue[itemId];
@@ -44,21 +55,23 @@ function statedValue(itemId: ItemId): Value {
   return { status: 'stated', value: item.type === 'included' ? true : 5_000_00 };
 }
 
-/** Every value is checked, apart from a look at spoilage, and its limit offered as water backup. */
+const plain = { failure: null, claimed: null, extra: [], named: true, mentions: [] };
+
+/** Every item has a value, apart from water backup: for that, the limit of spoilage was offered. */
 function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Origin): PolicyView {
   const refused: ExtractedItem = {
+    ...plain,
     value: { status: 'unknown' },
-    flag: 'wrong_item',
+    failure: 'wrong_item',
     claimed: { status: 'stated', value: 50_000_00 },
     source,
-    mentions: [],
   };
-  const look: ExtractedItem = {
+  const spoilage: ExtractedItem = {
+    ...plain,
     value: { status: 'stated', value: 50_000_00 },
-    flag: 'mentioned_elsewhere',
-    claimed: null,
     source,
-    mentions: [mention],
+    extra: ['NM 10'],
+    mentions: [{ ...at('Spoiled stock needs a log.'), mayChange: true }],
   };
   const items = Object.fromEntries(
     itemIds.map((itemId) => [
@@ -67,8 +80,8 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
         ...(itemId === 'water_backup'
           ? refused
           : itemId === 'spoilage'
-            ? look
-            : { value: statedValue(itemId), flag: null, claimed: null, source, mentions: [] }),
+            ? spoilage
+            : { ...plain, value: statedValue(itemId), source }),
         confirmed: confirmed[itemId]
           ? { value: confirmed[itemId], how: 'corrected', at: '2026-12-19T12:00:00.000Z' }
           : null,
@@ -82,7 +95,9 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
     origin: origin ?? { kind: 'recorded', because: 'no_key', model: 'some-model' },
     pages,
     items,
-    confirmedPolicy: null,
+    confirmedPolicy: itemIds.every((itemId) => confirmed[itemId])
+      ? (confirmed as PolicyView['confirmedPolicy'])
+      : null,
   };
 }
 
@@ -114,26 +129,87 @@ it.for<[string, Origin, string, RegExp]>([
   expect(screen.getByText(text)).toBeTruthy();
 });
 
-it('keeps values that are refused or need a look out of the group that is confirmed together', async () => {
+/** What the API answers when these items are confirmed, and the button that confirms the open one. */
+const saved = (...done: ItemId[]) => {
+  const values = Object.fromEntries(done.map((itemId) => [itemId, statedValue(itemId)]));
+  fetchMock.mockResolvedValueOnce(Response.json(policyView(values)));
+};
+/** An item is open, and the one before it is saved. */
+const opened = (itemId?: ItemId) =>
+  waitFor(() => {
+    expect(document.activeElement?.closest('li')?.id).toBe(itemId);
+    expect(document.querySelector('.ant-btn-loading')).toBeNull();
+  });
+const focused = () => document.activeElement?.textContent;
+
+it('confirms one item with the value it showed, and goes on to the next', async () => {
   await openPolicy();
-  const single = screen.getByRole('region', { name: 'Check one by one' });
-  expect(
-    within(single).getByRole('button', { name: /Water backup.*Unknown.*Failed/ }),
-  ).toBeTruthy();
-  expect(
-    within(single).getByRole('button', { name: /Spoilage.*\$50,000.*Needs a look/ }),
-  ).toBeTruthy();
-  fetchMock.mockResolvedValueOnce(Response.json(policyView()));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm these 16' }));
+  // The first one is open. There is no way to confirm several.
+  expect(document.querySelectorAll('[aria-expanded=true]')).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: /^Confirm/ })).toHaveLength(1);
+  saved('each_occurrence');
+  aMomentLater();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm $5,000' }));
+  await screen.findByRole('button', { name: /^Liability, each occurrence.*Corrected/ });
+  const value = { status: 'stated', value: 5_000_00 };
+  expect(sentBody(1)).toEqual({ itemId: 'each_occurrence', read: value, value });
+  expect(document.activeElement?.closest('li')?.id).toBe(itemIds[1]);
+  expect(focused()).toBe('Confirm $5,000');
+});
+
+it('does not take a second press for the item that has only just appeared', async () => {
+  await openPolicy();
+  aMomentLater();
+  saved('each_occurrence');
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await opened(itemIds[1]);
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await new Promise((resolve) => setTimeout(resolve, 50)); // a request would start a little later
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  aMomentLater();
+  saved('each_occurrence', 'general_aggregate');
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
   await waitFor(() => {
-    expect(sentBody(1)).toEqual({ action: 'confirm_checked' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 
-it('shows why a value was refused, marks its source, and does not fill it in', async () => {
+it('ignores the presses that a held key repeats', async () => {
   await openPolicy();
-  fireEvent.click(row(/Water backup/));
-  expect(screen.getByText(/does not name this item/)).toBeTruthy();
+  const confirm = screen.getByRole('button', { name: /^Confirm/ });
+  // `fireEvent` returns false when the press was stopped.
+  expect(fireEvent.keyDown(confirm, { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(confirm, { key: 'Enter' })).toBe(true);
+});
+
+it('returns to items that were skipped, and then says that the policy is done', async () => {
+  const [first, second, ...rest] = itemIds;
+  const last = rest.at(-1);
+  if (!first || !second || !last) throw new Error('Too few items');
+  const others = itemIds.filter((itemId) => itemId !== second && itemId !== last);
+  const values = Object.fromEntries(others.map((itemId) => [itemId, statedValue(itemId)]));
+  await openPolicy(policyView(values));
+  // Opened on the first one left. The agent goes to the last one instead.
+  expect(document.querySelector('.item-open')?.id).toBe(second);
+  fireEvent.click(row(new RegExp(`^${catalogue[last].label}`)));
+  aMomentLater();
+  saved(...others, last);
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await opened(second);
+  aMomentLater();
+  saved(...itemIds);
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await waitFor(() => {
+    expect(focused()).toBe('Policy confirmed');
+  });
+  expect(document.querySelector('.item-open')).toBeNull();
+});
+
+it('shows why a value was refused, marks its source, and needs a choice', async () => {
+  await openPolicy();
+  fireEvent.click(row(/^Water backup.*Unknown.*Refused/));
+  aMomentLater();
+  expect(screen.getByText(/names another cover and not this one/)).toBeTruthy();
   expect(screen.getByText('$50,000', { selector: 'strong' })).toBeTruthy();
   expect(document.querySelector('mark')?.textContent).toBe('Spoilage $50,000');
   expect(screen.getAllByRole<HTMLInputElement>('radio').some(({ checked }) => checked)).toBe(false);
@@ -156,14 +232,14 @@ it('shows why a value was refused, marks its source, and does not fill it in', a
   fetchMock.mockResolvedValueOnce(Response.json(policyView({ water_backup: value })));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   expect(
-    await screen.findByRole('button', { name: /Water backup.*\$25,000\.50.*Corrected/ }),
+    await screen.findByRole('button', { name: /^Water backup.*\$25,000\.50.*Corrected/ }),
   ).toBeTruthy();
-  expect(sentBody(1)).toEqual({ action: 'confirm_item', item: { itemId: 'water_backup', value } });
+  expect(sentBody(1)).toEqual({ itemId: 'water_backup', read: { status: 'unknown' }, value });
 });
 
 it('does not ask for an amount right after another answer was chosen', async () => {
   await openPolicy();
-  fireEvent.click(row(/Water backup/));
+  fireEvent.click(row(/^Water backup/));
   fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));
   await screen.findByRole('textbox');
   fetchMock.mockResolvedValueOnce(Response.json(policyView()));
@@ -171,19 +247,39 @@ it('does not ask for an amount right after another answer was chosen', async () 
   fireEvent.click(screen.getByRole('radio', { name: 'Not covered' }));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   await waitFor(() => {
-    expect(sentBody(1)).toMatchObject({ item: { value: { status: 'not_included' } } });
+    expect(sentBody(1)).toMatchObject({ value: { status: 'not_included' } });
   });
 });
 
-it('fills in a value that needs a look, and shows every other line about the item', async () => {
+it('shows a source in its place, with notes that help to look', async () => {
   await openPolicy();
   fireEvent.click(row(/^Spoilage ?\$/));
-  expect(screen.getByText(/Other lines in this policy mention this too/)).toBeTruthy();
-  expect((await screen.findByRole<HTMLInputElement>('textbox')).value).toBe('50,000');
-  const others = screen.getByRole('region', { name: 'Other lines that may be about this' });
-  expect(within(others).getByText('Spoiled stock needs a log.')).toBeTruthy();
-  fireEvent.click(within(others).getByRole('button', { name: 'Show in the text' }));
-  expect(document.querySelector('mark')?.textContent).toBe('Spoiled stock needs a log.');
+  const excerpt = screen.getByRole('figure');
+  expect(within(excerpt).getByText('Page 1, under “Section I. Property”')).toBeTruthy();
+  expect(excerpt.querySelector('mark')?.textContent).toBe('Spoilage $50,000');
+  expect(within(excerpt).getByText('Spoiled stock needs a log.')).toBeTruthy();
+  expect(screen.getByText('Also on this line: NM 10')).toBeTruthy();
+  expect(screen.getByText('May change this, page 1: “Spoiled stock needs a log.”')).toBeTruthy();
+  const confirm = screen.getByRole('button', { name: 'Confirm $50,000' });
+  const about = (confirm.getAttribute('aria-describedby') ?? '').split(' ');
+  expect(about.map((id) => document.getElementById(id)?.textContent).join()).toContain(
+    'Spoiled stock needs a log.',
+  );
+
+  screen.getByText('Read the other line about this').click();
+  fireEvent.click(screen.getByRole('button', { name: 'Show on page 1' }));
+  expect(document.querySelector('.sheets mark')?.textContent).toBe('Spoiled stock needs a log.');
+});
+
+it('opens a form to correct a value, also after it was confirmed', async () => {
+  await openPolicy(policyView({ spoilage: { status: 'stated', value: 7_00 } }));
+  fireEvent.click(row(/^Business income ?\D/));
+  expect(screen.queryByRole('radio')).toBeNull();
+  fireEvent.click(row(/^Spoilage ?\$7/));
+  expect(screen.queryByRole('button', { name: /^Confirm/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  expect((await screen.findByRole<HTMLInputElement>('textbox')).value).toBe('7');
+  expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'It states an amount' }));
 });
 
 it('says that a file without any item does not look like a policy', async () => {
@@ -191,7 +287,7 @@ it('says that a file without any item does not look like a policy', async () => 
   for (const itemId of itemIds) {
     Object.assign(view.items[itemId], {
       value: { status: 'unknown' },
-      flag: 'not_found',
+      failure: 'not_found',
       claimed: null,
       source: null,
       mentions: [],
@@ -203,11 +299,13 @@ it('says that a file without any item does not look like a policy', async () => 
   expect(screen.queryByRole('button', { name: /Not found/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Enter the values by hand' }));
   expect(screen.getAllByRole('button', { name: /Not found/ })).toHaveLength(itemIds.length);
+  expect(screen.getAllByRole('radio').length).toBeGreaterThan(0);
 });
 
 it('keeps what was typed when saving fails, and says why', async () => {
   await openPolicy();
   fireEvent.click(row(/^Contents/));
+  fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
   const amount = await screen.findByRole<HTMLInputElement>('textbox');
   fireEvent.change(amount, { target: { value: '7' } });
   fetchMock.mockResolvedValueOnce(refusal(503, 'SERVICE_UNAVAILABLE', 'Please try again shortly.'));
@@ -227,7 +325,8 @@ it('explains an ended demo, also when it ends while the page is open', async () 
   fetchMock.mockImplementation(() =>
     Promise.resolve(refusal(401, 'SESSION_ENDED', 'This demo has ended.')),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm these 16' }));
+  aMomentLater();
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
   await screen.findByRole('heading', { name: 'This demo has ended' });
   expect(screen.getByRole('link', { name: 'Start a new demo' }).getAttribute('href')).toBe(
     '/policies/new',

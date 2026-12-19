@@ -67,8 +67,9 @@ export class PoliciesController {
 
   @Patch(':id')
   @ApiOperation({
-    summary: 'Confirm one item, or every value that passed the source check',
-    description: 'Items that need a look or failed the check can only be confirmed one at a time.',
+    summary: 'Confirm one item, as it was read or with another value',
+    description:
+      'Nothing confirms several items at once. `read` is the read value that the agent saw. If it is not the stored one, the answer is 409 and nothing is confirmed.',
   })
   @ApiBody({ schema: openApiSchema(confirmRequestSchema) })
   @ApiOkResponse({ schema: openApiSchema(policyViewSchema) })

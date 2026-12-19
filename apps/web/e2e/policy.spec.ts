@@ -13,6 +13,11 @@ const read = async (page: Page, name: string) => {
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 };
 const row = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+const confirmed = (page: Page, count: number) =>
+  expect(page.getByText(`${count} of 18 values confirmed`)).toBeVisible();
+/** Waits as long as a person at least needs before an item that just appeared takes a press. */
+const look = (page: Page) => page.waitForTimeout(450);
+const openItem = (page: Page) => page.locator('.item-open');
 
 test('an agent reads the bakery policy, corrects it and confirms it', async ({
   page,
@@ -31,7 +36,7 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
 
   // Choosing a value marks its source in the text.
   await row(page, /^Spoilage \$/).click();
-  const mark = page.locator('mark');
+  const mark = page.locator('.sheets mark');
   await expect(mark).toContainText('$50,000');
   if (isMobile) {
     await page.getByRole('button', { name: 'Show in the text' }).click();
@@ -44,6 +49,7 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   }
 
   // A correction needs a valid amount, and the error belongs to the field.
+  await page.getByRole('button', { name: 'Correct' }).click();
   const amount = page.getByRole('textbox', { name: 'Amount in dollars' });
   await amount.fill('none');
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -53,9 +59,15 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(row(page, /^Spoilage \$45,000 Corrected/)).toBeVisible();
 
-  // The others follow together, and the correction stays.
-  await page.getByRole('button', { name: /^Confirm these \d+$/ }).click();
-  await expect(page.getByText('18 of 18 values confirmed')).toBeVisible();
+  // The others one by one: after the last one comes back what was skipped.
+  for (let count = 1; count < 18; count++) {
+    await confirmed(page, count);
+    await look(page);
+    await openItem(page)
+      .getByRole('button', { name: /^Confirm / })
+      .click();
+  }
+  await confirmed(page, 18);
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
   await expect(row(page, /^Spoilage \$45,000 Corrected/)).toBeVisible();
   await checkPage(page);
@@ -64,45 +76,84 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeVisible();
 });
 
-test('items without a source are decided one at a time, with the keyboard', async ({ page }) => {
-  await read(page, 'Fernhollow Books');
-  const single = page.getByRole('region', { name: 'Check one by one' });
-  const open = await single.getByRole('listitem').count();
-  expect(open).toBeGreaterThan(0);
-  await page.getByRole('button', { name: /^Confirm these \d+$/ }).click();
-  await expect(page.getByText(`${18 - open} of 18 values confirmed`)).toBeVisible();
-
-  // Confirming moves the focus to the next item, so this needs no mouse and no searching.
-  for (let left = open; left > 0; left--) {
-    const current = page.locator('.item-row:focus');
-    await expect(current).toHaveAttribute('aria-expanded', 'true');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Space'); // selects the first answer
-    await page.keyboard.press('ArrowUp'); // and wraps to the last: "I cannot tell"
-    await expect(page.getByRole('radio', { name: 'I cannot tell from this policy' })).toBeChecked();
-    if (left === open) await checkPage(page);
+test('an agent who agrees with every value presses Enter once for each', async ({ page }) => {
+  await read(page, 'Harbor Thistle Grill');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  for (let count = 0; count < 18; count++) {
+    await confirmed(page, count);
+    // All that the agent needs is on the screen: the value, its source, the notes and the button.
+    await expect(openItem(page).getByRole('button', { name: /^Confirm / })).toBeFocused();
+    for (const part of ['.item-row', '.excerpt', '.notes', '.ant-btn-primary']) {
+      const found = openItem(page).locator(part);
+      if (await found.count()) await expect(found).toBeInViewport({ ratio: 0.99 });
+    }
+    await look(page);
     await page.keyboard.press('Enter');
-    await expect(page.getByText(`${18 - left + 1} of 18 values confirmed`)).toBeVisible();
   }
-  await expect(single.getByText('Left unknown')).toHaveCount(open);
+  await confirmed(page, 18);
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
 });
 
-test('a value that needs a look is filled in, with every other line about the item', async ({
-  page,
-}) => {
+test('a held key and a double click confirm one item only', async ({ page }) => {
+  await read(page, 'Harbor Thistle Grill');
+  const confirm = openItem(page).getByRole('button', { name: /^Confirm / });
+  await confirm.focus();
+  await look(page);
+  // Without `up`, each further `down` is a repeat, as from a key that is held.
+  for (let time = 0; time < 12; time++) {
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(80);
+  }
+  await page.keyboard.up('Enter');
+  await confirmed(page, 1);
+
+  await confirm.dblclick();
+  await confirmed(page, 2);
+  await look(page);
+  await confirmed(page, 2);
+});
+
+test('items without a value need a choice, with the keyboard', async ({ page }) => {
+  await read(page, 'Fernhollow Books');
+  let chosen = 0;
+  for (let count = 0; count < 18; count++) {
+    await confirmed(page, count);
+    await look(page);
+    const confirm = openItem(page).getByRole('button', { name: /^Confirm \S/ });
+    if (await confirm.count()) {
+      await confirm.press('Enter');
+      continue;
+    }
+    // The focus is on the first answer, so this needs no mouse and no searching.
+    if (count > 0) await expect(openItem(page).getByRole('radio').first()).toBeFocused();
+    else await openItem(page).getByRole('radio').first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Choose what the policy says.')).toBeVisible();
+    if (chosen++ === 0) await checkPage(page);
+    await page.keyboard.press('Space'); // selects the first answer
+    await page.keyboard.press('ArrowUp'); // and wraps to the last: "I cannot tell"
+    await expect(page.getByRole('radio', { name: 'I cannot tell from this policy' })).toBeChecked();
+    await page.keyboard.press('Enter');
+  }
+  expect(chosen).toBeGreaterThan(0);
+  await expect(page.getByText('Left unknown')).toHaveCount(chosen);
+  await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
+});
+
+test('other lines about an item can be read and shown in the text', async ({ page }) => {
   await read(page, 'Harbor Thistle Grill');
   await row(page, /^Spoilage \$/).click();
-  await expect(page.getByRole('textbox', { name: 'Amount in dollars' })).not.toHaveValue('');
-  const others = page.getByRole('region', { name: 'Other lines that may be about this' });
-  const line = others.getByRole('figure').last();
-  await line.getByRole('button', { name: 'Show in the text' }).click();
-  await expect(page.locator('mark')).toBeInViewport();
-  const quoted = (await line.locator('blockquote').textContent()) ?? 'missing';
-  await expect(page.locator('mark')).toHaveText(quoted);
+  await expect(openItem(page).getByText(/^May change this, page \d/)).toBeVisible();
+  const others = openItem(page).locator('details');
+  await others.locator('summary').click();
+  const line = others.getByRole('listitem').last();
+  await line.getByRole('button', { name: /^Show on page/ }).click();
+  const mark = page.locator('.sheets mark');
+  await expect(mark).toBeInViewport();
+  await expect(mark).toHaveText((await line.locator('q').textContent()) ?? 'missing');
   await checkPage(page);
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-  await expect(page.getByText('1 of 18 values confirmed')).toBeVisible();
 });
 
 test('the demo takes its own samples as files, and says why it takes no others', async ({

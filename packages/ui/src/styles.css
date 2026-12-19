@@ -55,10 +55,6 @@ body {
   color: var(--bad);
 }
 
-.parity-status-look {
-  color: var(--accent);
-}
-
 .parity-status-unknown {
   color: var(--muted);
 }
