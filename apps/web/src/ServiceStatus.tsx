@@ -1,3 +1,4 @@
+import { ReloadOutlined } from '@ant-design/icons';
 import { StatusLabel } from '@parity/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from 'antd';
@@ -23,7 +24,12 @@ export function ServiceStatus() {
           <dd>{databaseStatus()}</dd>
         </div>
       </dl>
-      <Button loading={isFetching} onClick={() => void refetch()}>
+      {/* The spinner replaces the icon, so the button keeps its width. */}
+      <Button
+        icon={<ReloadOutlined aria-hidden />}
+        loading={isFetching}
+        onClick={() => void refetch()}
+      >
         Check again
       </Button>
     </section>

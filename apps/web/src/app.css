@@ -9,9 +9,10 @@
 
 main {
   flex: 1;
+  padding-top: clamp(1.5rem, 6vw, 4.5rem);
 }
 
-.parity main:focus-visible {
+:root main:focus-visible {
   outline: none;
 }
 
@@ -54,7 +55,7 @@ main {
 .hero {
   display: grid;
   gap: clamp(2rem, 5vw, 3.5rem);
-  padding-block: clamp(1.5rem, 6vw, 4.5rem) clamp(2.5rem, 6vw, 4.5rem);
+  padding-bottom: clamp(2.5rem, 6vw, 4.5rem);
 }
 
 .intro {
@@ -127,12 +128,17 @@ h2 {
 
 .steps {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: 1.5rem 2.5rem;
   margin-top: 1.5rem;
   padding: 0;
   list-style: none;
   counter-reset: step;
+}
+
+@media (min-width: 48rem) {
+  .steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 .steps li {
