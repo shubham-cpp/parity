@@ -54,12 +54,14 @@ export function ItemForm({ itemId, initial, saving, error, onConfirm }: Props) {
           name="amount"
           label={`Amount in ${unit}`}
           rules={[
-            {
+            ({ getFieldValue }) => ({
               validator: (_, text: string | undefined) =>
-                parseAmount(item, text) === undefined
+                // This field is still there for a moment after another answer was chosen. Pressing
+                // Enter in that moment must not ask for an amount.
+                getFieldValue('answer') === 'amount' && parseAmount(item, text) === undefined
                   ? Promise.reject(new Error(amountRule(item)))
                   : Promise.resolve(),
-            },
+            }),
           ]}
         >
           <Input

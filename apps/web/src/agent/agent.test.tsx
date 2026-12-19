@@ -154,6 +154,20 @@ it('shows why a value was refused, marks its source, and does not fill it in', a
   expect(sentBody(1)).toEqual({ action: 'confirm_item', item: { itemId: 'water_backup', value } });
 });
 
+it('does not ask for an amount right after another answer was chosen', async () => {
+  await openPolicy();
+  fireEvent.click(row(/Water backup/));
+  fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));
+  await screen.findByRole('textbox');
+  fetchMock.mockResolvedValueOnce(Response.json(policyView()));
+  // Both at once, as with quick keys: the amount field is still there when the form is sent.
+  fireEvent.click(screen.getByRole('radio', { name: 'Not covered' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => {
+    expect(sentBody(1)).toMatchObject({ item: { value: { status: 'not_included' } } });
+  });
+});
+
 it('fills in a value that needs a look, and shows every other line about the item', async () => {
   await openPolicy();
   fireEvent.click(row(/^Spoilage ?\$/));
