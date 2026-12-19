@@ -12,6 +12,8 @@ export default defineConfig(
     rules: {
       // Nest modules are classes whose whole content is the decorator.
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
+      // Allows `const { left, ...rest } = value` to leave a property out.
+      '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
     },
   },
