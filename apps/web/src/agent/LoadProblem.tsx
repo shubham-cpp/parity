@@ -41,6 +41,16 @@ export function LoadProblem({ what, policyId, query: { error, isFetching, refetc
       </PageMessage>
     );
   }
+  if (error instanceof RequestError && error.code === 'POLICY_NOT_READ') {
+    return (
+      <PageMessage title="This policy has not been read yet">
+        <p>
+          There are no values to compare so far.{' '}
+          <Link to={`/policies/${policyId}`}>Go to the policy</Link>.
+        </p>
+      </PageMessage>
+    );
+  }
   return (
     <PageMessage title={`The ${what} did not load`}>
       <p>{messageOf(error)}</p>

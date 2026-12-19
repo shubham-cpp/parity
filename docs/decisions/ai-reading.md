@@ -28,7 +28,31 @@ them while testing it. They say nothing about real policies. [Judging the model]
 the details.
 
 One attempt may take 30 seconds. Only an answer in the wrong form is asked for again, so a reading takes
-two attempts at most. The web app waits 90 seconds.
+two attempts at most.
+
+## While the AI reads
+
+`POST /policies` opens the PDF, stores the text of its pages and answers at once, without values. The agent
+can read the policy while `POST /policies/:id/reading` gets them. The page says what happens now and next,
+and that it usually takes 5 to 10 seconds: so did 28 of the 42 readings below, and none took more than 12.
+After 12 seconds it says that this one takes longer. There is no progress bar, because nothing tells us the
+progress.
+
+- **One reading at a time.** The request sets `readingUntil`, 75 seconds ahead, in one database operation
+  that works only if no other reading has that time. Only then does it use up a live reading and call the
+  model. A second tab, or the page after a reload, is told `reading` and asks again every 2 seconds.
+- **Nothing runs after the reply**, because a serverless function may stop then. If the server stops in the
+  middle, `readingUntil` passes and the policy becomes `failed`. A reading that ends after its time stores
+  nothing.
+- **A failed reading starts again only when the agent asks**, and counts as another live reading.
+- **A recorded result never looks like a reading that runs.** When no live reading can start, `POST /policies`
+  returns the recorded values itself. When one was started and fails, the recorded values follow with
+  their label.
+- **Without values nothing can be confirmed or compared.** Those requests get `POLICY_NOT_READ`.
+- **The page does not move when the values arrive.** Rows and texts keep their height. The first item opens
+  and gets the focus only if the agent has done nothing on the page. Otherwise a button says that the
+  values are ready. We cannot notice someone who reads with a screen reader without pressing a key that
+  reaches the page.
 
 ## What code checks
 
@@ -144,8 +168,8 @@ tests use it.
   memory after its first read. The memory limit covers JavaScript objects and not raw buffers: a crafted
   1.8 MB file that expands to 900 MB still ended a server with 2 GB. Put a stronger boundary around the
   parser, such as a process with its own memory limit, before setting `ALLOW_ANY_PDF` on a public server.
-- **One demo has 40 readings and 10 files of its own.** A file that could not be read gives its place back
-  but counts as a reading. Samples take no place, so all of them can be opened.
+- **One demo can open 40 PDFs and keep 10 files of its own.** A file that cannot be opened takes no place
+  but counts as opened. Samples take no place, so all of them can be opened.
 - **Counters are in MongoDB**, because every serverless instance has its own memory. Checking and counting
   are one operation, so simultaneous requests cannot pass the limit together.
 - **New demos are limited for everyone together, per hour.** The visitor's address is not reliable behind

@@ -1,7 +1,12 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { DynamicModule, Type } from '@nestjs/common';
-import { policyViewSchema, type PolicyView } from '@parity/contracts';
+import {
+  policyViewSchema,
+  readPolicySchema,
+  type PolicyView,
+  type ReadPolicy,
+} from '@parity/contracts';
 import type { Carrier } from '@parity/carriers';
 import { itemIds } from '@parity/coverage';
 import request from 'supertest';
@@ -37,6 +42,13 @@ export class Visitor {
     return visitor;
   }
 
+  /** The same visitor at another server. */
+  on(app: NestExpressApplication): Visitor {
+    const visitor = new Visitor(app);
+    visitor.cookie = this.cookie;
+    return visitor;
+  }
+
   startDemo = () => this.send('post', 'demo').on('response', this.keepCookie);
   get = (path: string) => this.send('get', path);
   post = (path: string, body: object) => this.send('post', path).send(body);
@@ -49,9 +61,18 @@ export class Visitor {
       contentType: 'application/pdf',
     });
 
-  async addSample(sampleId: string): Promise<PolicyView> {
+  async openSample(sampleId: string): Promise<PolicyView> {
     const response = await this.post('policies', { sampleId }).expect(201);
     return policyViewSchema.parse(response.body);
+  }
+
+  read = (id: string) => this.send('post', `policies/${id}/reading`);
+
+  /** Opens a sample and waits for its values, as the web app does. */
+  async addSample(sampleId: string): Promise<ReadPolicy> {
+    const policy = await this.openSample(sampleId);
+    if (policy.state === 'read') return policy;
+    return readPolicySchema.parse((await this.read(policy.id).expect(200)).body);
   }
 
   /** Confirms every value as it was read, except the ones given here. Returns the policy id. */

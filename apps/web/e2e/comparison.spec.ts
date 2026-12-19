@@ -1,4 +1,4 @@
-import type { PolicyView } from '@parity/contracts';
+import type { PolicyView, ReadPolicy } from '@parity/contracts';
 import { expect, test, type Page } from '@playwright/test';
 import { checkPage, watchCsp } from './page-checks.ts';
 
@@ -8,7 +8,7 @@ test.beforeEach(({ page }) => watchCsp(page));
 async function confirmedPolicy(page: Page, sampleId: string) {
   await page.request.post('/api/v1/demo');
   const reply = await page.request.post('/api/v1/policies', { data: { sampleId } });
-  const { id, items } = (await reply.json()) as PolicyView;
+  const { id, items } = (await reply.json()) as ReadPolicy;
   for (const [itemId, { value }] of Object.entries(items)) {
     const data = { itemId, read: value, value };
     expect((await page.request.patch(`/api/v1/policies/${id}`, { data })).ok()).toBe(true);

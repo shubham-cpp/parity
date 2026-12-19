@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -42,8 +43,9 @@ export class PoliciesController {
   // In memory only: the PDF is read and then forgotten.
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: pdfLimits.bytes, files: 1 } }))
   @ApiOperation({
-    summary: 'Read a policy: a sample, or an uploaded PDF in the field `file`',
-    description: 'A PDF that this demo has read already is returned as it is.',
+    summary: 'Open a policy: a sample, or an uploaded PDF in the field `file`',
+    description:
+      'Returns the page text at once. A policy that is `unread` gets its values from `POST /policies/:id/reading`. A PDF that this demo has already is returned as it is.',
   })
   @ApiConsumes('application/json', 'multipart/form-data')
   @ApiBody({ schema: openApiSchema(pickSampleSchema) })
@@ -63,6 +65,18 @@ export class PoliciesController {
   @ApiOkResponse({ schema: openApiSchema(policyViewSchema) })
   get(@CurrentWorkspace() workspace: Workspace, @Param('id') id: string): Promise<PolicyView> {
     return this.policies.get(workspace, id);
+  }
+
+  @Post(':id/reading')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Read the values with the AI, and answer when that is done',
+    description:
+      'Also tries a `failed` reading again. While another request reads the policy, the answer comes at once with the state `reading`: ask for the policy again until that changes.',
+  })
+  @ApiOkResponse({ schema: openApiSchema(policyViewSchema) })
+  read(@CurrentWorkspace() workspace: Workspace, @Param('id') id: string): Promise<PolicyView> {
+    return this.policies.read(workspace, id);
   }
 
   @Patch(':id')

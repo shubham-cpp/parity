@@ -22,6 +22,11 @@ import { PolicyReading } from './policy-reading.js';
 const UPLOADS_PER_WORKSPACE = 10;
 /** Counts failures too, so that nobody can keep the server busy with files that cannot be read. */
 const READINGS_PER_WORKSPACE = 40;
+/**
+ * How long one request has a policy to itself. A reading takes two attempts of 30 seconds at most. If
+ * the server stops in the middle, this is also how long the agent waits before trying again.
+ */
+const READING_MS = 75_000;
 
 const pdfMessages: Record<PdfProblem, string> = {
   not_pdf: 'This file is not a PDF.',
@@ -45,6 +50,7 @@ export class PoliciesService {
     private readonly reading: PolicyReading,
   ) {}
 
+  /** Opens a policy. `read` gets its values, unless they are stored already. */
   async addSample(workspace: Workspace, sampleId: string): Promise<PolicyView> {
     const sample = samples.find(({ id }) => id === sampleId);
     if (!sample) throw new NotFoundException('There is no such sample');
@@ -67,8 +73,8 @@ export class PoliciesService {
         );
       }
       return await (sample
-        ? this.readSample(workspace, sample)
-        : this.readUpload(workspace, pdf, hash));
+        ? this.openSample(workspace, sample)
+        : this.openUpload(workspace, pdf, hash));
     } catch (error) {
       if (error instanceof mongo.MongoServerError && error.code === 11000) {
         // Another request of this visitor stored the same PDF first.
@@ -85,14 +91,14 @@ export class PoliciesService {
     }
   }
 
-  private async readSample(workspace: Workspace, sample: Sample): Promise<PolicyView> {
+  private async openSample(workspace: Workspace, sample: Sample): Promise<PolicyView> {
     await this.takeReading(workspace);
     const pages = await this.pageText.ofSample(sample);
-    const reading = await this.reading.read(workspace._id.toString(), pages, sample);
+    const reading = await this.reading.withoutLive(workspace._id.toString(), pages, sample);
     return this.store(workspace, sample.sha256, { title: sample.insured, pages, ...reading });
   }
 
-  private async readUpload(
+  private async openUpload(
     workspace: Workspace,
     pdf: Uint8Array,
     hash: string,
@@ -105,11 +111,12 @@ export class PoliciesService {
     );
     if (await this.limits.isUsedUp(uploads, UPLOADS_PER_WORKSPACE)) throw full;
     const pages = await this.pageText.ofUpload(pdf, () => this.takeReading(workspace));
-    const reading = await this.reading.read(workspace._id.toString(), pages);
-    // Only now, so that files which are still being read do not make the demo look full.
+    // Says now that nothing can read this file, and not after it was stored.
+    await this.reading.withoutLive(workspace._id.toString(), pages);
+    // Only now, so that a file which cannot be opened takes no place.
     if (!(await this.limits.take(uploads, UPLOADS_PER_WORKSPACE))) throw full;
     try {
-      return await this.store(workspace, hash, { title: 'Uploaded policy', pages, ...reading });
+      return await this.store(workspace, hash, { title: 'Uploaded policy', pages });
     } catch (error) {
       await this.limits.giveBack(uploads);
       throw error;
@@ -149,9 +156,43 @@ export class PoliciesService {
     return viewOf(await this.find(workspace, id));
   }
 
+  /**
+   * Reads a policy that has no values yet. Of requests that arrive together only one does it, and the
+   * others are told that it is being read. All the work is done before the reply, because a serverless
+   * function may stop right after it.
+   */
+  async read(workspace: Workspace, id: string): Promise<PolicyView> {
+    await this.find(workspace, id);
+    const readingUntil = new Date(Date.now() + READING_MS);
+    const policy = await this.policies
+      .findOneAndUpdate(
+        {
+          ...ownedBy(workspace, id),
+          extracted: { $exists: false },
+          readingUntil: { $not: { $gt: new Date() } }, // missing, or over
+        },
+        { $set: { readingUntil } },
+      )
+      .lean<StoredPolicy>();
+    if (policy) {
+      // A reading that took too long may not touch the one that came after it.
+      const mine = { ...ownedBy(workspace, id), readingUntil };
+      const sample = samples.find(({ sha256 }) => sha256 === policy.sha256);
+      try {
+        const reading = await this.reading.read(workspace._id.toString(), policy.pages, sample);
+        await this.policies.updateOne(mine, { $set: reading });
+      } catch (error) {
+        await this.policies.updateOne(mine, { $set: { readingUntil: new Date() } });
+        throw error;
+      }
+    }
+    return this.get(workspace, id);
+  }
+
   async confirm(workspace: Workspace, id: string, request: ConfirmRequest): Promise<PolicyView> {
     const { itemId, read, value } = request;
     const { extracted } = await this.find(workspace, id);
+    if (!extracted) throw notRead();
     const stored = extracted[itemId].value;
     if (!isDeepStrictEqual(read, stored)) {
       throw new ApiException(
@@ -181,6 +222,7 @@ export class PoliciesService {
     const policy = await this.find(workspace, id);
     const current = confirmedPolicy(policy);
     if (current) return { policy, current };
+    if (!policy.extracted) throw notRead();
     throw new ApiException(
       409,
       'POLICY_NOT_CONFIRMED',
@@ -198,6 +240,13 @@ export class PoliciesService {
   }
 }
 
+const notRead = () =>
+  new ApiException(
+    409,
+    'POLICY_NOT_READ',
+    'This policy has not been read yet. Open it, wait for its values and confirm them first.',
+  );
+
 const ownedBy = (workspace: Workspace, id: string) => ({ _id: id, workspaceId: workspace._id });
 
 /** The policy as the agent confirmed it. Null while any item is still open. */
@@ -208,7 +257,12 @@ export function confirmedPolicy({ confirmed }: Pick<StoredPolicy, 'confirmed'>):
 }
 
 function viewOf(policy: StoredPolicy): PolicyView {
-  const { _id, title, expiresAt, origin, pages, extracted, confirmed } = policy;
+  const { _id, title, expiresAt, origin, pages, extracted, confirmed, readingUntil } = policy;
+  const opened = { id: _id.toString(), title, expiresAt: expiresAt.toISOString(), pages };
+  if (!origin || !extracted) {
+    if (!readingUntil) return { ...opened, state: 'unread' };
+    return { ...opened, state: readingUntil > new Date() ? 'reading' : 'failed' };
+  }
   const items = Object.fromEntries(
     itemIds.map((itemId) => [
       itemId,
@@ -216,11 +270,9 @@ function viewOf(policy: StoredPolicy): PolicyView {
     ]),
   ) as PolicyItems;
   return {
-    id: _id.toString(),
-    title,
-    expiresAt: expiresAt.toISOString(),
+    ...opened,
+    state: 'read',
     origin,
-    pages,
     items,
     confirmedPolicy: confirmedPolicy(policy),
   };

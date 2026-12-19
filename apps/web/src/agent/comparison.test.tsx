@@ -385,6 +385,7 @@ describe('the form', () => {
 
 it.each([
   [409, 'POLICY_NOT_CONFIRMED', 'Confirm the policy first'],
+  [409, 'POLICY_NOT_READ', 'This policy has not been read yet'],
   [401, 'SESSION_ENDED', 'This demo has ended'],
 ])('explains a %i instead of an empty page', async (status, code, title) => {
   for (const path of ['questions', 'quotes', 'quotes/northgale']) {

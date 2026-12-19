@@ -116,6 +116,27 @@ main:has(.page-head) {
 
 /* Checking a policy */
 
+/* As high as its longest usual text, so that the page does not move when the values arrive. */
+.page-head .origin {
+  min-height: 9.25rem;
+}
+
+.origin-failed {
+  border-color: var(--bad);
+}
+
+:root .origin-failed strong {
+  color: var(--bad);
+}
+
+.origin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.75rem;
+}
+
 .origin {
   margin-top: 1.25rem;
   padding: 0.75rem 1rem;
@@ -137,6 +158,49 @@ main:has(.page-head) {
   align-content: start;
   gap: 2.5rem;
   min-width: 0;
+}
+
+/* Also as high while waiting as afterwards. */
+.check-head {
+  display: grid;
+  align-content: start;
+  gap: 2.5rem;
+  min-height: 11.75rem;
+}
+
+.what-happens {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.what-happens [aria-current] {
+  font-weight: 650;
+}
+
+.to-text {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+@media (min-width: 48rem) {
+  .page-head .origin {
+    min-height: 6.5rem;
+  }
+
+  .check-head {
+    min-height: 9.75rem;
+  }
+}
+
+/* Within reach wherever the agent is on the page. */
+.values-ready {
+  position: sticky;
+  bottom: 1rem;
+  width: fit-content;
+  margin: 0 auto 1rem;
 }
 
 .progress progress {
@@ -186,7 +250,7 @@ main:has(.page-head) {
 }
 
 .items {
-  margin: 1rem 0 0;
+  margin: -1.5rem 0 0;
   padding: 0;
   list-style: none;
   border-top: 2px solid var(--ink);
@@ -218,7 +282,30 @@ main:has(.page-head) {
   cursor: pointer;
 }
 
-.item-row:hover,
+.item-waiting {
+  cursor: default;
+}
+
+.item-blank {
+  display: inline-block;
+  width: 4.5rem;
+  height: 0.625rem;
+  background: var(--line);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .item-blank {
+    animation: wait 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes wait {
+  to {
+    opacity: 0.35;
+  }
+}
+
+button.item-row:hover,
 .item-open {
   background: var(--surface);
 }
@@ -462,6 +549,7 @@ main:has(.page-head) {
   }
 
   /* The text is beside the item, and the focus stays in the list. */
+  .to-text,
   .back-to-item {
     display: none;
   }
@@ -1205,6 +1293,11 @@ main:has(.page-head) {
 
 /* On a small phone the source, the notes and the form's button have to fit on one screen. */
 @media (max-width: 30rem) {
+  /* One width for every value, so that a label has as many lines before its value arrives. */
+  .item-row {
+    grid-template-columns: 1fr 6rem 1rem;
+  }
+
   .item-panel:not([hidden]),
   .item-about,
   .item-panel .answers {

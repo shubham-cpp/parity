@@ -34,15 +34,27 @@ export class PolicyReading {
 
   async read(workspaceId: string, pages: string[], sample?: Sample): Promise<Reading> {
     const live = await this.readLive(workspaceId, pages);
-    if (typeof live !== 'string') return live;
-    if (!sample) {
-      throw new ApiException(
-        503,
-        'NO_READER',
-        'This policy cannot be read right now, and only the sample policies have a stored result. Try again later, or use a sample.',
-      );
-    }
-    return recorded(sample, pages, live);
+    return typeof live === 'string' ? recorded(live, pages, sample) : live;
+  }
+
+  /**
+   * The stored result when no live reading can start, so that nobody waits for one. Null when one can.
+   * Only `read` uses up a live reading.
+   */
+  async withoutLive(
+    workspaceId: string,
+    pages: string[],
+    sample?: Sample,
+  ): Promise<Reading | null> {
+    const { limits, env } = this;
+    let because: WhyNotLive;
+    if (!this.reader) because = 'no_key';
+    else if (await limits.isUsedUp(`live:${workspaceId}`, env.LIVE_READINGS_PER_WORKSPACE))
+      because = 'workspace_limit';
+    else if (await limits.isUsedUp(`live:${today()}`, env.LIVE_READINGS_PER_DAY))
+      because = 'daily_limit';
+    else return null;
+    return recorded(because, pages, sample);
   }
 
   /** A reading, or the reason why there is none. */
@@ -65,7 +77,15 @@ export class PolicyReading {
   }
 }
 
-function recorded({ id, recording }: Sample, pages: string[], because: WhyNotLive): Reading {
+function recorded(because: WhyNotLive, pages: string[], sample?: Sample): Reading {
+  if (!sample) {
+    throw new ApiException(
+      503,
+      'NO_READER',
+      'This policy cannot be read right now, and only the sample policies have a stored result. Try again later, or use a sample.',
+    );
+  }
+  const { id, recording } = sample;
   const extracted = extractFrom(recording.output, pages);
   if (!extracted) throw new Error(`The recorded result of ${id} is not valid`);
   return { origin: { kind: 'recorded', because, model: recording.model }, extracted };

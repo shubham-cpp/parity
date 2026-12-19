@@ -1,19 +1,24 @@
-import type { ConfirmRequest, PolicyView } from '@parity/contracts';
+import type { ConfirmRequest, PolicyView, ReadPolicy } from '@parity/contracts';
 import { catalogue, itemIds, type ItemId } from '@parity/coverage';
-import { StatusLabel } from '@parity/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Button } from 'antd';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { confirmPolicy, getPolicy, messageOf, sessionEnded } from '../api';
+import { confirmPolicy, getPolicy, messageOf, RequestError, sessionEnded } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
-import { ItemRow } from './ItemRow';
 import { LoadProblem } from './LoadProblem';
 import { PolicyText, type Shown } from './PolicyText';
 import { retry } from './queries';
 import { Steps } from './Steps';
+import { useIsBusy } from './useIsBusy';
+import { useReading, type Reading } from './useReading';
+import { Values } from './Values';
+import { WaitingItems } from './WaitingItems';
 import { originText } from './wording';
+
+/** How often to ask for a reading that another request does. */
+const ASK_AGAIN_MS = 2_000;
 
 export function PolicyPage() {
   const { id = '' } = useParams();
@@ -21,42 +26,56 @@ export function PolicyPage() {
     queryKey: ['policy', id],
     queryFn: (context) => getPolicy(id, context),
     retry,
+    refetchInterval: ({ state }) => state.data?.state === 'reading' && ASK_AGAIN_MS,
   });
 
-  if (policy.data && !sessionEnded(policy.error))
-    return <PolicyCheck key={id} policy={policy.data} />;
+  const { data, error } = policy;
+  const isGone = sessionEnded(error) || (error instanceof RequestError && error.status === 404);
+  if (data && !isGone) return <PolicyCheck key={id} policy={data} query={policy} />;
   if (policy.isPending) return <PageLoading />;
   return <LoadProblem what="policy" policyId={id} query={policy} />;
 }
 
 const deletedAt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 
-function PolicyCheck({ policy }: { policy: PolicyView }) {
-  const { items, origin, pages } = policy;
+/** The open item, its source in the text, and where the focus goes next. */
+interface Open {
+  itemId: ItemId | null;
+  shown: Shown | null;
+  goTo?: 'item' | 'done' | undefined;
+  /** The values came while the agent was busy with the page, so nothing was opened. */
+  late?: true;
+}
+
+const isOpen = ({ items }: ReadPolicy, itemId: ItemId) => items[itemId].confirmed === null;
+
+function openAt({ items }: ReadPolicy, itemId: ItemId | null, goTo?: Open['goTo']): Open {
+  const source = itemId && items[itemId].source;
+  return { itemId, shown: source ? { source, jump: false } : null, goTo };
+}
+
+interface Props {
+  policy: PolicyView;
+  query: Pick<UseQueryResult, 'isError' | 'isPaused'>;
+}
+
+/** The text beside the values. While there are none, it shows what is being looked for. */
+function PolicyCheck({ policy, query }: Props) {
+  const read = policy.state === 'read' ? policy : null;
   const queryClient = useQueryClient();
-  const isOpen = (itemId: ItemId) => items[itemId].confirmed === null;
-  const left = itemIds.filter(isOpen).length;
-  const nothingFound = itemIds.every((itemId) => items[itemId].failure === 'not_found');
-  const [byHand, setByHand] = useState(false);
-  const askFirst = nothingFound && left === itemIds.length && !byHand;
+  const reading = useReading(policy, query);
 
   // A review links here when the current policy's own value is unknown.
   const { hash } = useLocation();
   const asked = itemIds.find((itemId) => hash === `#${itemId}`);
-  const [openId, setOpenId] = useState<ItemId | null>(() => asked ?? itemIds.find(isOpen) ?? null);
-  const [shown, setShown] = useState<Shown | null>(() => sourceOf(openId));
-  /** Where to go once it is on the page: an item, or the message that all is done. */
-  const goTo = useRef<ItemId | 'done' | null>(asked ?? null);
-
-  function sourceOf(itemId: ItemId | null): Shown | null {
-    const source = itemId && items[itemId].source;
-    return source ? { source, jump: false } : null;
+  const first = read && (asked ?? itemIds.find((itemId) => isOpen(read, itemId)) ?? null);
+  const [open, setOpen] = useState(() => read && openAt(read, first, asked && 'item'));
+  const [isBusy, setIsBusy] = useIsBusy(!read);
+  // The values have just come. Nothing moves under the hands of an agent who is already at work.
+  if (read && !open) {
+    setOpen(isBusy ? { itemId: null, shown: null, late: true } : openAt(read, first, 'item'));
   }
-
-  function open(itemId: ItemId | null) {
-    setOpenId(itemId);
-    setShown(sourceOf(itemId));
-  }
+  const openId = open?.itemId ?? null;
 
   const confirm = useMutation({
     mutationFn: (change: ConfirmRequest) => confirmPolicy(policy.id, change),
@@ -64,11 +83,10 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
       queryClient.setQueryData(['policy', policy.id], updated);
       // The next item that is still open, and after the last one those that were skipped.
       const after = itemIds.indexOf(itemId) + 1;
-      const next = [...itemIds.slice(after), ...itemIds.slice(0, after)].find(
-        (candidate) => updated.items[candidate].confirmed === null,
+      const next = [...itemIds.slice(after), ...itemIds.slice(0, after)].find((candidate) =>
+        isOpen(updated, candidate),
       );
-      open(next ?? null);
-      goTo.current = next ?? 'done';
+      setOpen(openAt(updated, next ?? null, next ? 'item' : 'done'));
     },
     onError: (error) => {
       // Reading the policy again brings up the page for an ended demo.
@@ -79,122 +97,68 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
   });
 
   // After every render, because the saved policy can arrive one render later than the rest.
+  const wentTo = useRef<Open>(null);
   useEffect(() => {
-    const target = goTo.current && document.getElementById(goTo.current);
+    if (!open?.goTo || wentTo.current === open) return;
+    const target = document.getElementById(open.goTo === 'done' ? 'done' : (open.itemId ?? ''));
     if (!target) return;
-    goTo.current = null;
+    wentTo.current = open;
     target.scrollIntoView({ block: 'start' });
     // An item's Confirm button, or its first answer when there is nothing to accept.
     const control = target.querySelector<HTMLElement>('[data-first], input[type=radio]');
     (control ?? target).focus({ preventScroll: true });
   });
 
-  function backToItem() {
-    document.getElementById(`${openId}-row`)?.focus();
-  }
-
-  const about = originText(origin);
   return (
     <>
       <title>{`${policy.title} | Parity`}</title>
-      <Steps policyId={policy.id} current="policy" confirmed={policy.confirmedPolicy !== null} />
+      <Steps policyId={policy.id} current="policy" confirmed={Boolean(read?.confirmedPolicy)} />
       <header className="page-head">
         <p className="crumb">
           <Link to="/policies/new">All sample policies</Link>
         </p>
         <PageTitle className="page-title">{policy.title}</PageTitle>
-        <div className="origin">
-          <strong>{about.title}</strong>
-          <p>{about.text}</p>
-        </div>
+        <About
+          {...(read ? originText(read.origin) : reading)}
+          onRetry={
+            reading.phase === 'failed'
+              ? () => {
+                  reading.retry();
+                  setIsBusy(false);
+                  document.getElementById('values')?.focus(); // the button goes away
+                }
+              : undefined
+          }
+        />
       </header>
 
       <div className="check">
         <div className="check-items">
-          {askFirst ? (
-            <section className="nothing" aria-labelledby="nothing">
-              <h2 id="nothing" className="section-title">
-                This does not look like a policy
-              </h2>
-              <p>
-                The AI found none of the {itemIds.length} items in this file. It may be something
-                else, such as a lease, a certificate or an offer.
-              </p>
-              <p>
-                <Link to="/policies/new">Choose another file</Link>
-              </p>
-              <Button
-                onClick={() => {
-                  setByHand(true);
-                  goTo.current = openId;
-                }}
-              >
-                Enter the values by hand
-              </Button>
-            </section>
+          {read ? (
+            <Values
+              policy={read}
+              openId={openId}
+              saving={confirm.isPending}
+              failed={
+                confirm.isError
+                  ? { itemId: confirm.variables.itemId, message: messageOf(confirm.error) }
+                  : undefined
+              }
+              onByHand={() => {
+                setOpen(openAt(read, first, 'item'));
+              }}
+              onToggle={(itemId) => {
+                setOpen(openAt(read, openId === itemId ? null : itemId));
+              }}
+              onShowInText={(source) => {
+                setOpen({ itemId: openId, shown: { source, jump: true } });
+              }}
+              onConfirm={(itemId, value) => {
+                confirm.mutate({ itemId, read: read.items[itemId].value, value });
+              }}
+            />
           ) : (
-            <>
-              <div className="progress">
-                <p role="status">
-                  <strong>{itemIds.length - left}</strong> of {itemIds.length} values confirmed
-                </p>
-                <progress max={itemIds.length} value={itemIds.length - left} aria-hidden />
-              </div>
-
-              {policy.confirmedPolicy && (
-                <section className="done" aria-labelledby="done">
-                  <h2 id="done" tabIndex={-1} className="section-title">
-                    <StatusLabel tone="good">Policy confirmed</StatusLabel>
-                  </h2>
-                  <p>
-                    Only these confirmed values count as the current policy. You can still change
-                    them. Next, answer one form for all carriers.
-                  </p>
-                  <p>
-                    <Link to={`/policies/${policy.id}/questions`} className="cta">
-                      Answer the questions
-                    </Link>
-                  </p>
-                </section>
-              )}
-
-              <section aria-labelledby="values">
-                <h2 id="values" className="section-title">
-                  Check each value
-                </h2>
-                <p className="section-note">
-                  The AI suggests these values. Compare each one with the marked line and what
-                  stands around it.
-                </p>
-                <ul className="items" onKeyDown={ignoreHeldEnter}>
-                  {itemIds.map((itemId) => (
-                    <ItemRow
-                      key={itemId}
-                      itemId={itemId}
-                      item={items[itemId]}
-                      pages={pages}
-                      open={openId === itemId}
-                      saving={confirm.isPending}
-                      error={
-                        confirm.isError && confirm.variables.itemId === itemId
-                          ? messageOf(confirm.error)
-                          : undefined
-                      }
-                      onToggle={() => {
-                        open(openId === itemId ? null : itemId);
-                      }}
-                      onShowInText={(source) => {
-                        setShown({ source, jump: true });
-                      }}
-                      onConfirm={(value) => {
-                        const change = { itemId, read: items[itemId].value, value };
-                        confirm.mutate(change);
-                      }}
-                    />
-                  ))}
-                </ul>
-              </section>
-            </>
+            <WaitingItems isReading={reading.phase !== 'failed'} />
           )}
           <p className="section-note">
             This demo is deleted on {deletedAt.format(new Date(policy.expiresAt))}. The PDF itself
@@ -203,17 +167,71 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
         </div>
 
         <PolicyText
-          pages={pages}
-          shown={shown}
+          pages={policy.pages}
+          shown={open?.shown ?? null}
           itemLabel={openId && catalogue[openId].label}
-          onBack={backToItem}
+          onBack={() => {
+            document.getElementById(`${openId}-row`)?.focus();
+          }}
         />
       </div>
+      {read && open?.late && (
+        <p className="values-ready">
+          <Button
+            type="primary"
+            onClick={() => {
+              setOpen(openAt(read, first, 'item'));
+            }}
+          >
+            The values are ready. Check them
+          </Button>
+        </p>
+      )}
+      <Announcement reading={reading} />
     </>
   );
 }
 
-/** A key that is held down repeats itself, and would confirm one item after the other. */
-function ignoreHeldEnter(event: KeyboardEvent) {
-  if (event.repeat && event.key === 'Enter') event.preventDefault();
+interface AboutProps {
+  title: string;
+  text: string;
+  onRetry: (() => void) | undefined;
+}
+
+/** Where the values come from, or what happens while there are none. */
+function About({ title, text, onRetry }: AboutProps) {
+  return (
+    <div className={onRetry ? 'origin origin-failed' : 'origin'}>
+      <strong>{title}</strong>
+      <p>{text}</p>
+      {onRetry && (
+        <p className="origin-actions">
+          <Button type="primary" onClick={onRetry}>
+            Try again
+          </Button>
+          <Link to="/policies/new">Choose another policy</Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Tells a screen reader once when the reading starts, takes long and ends. */
+function Announcement({ reading: { phase, title, text } }: { reading: Reading }) {
+  const [waited] = useState(phase !== 'read');
+  const [isThere, setIsThere] = useState(false);
+  useEffect(() => {
+    // Only a change inside an element that was there before is read out.
+    const timer = setTimeout(() => {
+      setIsThere(true);
+    }, 100);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []);
+  return (
+    <p className="visually-hidden" role="status">
+      {waited && isThere && `${title}. ${text}`}
+    </p>
+  );
 }

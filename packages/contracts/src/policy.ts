@@ -90,14 +90,28 @@ export type PolicyItems = {
   [I in ItemId]: ExtractedItem<I> & { confirmed: Confirmed<I> | null };
 };
 
-/** `GET /policies/:id` */
-export const policyViewSchema = z.strictObject({
+const openedShape = {
   id: z.string(),
   title: z.string(),
   expiresAt: z.iso.datetime(),
-  origin: originSchema,
   /** The text of each page. It is untrusted: show it as text, never as HTML. */
   pages: z.array(z.string()),
+};
+
+/** The PDF was opened, but there are no values yet, so there is nothing to confirm either. */
+const waitingPolicySchema = z.strictObject({
+  ...openedShape,
+  /**
+   * `failed` covers a reading that gave no result and one that was cut off. Both can be tried again
+   * with `POST /policies/:id/reading`, which is also how an `unread` policy is read.
+   */
+  state: z.enum(['unread', 'reading', 'failed']),
+});
+
+export const readPolicySchema = z.strictObject({
+  ...openedShape,
+  state: z.literal('read'),
+  origin: originSchema,
   items: perItem<PolicyItems>((itemId) =>
     z.strictObject({
       ...extractedShape(itemId),
@@ -109,6 +123,13 @@ export const policyViewSchema = z.strictObject({
   /** The policy to compare. Null until the agent has confirmed every item. */
   confirmedPolicy: (policySchema as z.ZodType<Policy>).nullable(),
 });
+export type ReadPolicy = z.infer<typeof readPolicySchema>;
+
+/** `GET /policies/:id` */
+export const policyViewSchema = z.discriminatedUnion('state', [
+  readPolicySchema,
+  waitingPolicySchema,
+]);
 export type PolicyView = z.infer<typeof policyViewSchema>;
 
 const confirmationSchemas = itemIds.map((itemId) =>

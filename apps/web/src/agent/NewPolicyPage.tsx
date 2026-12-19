@@ -100,8 +100,7 @@ export function NewPolicyPage() {
       )}
       {/* Always on the page, because a screen reader announces only what changes inside it. */}
       <p className="reading" role="status">
-        {add.isPending &&
-          'Reading the policy… This usually takes about 10 seconds, but it can take a minute.'}
+        {add.isPending && 'Opening the policy…'}
       </p>
     </>
   );

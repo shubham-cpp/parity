@@ -27,9 +27,15 @@ export interface StoredPolicy {
   /** Identifies the PDF. The PDF itself is never stored. */
   sha256: string;
   pages: string[];
-  origin: Origin;
-  /** What was read. Never changed afterwards. */
-  extracted: Extracted;
+  /**
+   * Set while a request reads the policy, so that no other one does. When it passes without values,
+   * the reading failed or was cut off, and another may start. Missing before the first reading.
+   */
+  readingUntil?: Date;
+  /** Comes together with `extracted`. */
+  origin?: Origin;
+  /** What was read. Missing until then, and never changed afterwards. */
+  extracted?: Extracted;
   /** What the agent confirmed, how and when. Only this counts as the policy. */
   confirmed: { [I in ItemId]?: Confirmed<I> };
   expiresAt: Date;
@@ -83,8 +89,9 @@ export const models = MongooseModule.forFeature([
         title: { type: String, required },
         sha256: { type: String, required },
         pages: { type: [String], required },
-        origin: { type: Mixed, required },
-        extracted: { type: Mixed, required },
+        readingUntil: Date,
+        origin: Mixed,
+        extracted: Mixed,
         confirmed: { type: Mixed, required },
         expiresAt,
       },

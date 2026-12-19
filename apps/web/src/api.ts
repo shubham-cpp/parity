@@ -3,6 +3,7 @@ import {
   demoSchema,
   healthSchema,
   policyViewSchema,
+  readPolicySchema,
   quotesViewSchema,
   reviewViewSchema,
   samplesSchema,
@@ -81,7 +82,7 @@ const json = (method: string, body: object): RequestInit => ({
 
 export const getSamples = ({ signal }: Signal) => request(samplesSchema, 'samples', { signal });
 
-/** A sample's id, or a PDF file. Starts a demo first; the API continues one that is running. */
+/** Opens a sample by its id, or a PDF file. Starts a demo first; the API continues one that is running. */
 export async function addPolicy(source: string | File) {
   await request(demoSchema, 'demo', { method: 'POST' });
   let init: RequestInit;
@@ -92,15 +93,26 @@ export async function addPolicy(source: string | File) {
     form.set('file', source);
     init = { method: 'POST', body: form };
   }
-  // A live reading may take two attempts of 30 seconds. Vercel ends the request after 120.
-  return request(policyViewSchema, 'policies', init, 90_000);
+  return request(policyViewSchema, 'policies', init);
 }
+
+/**
+ * Has the AI read an opened policy, and waits for it. The reading may take two attempts of 30 seconds.
+ * Vercel ends the request after 120.
+ */
+export const readPolicy = (id: string) =>
+  request(
+    policyViewSchema,
+    `policies/${encodeURIComponent(id)}/reading`,
+    { method: 'POST' },
+    90_000,
+  );
 
 export const getPolicy = (id: string, { signal }: Signal) =>
   request(policyViewSchema, `policies/${encodeURIComponent(id)}`, { signal });
 
 export const confirmPolicy = (id: string, change: ConfirmRequest) =>
-  request(policyViewSchema, `policies/${encodeURIComponent(id)}`, json('PATCH', change));
+  request(readPolicySchema, `policies/${encodeURIComponent(id)}`, json('PATCH', change));
 
 const at = (policyId: string, rest: string) => `policies/${encodeURIComponent(policyId)}/${rest}`;
 

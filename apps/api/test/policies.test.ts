@@ -5,9 +5,10 @@ import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import {
   policyViewSchema,
+  readPolicySchema,
   samplesSchema,
   type PolicyItems,
-  type PolicyView,
+  type ReadPolicy,
 } from '@parity/contracts';
 import { itemIds, type ItemId, type Policy, type Value } from '@parity/coverage';
 import { samples } from '@parity/samples';
@@ -75,8 +76,26 @@ async function makePdf(draw: (doc: PDFKit.PDFDocument) => void, options = {}): P
   return Buffer.concat(chunks);
 }
 
+/** Another PDF, opened and not read yet. */
+async function uploaded(visitor: Visitor, text: string) {
+  const response = await visitor.upload(await makePdf((doc) => doc.text(text))).expect(201);
+  return policyViewSchema.parse(response.body);
+}
+
+/** A model that answers only when the test says so. */
+function stubSlowModel(output: string) {
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  const fetch = vi.fn(async () => {
+    await waiting;
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: output } }] });
+  });
+  vi.stubGlobal('fetch', fetch);
+  return { fetch, answer };
+}
+
 /** What the web app sends: the read value it shows, and the value that the agent wants. */
-const confirmation = ({ items }: PolicyView, itemId: ItemId, value?: unknown) => ({
+const confirmation = ({ items }: ReadPolicy, itemId: ItemId, value?: unknown) => ({
   itemId,
   read: items[itemId].value,
   value: value ?? items[itemId].value,
@@ -186,56 +205,18 @@ describe('adding a policy', () => {
     expect((await other.addSample(BAKERY)).id).not.toBe(policies[0]?.id);
   });
 
-  it('limits the files of one demo, and gives back the place of a file that was not read', async () => {
-    const fetch = stubModel(500, handWritten(BAKERY));
+  it('limits the files of one demo, without counting one that cannot be opened', async () => {
+    const fetch = stubModel(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(
-      await api({
-        OPENROUTER_API_KEY: 'key',
-        ALLOW_ANY_PDF: true,
-        LIVE_READINGS_PER_WORKSPACE: 99,
-      }),
+      await api({ OPENROUTER_API_KEY: 'key', ALLOW_ANY_PDF: true }),
     );
     const upload = async (text: string) =>
       (await visitor.upload(await makePdf((doc) => doc.text(text)))).status;
-    expect(await upload('File 0')).toBe(503);
     expect((await visitor.upload(Buffer.from('%PDF-1.7 nonsense'))).status).toBe(422);
     for (let file = 1; file <= 10; file++) expect(await upload(`File ${file}`)).toBe(201);
     expect(await upload('File 11')).toBe(429);
-    expect(fetch).toHaveBeenCalledTimes(11);
+    expect(fetch).not.toHaveBeenCalled(); // opening a file does not read it
     await visitor.addSample(BAKERY);
-  });
-
-  it('does not call a demo full while its files are still being read', async () => {
-    // Every file waits for the model, so nothing is stored yet.
-    let answer = () => {};
-    const waiting = new Promise<void>((resolve) => (answer = resolve));
-    const model = stubModel(handWritten(BAKERY));
-    vi.stubGlobal('fetch', async () => {
-      await waiting;
-      return model();
-    });
-    const app = await api({
-      OPENROUTER_API_KEY: 'key',
-      ALLOW_ANY_PDF: true,
-      LIVE_READINGS_PER_WORKSPACE: 99,
-    });
-    const visitor = await Visitor.withDemo(app);
-    const counters = databaseOf(app).collection('counters');
-    const replies = [];
-    for (let file = 1; file <= 11; file++) {
-      const pdf = await makePdf((doc) => doc.text(`File ${file}`));
-      replies.push(visitor.upload(pdf).then(({ status }) => status));
-      // The next one starts when this one waits for the model.
-      await vi.waitFor(async () => {
-        expect(await counters.findOne({ _id: /^live:[0-9a-f]{24}$/ })).toMatchObject({
-          count: file,
-        });
-      });
-    }
-    answer();
-    const statuses = await Promise.all(replies);
-    expect(statuses.filter((status) => status === 201)).toHaveLength(10);
-    expect(statuses.filter((status) => status === 429)).toHaveLength(1);
   });
 
   it('takes no reading for a busy reply', async () => {
@@ -335,8 +316,8 @@ describe('live and recorded results', () => {
     stubModel(status);
     const warn = vi.spyOn(Logger.prototype, 'warn');
     const visitor = await Visitor.withDemo(await api({ ...key, ALLOW_ANY_PDF: true }));
-    const response = await visitor.upload(await makePdf((doc) => doc.text('Spoilage $5,000')));
-    expect(response.status).toBe(503);
+    const { id } = await uploaded(visitor, 'Spoilage $5,000');
+    const response = await visitor.read(id).expect(503);
     expect(response.body).toMatchObject({ error: { code: 'NO_READER' } });
     for (const said of [response.text, JSON.stringify(warn.mock.calls)]) {
       expect(said).not.toMatch(/Spoilage|secret detail|sk-or/);
@@ -355,8 +336,8 @@ describe('live and recorded results', () => {
   it('reads another PDF live when that is allowed', async () => {
     stubModel(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ ...key, ALLOW_ANY_PDF: true }));
-    const response = await visitor.upload(await makePdf((doc) => doc.text('Spoilage $5,000')));
-    const policy = policyViewSchema.parse(response.body);
+    const { id } = await uploaded(visitor, 'Spoilage $5,000');
+    const policy = readPolicySchema.parse((await visitor.read(id)).body);
     expect(policy.origin.kind).toBe('live');
     // The output belongs to another document, so nothing in it has a source here.
     expect(itemIds.every((itemId) => policy.items[itemId].value.status === 'unknown')).toBe(true);
@@ -396,6 +377,162 @@ describe('live and recorded results', () => {
     const visitors = await Promise.all(Array.from({ length: 5 }, () => Visitor.withDemo(app)));
     await Promise.all(visitors.map((visitor) => visitor.addSample(BAKERY)));
     expect(fetch).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe('a reading', () => {
+  const key = { OPENROUTER_API_KEY: 'key' };
+  const stateOf = async (visitor: Visitor, id: string) =>
+    policyViewSchema.parse((await visitor.get(`policies/${id}`)).body).state;
+  const liveCount = async (app: NestExpressApplication) =>
+    (
+      await databaseOf(app)
+        .collection('counters')
+        .findOne({ _id: /^live:[0-9a-f]{24}$/ })
+    )?.count as unknown;
+  /** As if the time for the reading were over, because the server stopped in the middle of it. */
+  const runOut = (app: NestExpressApplication) =>
+    databaseOf(app)
+      .collection('policies')
+      .updateMany({}, { $set: { readingUntil: new Date(Date.now() - 1) } });
+
+  it('starts only after the policy was opened, which returns its text without values', async () => {
+    const fetch = stubModel(handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(await api(key));
+    const policy = await visitor.openSample(BAKERY);
+    expect(policy).toMatchObject({ state: 'unread', title: 'Juniper Street Bakery' });
+    expect(policy.pages.join()).toContain('Spoilage');
+    expect(policy).not.toHaveProperty('items');
+    expect(fetch).not.toHaveBeenCalled();
+    const read = readPolicySchema.parse((await visitor.read(policy.id).expect(200)).body);
+    expect(read.pages).toEqual(policy.pages);
+    expect((await visitor.get(`policies/${policy.id}`)).body).toEqual(read);
+  });
+
+  it('never waits for the model when only the recorded result can be shown', async () => {
+    const fetch = stubModel(handWritten(BAKERY));
+    for (const limits of [
+      {},
+      { ...key, LIVE_READINGS_PER_WORKSPACE: 0 },
+      { ...key, LIVE_READINGS_PER_DAY: 0 },
+    ]) {
+      const visitor = await Visitor.withDemo(await api(limits));
+      expect((await visitor.openSample(BAKERY)).state).toBe('read');
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('happens once when several requests for it arrive together, on two servers', async () => {
+    const { fetch, answer } = stubSlowModel(handWritten(BAKERY));
+    const app = await api(key);
+    const visitor = await Visitor.withDemo(app);
+    const { id } = await visitor.openSample(BAKERY);
+    const other = visitor.on(await api(key));
+    const replies = [visitor, other, visitor, other, visitor].map(async (tab) =>
+      policyViewSchema.parse((await tab.read(id).expect(200)).body),
+    );
+    // Four come back at once. The fifth is the one that reads.
+    let waiting = 0;
+    replies.forEach((reply) => void reply.then(({ state }) => state === 'reading' && waiting++));
+    await vi.waitFor(() => {
+      expect(waiting).toBe(4);
+    });
+    expect(await stateOf(visitor, id)).toBe('reading'); // what a page sees that is loaded again
+    answer();
+    const states = (await Promise.all(replies)).map(({ state }) => state);
+    expect(states.filter((state) => state === 'read')).toHaveLength(1);
+    expect(await stateOf(other, id)).toBe('read');
+    expect((await visitor.read(id).expect(200)).body).toMatchObject({ state: 'read' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await liveCount(app)).toBe(1);
+  });
+
+  it('that was cut off can be taken over, and may not change the new one', async () => {
+    const first = stubSlowModel(handWritten(BAKERY));
+    const app = await api(key);
+    const visitor = await Visitor.withDemo(app);
+    const { id } = await visitor.openSample(BAKERY);
+    const late = visitor.read(id).then(({ body }) => body as unknown);
+    await vi.waitFor(() => {
+      expect(first.fetch).toHaveBeenCalledTimes(1);
+    });
+    const stored = await databaseOf(app)
+      .collection('policies')
+      .findOne({}, { sort: { _id: -1 } });
+    const left = (stored?.readingUntil as Date).getTime() - Date.now();
+    expect(left).toBeGreaterThan(60_000); // two attempts of 30 seconds
+    expect(left).toBeLessThanOrEqual(75_000);
+
+    await runOut(app);
+    expect(await stateOf(visitor, id)).toBe('failed');
+    const second = stubSlowModel(handWritten(BAKERY));
+    const again = visitor.read(id).then(({ body }) => body as unknown);
+    await vi.waitFor(() => {
+      expect(second.fetch).toHaveBeenCalledTimes(1);
+    });
+    // The first one ends after all. Its time is over, so it stores nothing and the other goes on.
+    first.answer();
+    expect(await late).toMatchObject({ state: 'reading' });
+    expect(await stateOf(visitor, id)).toBe('reading');
+    second.answer();
+    expect(await again).toMatchObject({ state: 'read', origin: { kind: 'live' } });
+    expect(await liveCount(app)).toBe(2); // each one was paid for
+  });
+
+  it('that failed can be tried again, as long as the limit allows', async () => {
+    const fetch = stubModel(500);
+    const app = await api({ ...key, ALLOW_ANY_PDF: true, LIVE_READINGS_PER_WORKSPACE: 2 });
+    const visitor = await Visitor.withDemo(app);
+    const { id } = await uploaded(visitor, 'Spoilage $5,000');
+    await visitor.read(id).expect(503);
+    expect(await stateOf(visitor, id)).toBe('failed');
+    stubModel(handWritten(BAKERY));
+    expect((await visitor.read(id).expect(200)).body).toMatchObject({ state: 'read' });
+
+    stubModel(handWritten(BAKERY));
+    const another = await visitor.upload(await makePdf((doc) => doc.text('Another')));
+    expect(another.body).toMatchObject({ error: { code: 'NO_READER' } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('must end before anything can be confirmed or compared', async () => {
+    const { answer } = stubSlowModel(handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(await api(key));
+    const { id } = await visitor.openSample(BAKERY);
+    const unknown = { status: 'unknown' };
+    const refused = async () => {
+      for (const send of [
+        visitor.patch(`policies/${id}`, { itemId: 'contents', read: unknown, value: unknown }),
+        visitor.get(`policies/${id}/submission`),
+        visitor.patch(`policies/${id}/submission`, { currentPremiumCents: 1 }),
+        visitor.get(`policies/${id}/quotes`),
+        visitor.get(`policies/${id}/reviews/northgale`),
+        visitor.put(`policies/${id}/reviews/northgale/endorsements/spoilage_50k`),
+      ]) {
+        const response = await send.expect(409);
+        expect(response.body).toMatchObject({ error: { code: 'POLICY_NOT_READ' } });
+      }
+    };
+    await refused();
+    const reading = visitor.read(id).then(({ body }) => body as unknown);
+    await vi.waitFor(async () => {
+      expect(await stateOf(visitor, id)).toBe('reading');
+    });
+    await refused();
+    answer();
+    const policy = readPolicySchema.parse(await reading);
+    expect(itemIds.every((itemId) => policy.items[itemId].confirmed === null)).toBe(true);
+  });
+
+  it('is not started for a policy of another workspace', async () => {
+    const fetch = stubModel(handWritten(BAKERY));
+    const app = await api(key);
+    const [owner, stranger] = [await Visitor.withDemo(app), await Visitor.withDemo(app)];
+    const { id } = await owner.openSample(BAKERY);
+    await stranger.read(id).expect(404);
+    await stranger.read('not-an-id').expect(404);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await stateOf(owner, id)).toBe('unread');
   });
 });
 
@@ -442,7 +579,7 @@ describe('workspaces', () => {
       });
     }
     const response = await owner.get(`policies/${id}`);
-    expect(policyViewSchema.parse(response.body).items.spoilage.confirmed).toBeNull();
+    expect(readPolicySchema.parse(response.body).items.spoilage.confirmed).toBeNull();
   });
 });
 
@@ -455,10 +592,10 @@ describe('confirming', () => {
     const confirm = async (itemId: ItemId, value?: unknown) => {
       const response = await send(confirmation(policy, itemId, value));
       expect(response.status).toBe(200);
-      return policyViewSchema.parse(response.body);
+      return readPolicySchema.parse(response.body);
     };
     const stored = async () =>
-      policyViewSchema.parse((await visitor.get(`policies/${policy.id}`)).body).items;
+      readPolicySchema.parse((await visitor.get(`policies/${policy.id}`)).body).items;
     return { policy, send, confirm, stored };
   }
   const openItems = (items: PolicyItems) =>

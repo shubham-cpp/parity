@@ -1,10 +1,10 @@
 import { ParityTheme } from '@parity/ui';
-import type { ExtractedItem, Origin, PolicyItems, PolicyView } from '@parity/contracts';
+import type { ExtractedItem, Origin, PolicyItems, PolicyView, ReadPolicy } from '@parity/contracts';
 import { catalogue, itemIds, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../routes';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -58,7 +58,7 @@ function statedValue(itemId: ItemId): Value {
 const plain = { failure: null, claimed: null, extra: [], named: true, mentions: [] };
 
 /** Every item has a value, apart from water backup: for that, the limit of spoilage was offered. */
-function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Origin): PolicyView {
+function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Origin): ReadPolicy {
   const refused: ExtractedItem = {
     ...plain,
     value: { status: 'unknown' },
@@ -89,6 +89,7 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
     ]),
   ) as unknown as PolicyItems;
   return {
+    state: 'read',
     id: 'p1',
     title: 'Juniper Street Bakery',
     expiresAt: '2026-12-20T12:00:00.000Z',
@@ -96,7 +97,7 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
     pages,
     items,
     confirmedPolicy: itemIds.every((itemId) => confirmed[itemId])
-      ? (confirmed as PolicyView['confirmedPolicy'])
+      ? (confirmed as ReadPolicy['confirmedPolicy'])
       : null,
   };
 }
@@ -333,6 +334,178 @@ it('explains an ended demo, also when it ends while the page is open', async () 
   );
 });
 
+describe('a policy without values', () => {
+  const { id, title, expiresAt } = policyView();
+  const waiting = (state: 'unread' | 'reading' | 'failed'): PolicyView => ({
+    state,
+    id,
+    title,
+    expiresAt,
+    pages,
+  });
+  /** The API: what it stores, and how it answers the request to read. */
+  function api(stored: PolicyView) {
+    let answer: (reply: Response | 'cut off') => void = () => {};
+    const server = {
+      stored,
+      readings: 0,
+      answer: (reply: Response | 'cut off') => {
+        answer(reply);
+      },
+    };
+    fetchMock.mockImplementation((_, init) => {
+      if (init?.method !== 'POST') return Promise.resolve(Response.json(server.stored));
+      server.readings++;
+      return new Promise((resolve, reject) => {
+        answer = (reply) => {
+          if (reply === 'cut off') reject(new TypeError('Failed to fetch'));
+          else resolve(reply);
+        };
+      });
+    });
+    return server;
+  }
+  const finish = (server: ReturnType<typeof api>) => {
+    server.stored = policyView({}, { kind: 'live', model: 'some-model' });
+    server.answer(Response.json(server.stored));
+  };
+  /** What a screen reader was told, in order. */
+  function listen() {
+    const said: string[] = [];
+    new MutationObserver(() => {
+      const now = document.querySelector('.visually-hidden[role=status]')?.textContent;
+      if (now && now !== said.at(-1)) said.push(now);
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+    return said;
+  }
+  const openWaiting = async () => {
+    renderAt('/policies/p1');
+    await screen.findByRole('heading', { name: '18 values to find' });
+  };
+
+  it('shows its text and what is looked for, and then goes to the first value', async () => {
+    const server = api(waiting('unread'));
+    const said = listen();
+    await openWaiting();
+    expect(screen.getByText(/Spoiled stock needs a log/)).toBeTruthy();
+    expect(screen.getAllByText('Waiting')).toHaveLength(itemIds.length);
+    expect(
+      screen.getByText(/usually takes 5 to 10 seconds/, { selector: '.origin p' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull(); // there is nothing to confirm
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    await waitFor(() => {
+      expect(said).toHaveLength(1);
+    });
+    const text = document.querySelector('.sheets');
+    finish(server);
+    await opened(itemIds[0]);
+    expect(focused()).toBe('Confirm $5,000');
+    expect(screen.getByText('Live AI reading')).toBeTruthy();
+    expect(document.querySelector('.sheets')).toBe(text); // where it was scrolled to stays
+    expect(server.readings).toBe(1);
+    expect(said).toEqual([
+      expect.stringMatching(/^The AI is reading this policy/),
+      expect.stringMatching(/^The AI has read this policy/),
+    ]);
+  });
+
+  it('does not take an agent who is at work away from the text', async () => {
+    const server = api(waiting('unread'));
+    await openWaiting();
+    const text = screen.getByRole('region', { name: 'Pages' });
+    text.focus();
+    fireEvent.keyDown(text, { key: 'ArrowDown' });
+    finish(server);
+    const ready = await screen.findByRole('button', { name: 'The values are ready. Check them' });
+    expect(document.activeElement).toBe(text);
+    expect(document.querySelector('[aria-expanded=true]')).toBeNull();
+    fireEvent.click(ready);
+    await opened(itemIds[0]);
+    expect(screen.queryByRole('button', { name: /The values are ready/ })).toBeNull();
+  });
+
+  it('says once that it takes long', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const server = api(waiting('unread'));
+      const said = listen();
+      await openWaiting();
+      await act(() => vi.advanceTimersByTimeAsync(11_500));
+      expect(screen.queryByText('The AI is still reading')).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(40_000));
+      expect(screen.getByText('The AI is still reading')).toBeTruthy();
+      finish(server);
+      await opened(itemIds[0]);
+      expect(said.map((text) => text.split('.')[0])).toEqual([
+        'The AI is reading this policy',
+        'The AI is still reading',
+        'The AI has read this policy',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for a reading that runs already, after a reload or in a second tab', async () => {
+    const server = api(waiting('reading'));
+    await openWaiting();
+    server.stored = policyView();
+    await waitFor(() => opened(itemIds[0]), { timeout: 5_000 });
+    expect(server.readings).toBe(0);
+  });
+
+  it('says why a reading failed, and tries again', async () => {
+    const server = api(waiting('unread'));
+    await openWaiting();
+    server.stored = waiting('failed');
+    server.answer(refusal(503, 'NO_READER', 'This policy cannot be read right now.'));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(
+      screen.getByText('This policy cannot be read right now.', { selector: '.origin p' }),
+    ).toBeTruthy();
+    expect(screen.getAllByText('Not read yet')).toHaveLength(itemIds.length);
+    fireEvent.pointerDown(again);
+    fireEvent.click(again);
+    expect((await screen.findAllByText('Waiting')).length).toBe(itemIds.length);
+    expect(focused()).toBe('18 values to find');
+    finish(server);
+    await opened(itemIds[0]);
+    expect(server.readings).toBe(2);
+  });
+
+  it('does not start again by itself after a reading was cut off', async () => {
+    const server = api(waiting('failed'));
+    await openWaiting();
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(
+      screen.getByText(/stopped before it was finished/, { selector: '.origin p' }),
+    ).toBeTruthy();
+    expect(server.readings).toBe(0);
+  });
+
+  it('finds the result after the connection broke during the reading', async () => {
+    const server = api(waiting('unread'));
+    await openWaiting();
+    server.stored = waiting('reading');
+    server.answer('cut off');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    server.stored = policyView();
+    await waitFor(() => opened(itemIds[0]), { timeout: 5_000 });
+    expect(server.readings).toBe(1);
+  });
+
+  it('explains a demo that ended during the reading', async () => {
+    const server = api(waiting('unread'));
+    await openWaiting();
+    const ended = () => refusal(401, 'SESSION_ENDED', 'This demo has ended.');
+    fetchMock.mockImplementation(() => Promise.resolve(ended()));
+    server.answer(ended());
+    await screen.findByRole('heading', { name: 'This demo has ended' });
+  });
+});
+
 it('explains a policy that is not there', async () => {
   fetchMock.mockResolvedValueOnce(refusal(404, 'NOT_FOUND', 'There is no such policy'));
   renderAt('/policies/other');
@@ -361,7 +534,7 @@ it('offers the samples again after they did not load', async () => {
       }),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Read policy A Bakery' }));
-  expect((await screen.findByText(/^Reading the policy/)).className).not.toContain('hidden');
+  expect((await screen.findByText('Opening the policy…')).className).not.toContain('hidden');
   fail();
   expect((await screen.findByText(/Too many demos/)).closest('li')?.textContent).toContain(
     'A Bakery',

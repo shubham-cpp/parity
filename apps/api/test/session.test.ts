@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { getConnectionToken } from '@nestjs/mongoose';
-import { policyViewSchema } from '@parity/contracts';
+import { readPolicySchema } from '@parity/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -97,13 +97,14 @@ describe('starting a demo', () => {
     for (const send of [
       visitor.patch(`policies/${id}`, { itemId: 'contents', read: value, value }),
       visitor.post('policies', { sampleId: 'juniper-street-bakery' }),
+      visitor.read(id),
       visitor.patch(`policies/${id}/submission`, { currentPremiumCents: 1 }),
       visitor.put(`policies/${id}/reviews/northgale/endorsements/spoilage_50k`),
       visitor.delete(`policies/${id}/reviews/northgale/acceptances/spoilage`),
     ]) {
       await send.set('Sec-Fetch-Site', 'cross-site').expect(403);
     }
-    const policy = policyViewSchema.parse((await visitor.get(`policies/${id}`)).body);
+    const policy = readPolicySchema.parse((await visitor.get(`policies/${id}`)).body);
     expect(policy.items.contents.confirmed).toBeNull();
   });
 });
@@ -115,6 +116,7 @@ describe('the end of a demo', () => {
     const responses = await Promise.all([
       visitor.post('policies', { sampleId: 'juniper-street-bakery' }),
       visitor.get(`policies/${id}`),
+      visitor.read(id),
       visitor.patch(`policies/${id}`, {}),
       visitor.get(`policies/${id}/submission`),
       visitor.patch(`policies/${id}/submission`, {}),
