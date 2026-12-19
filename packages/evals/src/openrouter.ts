@@ -5,6 +5,8 @@ export interface Reply {
   text: string;
   milliseconds: number;
   inputTokens: number;
+  /** The part of the input that the provider still had from an earlier request. */
+  cachedInputTokens: number;
   /** Includes the tokens spent on thinking. */
   outputTokens: number;
   thinkingTokens: number;
@@ -18,6 +20,7 @@ const replySchema = z.object({
   usage: z.object({
     prompt_tokens: z.number(),
     completion_tokens: z.number(),
+    prompt_tokens_details: z.object({ cached_tokens: z.number().nullish() }).nullish(),
     completion_tokens_details: z.object({ reasoning_tokens: z.number().nullish() }).nullish(),
     cost: z.number().default(0),
   }),
@@ -49,6 +52,7 @@ export async function ask(
         text: reply.choices[0]?.message.content ?? '',
         milliseconds,
         inputTokens: reply.usage.prompt_tokens,
+        cachedInputTokens: reply.usage.prompt_tokens_details?.cached_tokens ?? 0,
         outputTokens: reply.usage.completion_tokens,
         thinkingTokens: reply.usage.completion_tokens_details?.reasoning_tokens ?? 0,
         dollars: reply.usage.cost,

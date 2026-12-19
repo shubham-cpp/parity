@@ -6,6 +6,7 @@ import {
   readPolicy,
   ReaderError,
   type PolicyReader,
+  type Usage,
 } from '@parity/reading';
 import type { Sample } from '@parity/samples';
 import { ENV, type Env } from '../env.js';
@@ -29,7 +30,12 @@ export class PolicyReading {
     @Inject(ENV) private readonly env: Env,
     private readonly limits: Limits,
   ) {
-    this.reader = env.OPENROUTER_API_KEY ? openRouterReader(env.OPENROUTER_API_KEY) : undefined;
+    const onUsage = (usage: Usage) => {
+      this.logger.log(`Live reading used ${JSON.stringify(usage)}`);
+    };
+    this.reader = env.OPENROUTER_API_KEY
+      ? openRouterReader(env.OPENROUTER_API_KEY, { onUsage })
+      : undefined;
   }
 
   async read(workspaceId: string, pages: string[], sample?: Sample): Promise<Reading> {

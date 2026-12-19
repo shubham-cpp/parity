@@ -30,6 +30,7 @@ async function answer(apiKey: string, effort: string, each: Case): Promise<Saved
     const none = {
       milliseconds: 0,
       inputTokens: 0,
+      cachedInputTokens: 0,
       outputTokens: 0,
       thinkingTokens: 0,
       dollars: 0,

@@ -287,6 +287,18 @@ describe('live and recorded results', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('logs only what a live reading used', async () => {
+    const usage = { prompt_tokens: 2800, completion_tokens: 900, cost: 0.0004, note: 'secret' };
+    const choices = [{ message: { content: handWritten(BAKERY) } }];
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ choices, usage })));
+    const log = vi.spyOn(Logger.prototype, 'log');
+    const visitor = await Visitor.withDemo(await api(key));
+    expect((await visitor.addSample(BAKERY)).origin.kind).toBe('live');
+    expect(log.mock.calls.filter(([said]) => String(said).startsWith('Live reading'))).toEqual([
+      ['Live reading used {"inputTokens":2800,"outputTokens":900,"dollars":0.0004}'],
+    ]);
+  });
+
   it('asks once more after invalid output', async () => {
     const fetch = stubModel('not json', handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api(key));
