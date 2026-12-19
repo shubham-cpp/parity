@@ -21,7 +21,7 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   await page.goto('/');
   await page.getByRole('link', { name: 'Try the demo' }).click();
   await expect(page.getByRole('heading', { name: 'Choose a policy to read' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 3 })).toHaveCount(12);
+  await expect(page.getByRole('heading', { level: 3 })).toHaveCount(14);
   await checkPage(page);
 
   await page.getByRole('button', { name: 'Read policy Juniper Street Bakery' }).click();

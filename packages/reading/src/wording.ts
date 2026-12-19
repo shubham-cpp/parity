@@ -1,71 +1,129 @@
 import type { ItemId } from '@parity/coverage';
 
+interface Wording {
+  /** Names that can mean nothing else. Regular expressions, like `any`. */
+  name: string;
+  /** Whatever could be about the item, also in a sentence. Too much here costs a look, not an error. */
+  any: string;
+  /** Words that may stand next to the name and the value without changing what they mean. */
+  neutral?: string;
+}
+
 /**
- * The words that name each item in a policy. Order matters: a longer name is taken out of the text
- * before a shorter one is looked for, so "spoilage deductible" does not also count as "spoilage".
- * A gap inside a name never crosses a full stop or a number, which is where the next row starts.
+ * The words for each item. Order matters: text that belongs to one name is not used for a later one,
+ * so the aggregate "other than products/completed operations" is not the products aggregate.
  */
-const gap = '[^.$\\d]{0,40}?';
-const spoilage = '(?:spoilage|spoiled stock|perishable (?:stock|goods))';
-const businessIncome = '(?:business (?:income|interruption)|loss of income)';
+export const wordings: Readonly<Record<ItemId, Wording>> = {
+  each_occurrence: {
+    name: 'liability and medical expenses(?: limit)?|liability,? each occurrence|(?:each|per|any one) occurrence',
+    any: 'occurrence',
+    neutral: 'liability each per any one occurrence',
+  },
+  general_aggregate: {
+    name: '(?:general aggregate(?: limit)? \\()?other than products(?: and |[-/ ]+)completed operations(?: aggregate|\\))?|general aggregate',
+    any: 'aggregate',
+    neutral: 'policy year',
+  },
+  products_aggregate: {
+    name: 'products(?:,? and |[-/ ]+)completed operations(?: aggregate)?',
+    any: 'products|completed operations',
+    neutral: 'policy year',
+  },
+  damage_to_rented_premises: {
+    name: 'damage to (?:rented premises|premises (?:you rent|rented to you))|fire (?:damage )?legal(?: liability)?',
+    any: 'rent|fire (?:damage )?legal',
+    neutral: 'any one premises',
+  },
+  medical_expenses: {
+    name: 'medical (?:expenses?|payments)',
+    any: 'medical|med exp',
+    neutral: 'each any one person',
+  },
+  hired_non_owned_auto: {
+    name: 'hired (?:autos? )?(?:and|&) non-?owned auto(?:mobile)?s?|non-?owned (?:autos? )?(?:and|&) hired auto(?:mobile)?s?',
+    any: 'hired|non-?owned',
+    neutral: 'liability each accident',
+  },
+  off_premises_property: {
+    name: '(?:(?:business )?personal )?property (?:away from|off)[ -](?:your |the )?premises',
+    any: 'off[- ]premises|away from|in transit',
+  },
+  contents: {
+    name: 'bpp \\(business personal property\\)|business personal property|contents|bpp',
+    any: 'contents|personal property|bpp',
+  },
+  spoilage_deductible: {
+    name: 'spoilage deductible|deductible for spoilage|for spoilage the deductible',
+    any: 'deductible',
+    neutral: 'you first each claim occurrence',
+  },
+  property_deductible: {
+    name: 'property deductible',
+    any: 'deductible',
+    neutral: 'you first each claim occurrence',
+  },
+  business_income_waiting_period: {
+    name: 'business income waiting period|waiting period for business income',
+    any: 'wait',
+  },
+  business_income: {
+    name: '(?:loss of )?business income(?: and extra expense)?|business interruption',
+    any: 'income|interruption',
+    neutral: 'paid',
+  },
+  valuation: {
+    name: '(?:how )?damaged property is valued|valuation',
+    any: 'replacement|cash value|valued|valuation',
+    neutral: 'at',
+  },
+  spoilage: { name: 'spoilage(?: of perishable stock)?', any: 'spoil|perishable' },
+  equipment_breakdown: { name: 'equipment breakdown(?: protection)?', any: 'breakdown' },
+  water_backup: {
+    name: '(?:water|sewer) back[- ]?up(?: and sump overflow| (?:of|through) sewers (?:and|or) drains)?',
+    any: 'back[- ]?up|backs up|sewer|drain|sump',
+  },
+  employee_dishonesty: { name: 'employee (?:dishonesty|theft)', any: 'dishonest|theft' },
+  cyber: {
+    name: 'cyber(?: (?:incident|liability))?',
+    any: 'cyber|breach|hack|data compromise',
+    neutral: 'annual aggregate',
+  },
+};
 
-const names: readonly [ItemId, string][] = [
-  ['spoilage_deductible', `${spoilage}${gap}deductible|deductible${gap}${spoilage}`],
-  [
-    'business_income_waiting_period',
-    `${businessIncome}${gap}waiting period|waiting period${gap}${businessIncome}|waiting period`,
-  ],
-  ['property_deductible', '(?:property )?deductible'],
-  [
-    'damage_to_rented_premises',
-    'damage to (?:rented premises|premises (?:you rent|rented to you))|fire legal liability',
-  ],
-  ['medical_expenses', 'medical (?:expenses?|payments)'],
-  // The usual wording is "General aggregate (other than products and completed operations)".
-  ['general_aggregate', 'general aggregate(?: limit)?(?: \\((?:other than|except)[^)]*\\))?'],
-  [
-    'products_aggregate',
-    'products(?:,? and | ?[-/] ?)completed operations(?: aggregate)?|products aggregate',
-  ],
-  ['hired_non_owned_auto', 'hired (?:and|&|or) non-?owned autos?|hired autos?|non-?owned autos?'],
-  [
-    'off_premises_property',
-    '(?:business personal )?property (?:away from|off) (?:your |the )?premises|off-premises property|property in transit',
-  ],
-  ['contents', 'business personal property|contents'],
-  ['equipment_breakdown', 'equipment breakdown|mechanical breakdown'],
-  ['water_backup', 'water back-?up|(?:sewers?|drains?) back-?up|back-?up of (?:sewers?|drains?)'],
-  ['employee_dishonesty', 'employee (?:dishonesty|theft)'],
-  ['cyber', 'cyber(?: incident| liability)?|data breach'],
-  ['valuation', 'replacement cost|actual cash value|valuation|valued'],
-  ['business_income', businessIncome],
-  ['spoilage', spoilage],
-  ['each_occurrence', '(?:each|per|any one) occurrence'],
-];
+/** Whole words only, so "contents" is not found in "malcontents". */
+export const pattern = (source: string, flags = '') =>
+  new RegExp(`(?<!\\w)(?:${source})(?!\\w)`, `i${flags}`);
 
-export interface Mention {
-  itemId: ItemId;
-  start: number;
-  end: number;
-}
+/** Plain punctuation does not count. A mark such as "*" or "[ ]" does: it may point to a footnote. */
+export const onlyWords = (text: string, allowed: ReadonlySet<string>) =>
+  text
+    .replace(/^\d{1,2}\. /, '') // the number of a clause
+    .split(/[\s.,:()/-]+/)
+    .filter(Boolean)
+    .every((word) => allowed.has(word.toLowerCase()));
 
-export function findMentions(text: string): Mention[] {
-  let rest = text;
-  return names.flatMap(([itemId, pattern]) => {
-    const found: Mention[] = [];
-    rest = rest.replace(
-      new RegExp(`(?<!\\w)(?:${pattern})(?!\\w)`, 'gi'),
-      (match, start: number) => {
-        found.push({ itemId, start, end: start + match.length });
-        return ' '.repeat(match.length); // same length, so later positions still fit
-      },
-    );
-    return found;
-  });
-}
+const words = (text: string) => new Set(text.split(' '));
 
-/** Words that say a cover is left out. Anything vaguer, such as "not applicable", does not count. */
+/** Allowed beside every item. A word such as "premium", "not" or "only" is left out on purpose. */
+export const neutral = words(
+  'a an are cover coverage covered covers for in insurance is limit limits of pay per the to up we will',
+);
+
+export const beforeName = new Set([...neutral, ...words('do more no not than')]);
+
+/** A heading made of these words says nothing more about the lines below it. */
+export const plainHeading = words(
+  'and business businessowners cover coverage coverages declarations i ii iii insurance liability limit limits of optional part policy property schedule section the your',
+);
+
+/** "Not covered" in so many words. */
 export const exclusion =
-  /\b(?:not (?:covered|included|provided|insured|purchased)|no (?:cover|coverage|insurance)|excluded|declined|deleted|none|(?:does|do|will) not (?:cover|insure|include|apply|pay))\b/i;
-
-export const inclusion = /\b(?:included|covered|provided)\b/i;
+  /\b(?:not (?:covered|included|insured|provided|purchased)|excluded|none|we do not (?:cover|insure))\b/i;
+export const inclusion = /\b(?:included|covered)\b/i;
+/** Covers we do not compare, and short names. They often stand between the items we do compare. */
+export const otherCover =
+  /\b(?:building|outdoor signs?|money and securities|waiting period|(?:glass |wind(?:storm)? (?:and|or) hail )?deductible)\b/i;
+/** Anything that may mean "covered" or "not covered": enough to show, never enough to accept. */
+export const anyInclusion = /\b(?:included|covered|insured|provided|yes)\b/i;
+export const anyExclusion =
+  /\b(?:no|not|none|never|cannot|without|exclu\w+|declined|deleted|removed)\b|n't\b/i;

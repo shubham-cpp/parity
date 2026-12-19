@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { documents } from './documents.js';
 import { samples } from './index.js';
 import { renderSample } from './render.js';
-import { score } from './score.js';
+import { judge } from './score.js';
 
 const sampleOf = (id: string) => {
   const sample = samples.find((candidate) => candidate.id === id);
@@ -65,12 +65,14 @@ describe('the recorded results', () => {
       const { recording, pdf, sha256, answers } = sample;
       expect(recording.sha256).toBe(sha256);
       const extracted = extractFrom(recording.output, await readPdfPages(pdf));
-      expect(extracted && score(extracted, answers).wrongAccepted).toBe(0);
+      const outcomes = extracted && judge(extracted, answers).map(({ outcome }) => outcome);
+      expect(outcomes).toHaveLength(itemIds.length);
+      expect(outcomes).not.toContain('wrong, checked');
     },
   );
 });
 
-describe('mistakes that a model could make are caught', () => {
+describe('mistakes that a model could make cannot be confirmed together', () => {
   it.for<[string, Partial<Record<ItemId, string>>]>([
     [
       'juniper-street-bakery',
@@ -81,13 +83,13 @@ describe('mistakes that a model could make are caught', () => {
       },
     ],
     ['corner-lantern-cafe', { spoilage: 'not_supported', water_backup: 'wrong_item' }],
-    ['tidewell-yoga', { contents: 'conflict', cyber: 'conflict' }],
+    ['tidewell-yoga', { contents: 'mentioned_elsewhere', cyber: 'other_words' }],
     ['marigold-florist', { business_income: 'not_supported' }],
     ['brass-kettle-diner', { business_income_waiting_period: 'not_supported' }],
-    ['pennant-cycle-repair', { water_backup: 'conflict', cyber: 'conflict' }],
+    ['pennant-cycle-repair', { water_backup: 'other_words', cyber: 'other_words' }],
     ['hollybrook-dental', { medical_expenses: 'no_source' }],
-    ['sunday-press-printshop', { medical_expenses: 'several_values' }],
-    ['little-otter-daycare', { spoilage: 'not_excluded', hired_non_owned_auto: 'not_supported' }],
+    ['sunday-press-printshop', { medical_expenses: 'other_words' }],
+    ['little-otter-daycare', { spoilage: 'other_words', hired_non_owned_auto: 'not_supported' }],
     ['copperfield-pizza', { damage_to_rented_premises: 'wrong_page' }],
   ])('%s', async ([id, expected]) => {
     expect(await flagsOf(id)).toMatchObject(expected);

@@ -1,9 +1,15 @@
-import { CheckCircleFilled, CloseCircleFilled, MinusCircleOutlined } from '@ant-design/icons';
+import {
+  CheckCircleFilled,
+  CloseCircleFilled,
+  EyeOutlined,
+  MinusCircleOutlined,
+} from '@ant-design/icons';
 import type { ReactNode } from 'react';
 
 const icons = {
   good: CheckCircleFilled,
   bad: CloseCircleFilled,
+  look: EyeOutlined,
   unknown: MinusCircleOutlined,
 };
 

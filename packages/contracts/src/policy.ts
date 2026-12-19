@@ -6,18 +6,28 @@ const { shape } = policySchema;
 
 export const pdfLimits = { bytes: 2 * 1024 * 1024, pages: 15 } as const;
 
-/** Why a value that was read could not be trusted. The value is then `unknown`. */
-export const readingFlags = [
+/** The quote is real, but the agent has to look at it. The value is filled in and not confirmed. */
+const lookFlags = [
+  'other_words', // the line says more than the item's name and one value
+  'unclear_name', // the line does not name the item in full, e.g. only "Deductible"
+  'unclear_layout', // the lines around it leave open what the value belongs to
+  'mentioned_elsewhere', // another line of the document could change it
+] as const;
+
+/** Why a value that was read was refused. The value is then `unknown`. */
+const failedFlags = [
   'not_found', // the reading found nothing about this item
   'no_source', // the quote is not in the document
   'wrong_page', // the quote is on another page than the one given
-  'wrong_item', // the quote does not name this item, or names another one too
-  'several_values', // the quote holds more than one value, or says both yes and no
+  'wrong_item', // the quote is not about this item
   'not_supported', // the quote does not hold the value
-  'not_excluded', // "not covered" was claimed, and the quote does not say so
-  'conflict', // another line of the document says something else
 ] as const;
+
+export const readingFlags = [...lookFlags, ...failedFlags] as const;
 export type ReadingFlag = (typeof readingFlags)[number];
+
+export const isLook = (flag: ReadingFlag | null): boolean =>
+  (lookFlags as readonly (string | null)[]).includes(flag);
 
 /** Where a quote was found. `start` and `end` are positions in that page's text. */
 const sourceSchema = z.strictObject({
@@ -34,6 +44,8 @@ export interface ExtractedItem<I extends ItemId = ItemId> {
   /** What was read when the check refused it. Shown to the agent, never used as a value. */
   claimed: Value<I> | null;
   source: Source | null;
+  /** The other lines that could be about the item. */
+  mentions: Source[];
 }
 export type Extracted = { [I in ItemId]: ExtractedItem<I> };
 
@@ -47,6 +59,7 @@ const extractedShape = (itemId: ItemId) => ({
   flag: z.enum(readingFlags).nullable(),
   claimed: shape[itemId].nullable(),
   source: sourceSchema.nullable(),
+  mentions: z.array(sourceSchema),
 });
 
 export const extractedSchema = perItem<Extracted>((itemId) =>

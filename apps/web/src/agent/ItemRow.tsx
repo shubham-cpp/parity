@@ -1,5 +1,5 @@
 import { DownOutlined } from '@ant-design/icons';
-import type { PolicyItems } from '@parity/contracts';
+import { isLook, type PolicyItems, type Source } from '@parity/contracts';
 import { catalogue, type ItemId, type Value } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
@@ -14,13 +14,13 @@ interface Props {
   saving: boolean;
   error: string | undefined;
   onToggle: () => void;
-  onShowInText: () => void;
+  onShowInText: (source: Source) => void;
   onConfirm: (value: Value) => void;
 }
 
 export function ItemRow(props: Props) {
   const { itemId, item, pages, open, saving, error, onToggle, onShowInText, onConfirm } = props;
-  const { value, flag, claimed, source, confirmed } = item;
+  const { value, flag, claimed, source, mentions, confirmed } = item;
   const { label, explanation } = catalogue[itemId];
 
   return (
@@ -50,21 +50,26 @@ export function ItemRow(props: Props) {
                 Value that was refused: <strong>{describe(itemId, claimed)}</strong>
               </p>
             )}
-            {source && (
-              <figure className="item-source">
-                <blockquote>{pages[source.page - 1]?.slice(source.start, source.end)}</blockquote>
-                <figcaption>
-                  Page {source.page}
-                  <Button type="link" size="small" onClick={onShowInText}>
-                    Show in the text
-                  </Button>
-                </figcaption>
-              </figure>
+            {source && <Quote source={source} pages={pages} onShow={onShowInText} />}
+            {mentions.length > 0 && (
+              <section className="item-mentions" aria-labelledby={`${itemId}-mentions`}>
+                <h4 id={`${itemId}-mentions`}>
+                  {source ? 'Other lines that may be about this' : 'Lines that may be about this'}
+                </h4>
+                {mentions.map((mention) => (
+                  <Quote
+                    key={`${mention.page}-${mention.start}`}
+                    source={mention}
+                    pages={pages}
+                    onShow={onShowInText}
+                  />
+                ))}
+              </section>
             )}
             <ItemForm
               itemId={itemId}
               // A refused value is never filled in: the agent has to choose.
-              initial={confirmed ?? (flag ? null : value)}
+              initial={confirmed ?? (flag && !isLook(flag) ? null : value)}
               saving={saving}
               error={error}
               onConfirm={onConfirm}
@@ -83,8 +88,36 @@ export function ItemRow(props: Props) {
         <StatusLabel tone="good">Confirmed</StatusLabel>
       );
     }
+    if (isLook(flag)) return <StatusLabel tone="look">Needs a look</StatusLabel>;
     if (flag === 'not_found') return <StatusLabel tone="unknown">Not found</StatusLabel>;
     if (flag) return <StatusLabel tone="bad">Failed the check</StatusLabel>;
     return <span className="item-pending">To confirm</span>;
   }
+}
+
+interface QuoteProps {
+  source: Source;
+  pages: string[];
+  onShow: (source: Source) => void;
+}
+
+/** A part of the policy, with a way to see what stands around it. */
+function Quote({ source, pages, onShow }: QuoteProps) {
+  return (
+    <figure className="item-source">
+      <blockquote>{pages[source.page - 1]?.slice(source.start, source.end)}</blockquote>
+      <figcaption>
+        Page {source.page}
+        <Button
+          type="link"
+          size="small"
+          onClick={() => {
+            onShow(source);
+          }}
+        >
+          Show in the text
+        </Button>
+      </figcaption>
+    </figure>
+  );
 }

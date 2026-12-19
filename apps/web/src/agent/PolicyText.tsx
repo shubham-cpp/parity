@@ -1,25 +1,40 @@
 import type { Source } from '@parity/contracts';
 import { Button } from 'antd';
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef } from 'react';
+
+/** The part of the text to mark. */
+export interface Shown {
+  source: Source;
+  /** Whether the agent asked to go there, or only opened the item. */
+  jump: boolean;
+}
 
 interface Props {
-  ref: RefObject<HTMLDivElement | null>;
   pages: string[];
-  source: Source | null;
+  shown: Shown | null;
   itemLabel: string | null;
   onBack: () => void;
 }
 
 /** The text of the policy, with the source of the open item marked. */
-export function PolicyText({ ref, pages, source, itemLabel, onBack }: Props) {
+export function PolicyText({ pages, shown, itemLabel, onBack }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const source = shown?.source;
+
   useEffect(() => {
     const box = ref.current;
     const mark = box?.querySelector('mark');
     if (!box || !mark) return;
-    // Moves only this box. `scrollIntoView` would move the page under the agent's hands as well.
-    const distance = mark.getBoundingClientRect().top - box.getBoundingClientRect().top;
-    box.scrollTop += distance - box.clientHeight / 3;
-  }, [ref, source]);
+    if (getComputedStyle(box).overflowY === 'auto') {
+      // On a wide screen the text is beside the item and scrolls by itself. `scrollIntoView` would
+      // move the page under the agent's hands as well.
+      const distance = mark.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      box.scrollTop += distance - box.clientHeight / 3;
+    } else if (shown?.jump) {
+      mark.scrollIntoView({ block: 'center' });
+      mark.focus({ preventScroll: true });
+    }
+  }, [shown]);
 
   return (
     <section className="policy-text" aria-labelledby="policy-text">
@@ -28,7 +43,7 @@ export function PolicyText({ ref, pages, source, itemLabel, onBack }: Props) {
       </h2>
       <p className="section-note">
         {source && itemLabel
-          ? `The source for “${itemLabel}” is marked on page ${source.page}.`
+          ? `For “${itemLabel}”, a line on page ${source.page} is marked.`
           : 'All text in the PDF, also text that is hidden on the page.'}
       </p>
       {/* Focusable, so that it can be scrolled with the keyboard. */}

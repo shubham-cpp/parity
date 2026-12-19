@@ -1,9 +1,4 @@
-import {
-  canConfirmTogether,
-  type ConfirmRequest,
-  type PolicyView,
-  type Source,
-} from '@parity/contracts';
+import { canConfirmTogether, type ConfirmRequest, type PolicyView } from '@parity/contracts';
 import { catalogue, itemIds, type ItemId } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,7 +8,7 @@ import { Link, useParams } from 'react-router';
 import { confirmPolicy, getPolicy, messageOf, RequestError, sessionEnded } from '../api';
 import { PageLoading, PageMessage } from '../PageStates';
 import { ItemRow } from './ItemRow';
-import { PolicyText } from './PolicyText';
+import { PolicyText, type Shown } from './PolicyText';
 import { originText } from './wording';
 
 export function PolicyPage() {
@@ -64,6 +59,7 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [openId, setOpenId] = useState<ItemId | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   /** The element to move to, once it is on the page. */
   const focusNext = useRef<string | null>(null);
 
@@ -88,6 +84,12 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
     },
   });
 
+  function open(itemId: ItemId | null) {
+    setOpenId(itemId);
+    const source = itemId && items[itemId].source;
+    setShown(source ? { source, jump: false } : null);
+  }
+
   /** Opens the next item to check, so that the agent can go on without searching for it. */
   function moveOn(updated: PolicyView, change: ConfirmRequest) {
     const stillOpen = (itemId: ItemId) => updated.items[itemId].confirmed === null;
@@ -97,7 +99,7 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
       void message.success(`${catalogue[change.item.itemId].label}: confirmed`);
     }
     if (updated.confirmedPolicy) {
-      setOpenId(null);
+      open(null);
       focusNext.current = 'done';
       return;
     }
@@ -105,7 +107,7 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
     const list = current && together.includes(current) ? together : single;
     const after = current ? list.indexOf(current) + 1 : 0;
     const next = [...list.slice(after), ...list.slice(0, after)].find(stillOpen);
-    setOpenId(next ?? null);
+    open(next ?? null);
     focusNext.current = next ? `${next}-row` : list === single ? 'together' : 'single';
   }
 
@@ -116,16 +118,6 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
     focusNext.current = null;
     target.focus();
   });
-
-  // The list scrolls by itself on a wide screen, so only the text has to follow the open item.
-  const text = useRef<HTMLDivElement>(null);
-  const source: Source | null = openId && items[openId].source;
-
-  function showInText() {
-    const mark = text.current?.querySelector('mark');
-    mark?.scrollIntoView({ block: 'center' });
-    mark?.focus({ preventScroll: true });
-  }
 
   function backToItem() {
     document.getElementById(`${openId}-row`)?.focus();
@@ -149,9 +141,11 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
               : undefined
           }
           onToggle={() => {
-            setOpenId(openId === itemId ? null : itemId);
+            open(openId === itemId ? null : itemId);
           }}
-          onShowInText={showInText}
+          onShowInText={(source) => {
+            setShown({ source, jump: true });
+          }}
           onConfirm={(value) => {
             confirm.mutate({
               action: 'confirm_item',
@@ -205,7 +199,9 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
                 Check one by one
               </h2>
               <p className="section-note">
-                These have no value that could be traced to the policy. Each needs your decision.
+                Each of these needs its own decision. A value is filled in when its words were found
+                in the policy but leave something open. Otherwise the AI found nothing, or the value
+                was refused.
               </p>
               {rows(single)}
             </section>
@@ -216,10 +212,12 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
               <div className="section-head">
                 <div>
                   <h2 id="together" tabIndex={-1} className="section-title">
-                    Source found
+                    Found in plain words
                   </h2>
                   <p className="section-note">
-                    Each value stands in the policy, on a line about this item.
+                    Each line names the item and one value and says nothing else, and no other line
+                    was found that mentions the item. Still compare them with the policy: an
+                    endorsement can change a cover without naming it.
                   </p>
                 </div>
                 {togetherLeft > 0 && (
@@ -251,9 +249,8 @@ function PolicyCheck({ policy }: { policy: PolicyView }) {
         </div>
 
         <PolicyText
-          ref={text}
           pages={pages}
-          source={source}
+          shown={shown}
           itemLabel={openId && catalogue[openId].label}
           onBack={backToItem}
         />

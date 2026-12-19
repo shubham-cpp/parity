@@ -11,6 +11,8 @@ export interface Sample {
   insured: string;
   insurer: string;
   about: string;
+  /** Tidy samples are made from the answers with our own labels. Realistic ones are written by hand. */
+  kind: 'tidy' | 'realistic';
   pdf: Buffer;
   sha256: string;
   answers: Policy;
@@ -27,6 +29,7 @@ export const samples: readonly Sample[] = documents.map(
       JSON.parse(readFileSync(new URL(`../recordings/${id}.json`, import.meta.url), 'utf8')),
     );
     const insurer = insurers[layout];
-    return { id, insured, insurer, about, pdf, sha256: sha256(pdf), answers, recording };
+    const kind = layout === 'declarations' ? 'realistic' : 'tidy';
+    return { id, insured, insurer, about, kind, pdf, sha256: sha256(pdf), answers, recording };
   },
 );

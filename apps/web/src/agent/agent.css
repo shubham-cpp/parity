@@ -263,7 +263,6 @@ main:has(.page-head) {
 }
 
 .item-flag {
-  color: var(--bad);
   font-weight: 600;
 }
 
@@ -281,6 +280,21 @@ main:has(.page-head) {
   margin: 0;
   padding: 0.5rem 0.75rem;
   overflow-wrap: anywhere;
+}
+
+.item-mentions {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.item-mentions h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.item-mentions blockquote {
+  background: none;
+  border-inline-start: 3px solid var(--line);
 }
 
 .item-source figcaption {
@@ -379,8 +393,7 @@ main:has(.page-head) {
     gap: 0;
   }
 
-  /* The text is beside the item and has already moved to the source. */
-  .item-source .ant-btn,
+  /* The text is beside the item, and the focus stays in the list. */
   .back-to-item {
     display: none;
   }

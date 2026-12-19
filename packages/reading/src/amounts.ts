@@ -9,10 +9,12 @@ export interface Amount {
 }
 
 // The last part refuses a number that goes on, so "$50" is never read out of "$50,000".
-const money = /\$ ?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?![\d,.]*\d)(?: ?(million|thousand|m|k)\b)?/gi;
+const money =
+  /\$ ?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?![\d,.]*\d)(?: ?(million|thousand|mm?|k)\b)?/gi;
 const scale: Partial<Record<string, number>> = {
   million: 1_000_000,
   m: 1_000_000,
+  mm: 1_000_000,
   thousand: 1_000,
   k: 1_000,
 };
@@ -22,12 +24,13 @@ const numberWords = 'zero one two three four five six seven eight nine ten eleve
 );
 // "12 months", "twelve (12) consecutive months", "72-hour". Not "3 business days", which is no fixed time.
 const period = new RegExp(
-  `(?<![\\d.,$])\\b(\\d+|${numberWords.join('|')})\\)?[ -]?(?:(?:consecutive|calendar|full) )?(year|month|day|hour)s?\\b`,
+  `(?<![\\d.,$])\\b(\\d+|${numberWords.join('|')})\\)?[ -]?(?:(?:consecutive|calendar|full) )?(year|month|mo|day|hour)s?\\b`,
   'gi',
 );
 const periods: Partial<Record<string, { unit: Unit; size: number }>> = {
   year: { unit: 'months', size: 12 },
   month: { unit: 'months', size: 1 },
+  mo: { unit: 'months', size: 1 },
   day: { unit: 'hours', size: 24 },
   hour: { unit: 'hours', size: 1 },
 };

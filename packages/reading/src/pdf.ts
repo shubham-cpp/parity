@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { pdfLimits } from '@parity/contracts';
 import { workerFile, type PdfJob, type PdfReply, type problems } from './pdf-worker.js';
-import { tidy } from './source-check.js';
+import { tidy } from './document.js';
 
 export type PdfProblem =
   (typeof problems)[number] | 'not_pdf' | 'too_large' | 'no_text' | 'too_slow';

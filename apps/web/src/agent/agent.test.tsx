@@ -10,6 +10,7 @@ import { routes } from '../routes';
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom has no layout
 });
 afterEach(() => {
   cleanup();
@@ -30,8 +31,12 @@ function renderAt(path: string) {
 const refusal = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message, requestId: 'r1' } }, { status });
 
-const pages = ['Spoilage $50,000\nWater backup $25,000', '<img src=x onerror=alert(1)>'];
+const pages = [
+  'Spoilage $50,000\nSpoiled stock needs a log.\nWater backup $25,000',
+  '<img src=x onerror=alert(1)>',
+];
 const source = { page: 1, start: 0, end: 16 };
+const mention = { page: 1, start: 17, end: 43 };
 
 function statedValue(itemId: ItemId): Value {
   const item: CoverageItem = catalogue[itemId];
@@ -39,13 +44,21 @@ function statedValue(itemId: ItemId): Value {
   return { status: 'stated', value: item.type === 'included' ? true : 5_000_00 };
 }
 
-/** Every value has a source, apart from the spoilage limit that was offered as water backup. */
+/** Every value is checked, apart from a look at spoilage, and its limit offered as water backup. */
 function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Origin): PolicyView {
   const refused: ExtractedItem = {
     value: { status: 'unknown' },
     flag: 'wrong_item',
     claimed: { status: 'stated', value: 50_000_00 },
     source,
+    mentions: [],
+  };
+  const look: ExtractedItem = {
+    value: { status: 'stated', value: 50_000_00 },
+    flag: 'mentioned_elsewhere',
+    claimed: null,
+    source,
+    mentions: [mention],
   };
   const items = Object.fromEntries(
     itemIds.map((itemId) => [
@@ -53,7 +66,9 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
       {
         ...(itemId === 'water_backup'
           ? refused
-          : { value: statedValue(itemId), flag: null, claimed: null, source }),
+          : itemId === 'spoilage'
+            ? look
+            : { value: statedValue(itemId), flag: null, claimed: null, source, mentions: [] }),
         confirmed: confirmed[itemId] ?? null,
       },
     ]),
@@ -92,14 +107,17 @@ it.for<[string, Origin, string, RegExp]>([
   expect(screen.getByText(text)).toBeTruthy();
 });
 
-it('keeps a refused value out of the group that is confirmed together', async () => {
+it('keeps values that are refused or need a look out of the group that is confirmed together', async () => {
   await openPolicy();
   const single = screen.getByRole('region', { name: 'Check one by one' });
   expect(
     within(single).getByRole('button', { name: /Water backup.*Unknown.*Failed/ }),
   ).toBeTruthy();
+  expect(
+    within(single).getByRole('button', { name: /Spoilage.*\$50,000.*Needs a look/ }),
+  ).toBeTruthy();
   fetchMock.mockResolvedValueOnce(Response.json(policyView()));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm these 17' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm these 16' }));
   await waitFor(() => {
     expect(sentBody(1)).toEqual({ action: 'confirm_checked' });
   });
@@ -108,8 +126,8 @@ it('keeps a refused value out of the group that is confirmed together', async ()
 it('shows why a value was refused, marks its source, and does not fill it in', async () => {
   await openPolicy();
   fireEvent.click(row(/Water backup/));
-  expect(screen.getByText(/about another item/)).toBeTruthy();
-  expect(screen.getByText('$50,000')).toBeTruthy();
+  expect(screen.getByText(/does not name this item/)).toBeTruthy();
+  expect(screen.getByText('$50,000', { selector: 'strong' })).toBeTruthy();
   expect(document.querySelector('mark')?.textContent).toBe('Spoilage $50,000');
   expect(screen.getAllByRole<HTMLInputElement>('radio').some(({ checked }) => checked)).toBe(false);
 
@@ -136,6 +154,17 @@ it('shows why a value was refused, marks its source, and does not fill it in', a
   expect(sentBody(1)).toEqual({ action: 'confirm_item', item: { itemId: 'water_backup', value } });
 });
 
+it('fills in a value that needs a look, and shows every other line about the item', async () => {
+  await openPolicy();
+  fireEvent.click(row(/^Spoilage ?\$/));
+  expect(screen.getByText(/Other lines in this policy mention this too/)).toBeTruthy();
+  expect((await screen.findByRole<HTMLInputElement>('textbox')).value).toBe('50,000');
+  const others = screen.getByRole('region', { name: 'Other lines that may be about this' });
+  expect(within(others).getByText('Spoiled stock needs a log.')).toBeTruthy();
+  fireEvent.click(within(others).getByRole('button', { name: 'Show in the text' }));
+  expect(document.querySelector('mark')?.textContent).toBe('Spoiled stock needs a log.');
+});
+
 it('keeps what was typed when saving fails, and says why', async () => {
   await openPolicy();
   fireEvent.click(row(/^Contents/));
@@ -158,7 +187,7 @@ it('explains an ended demo, also when it ends while the page is open', async () 
   fetchMock.mockImplementation(() =>
     Promise.resolve(refusal(401, 'SESSION_ENDED', 'This demo has ended.')),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm these 17' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm these 16' }));
   await screen.findByRole('heading', { name: 'This demo has ended' });
   expect(screen.getByRole('link', { name: 'Start a new demo' }).getAttribute('href')).toBe(
     '/policies/new',

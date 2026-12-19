@@ -29,16 +29,26 @@ export function describe(itemId: ItemId, value: Value): string {
   }
 }
 
+/** Why an item needs a decision of its own, and what to look for. */
 export const flagText: Record<ReadingFlag, string> = {
+  other_words:
+    'The marked line says more than the name and one value. Read the whole line: does it set a condition, belong to something else, or take the cover away?',
+  unclear_name:
+    'The marked line does not name this item in full. Check which cover it belongs to, for example under which heading it stands.',
+  unclear_layout:
+    'The lines around the marked one leave open what the value belongs to. Check that it is not the value of the line above or below.',
+  mentioned_elsewhere:
+    'Other lines in this policy mention this too. Check that none of them changes the value.',
   not_found:
-    'Nothing was found about this. That does not mean it is not covered, so look for it in the policy.',
-  no_source: 'The words given as the source are not in this policy.',
-  wrong_page: 'The words given as the source are on another page than stated.',
-  wrong_item: 'The words given as the source are about another item, or about more than one.',
-  several_values: 'The words given as the source can be read in more than one way.',
-  not_supported: 'The words given as the source do not state this value.',
-  not_excluded: 'The words given as the source do not say that this is not covered.',
-  conflict: 'Another line of this policy says something different.',
+    'The AI found nothing about this. That does not mean it is not covered. Look for it in the policy, also under another name.',
+  no_source:
+    'The words the AI gave as its source are not in this policy. Look for the value yourself.',
+  wrong_page:
+    'The AI gave the wrong page for these words, so the value was refused. Read the marked line and enter what it says.',
+  wrong_item:
+    'The marked line does not name this item, so the value was refused. It may belong to another cover. Look for the line about this one.',
+  not_supported:
+    'The marked line is about this item, but the value the AI read is not in it. Read the line and enter what it says.',
 };
 
 const because: Record<Extract<Origin, { kind: 'recorded' }>['because'], string> = {

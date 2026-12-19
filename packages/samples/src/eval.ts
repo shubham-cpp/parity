@@ -2,7 +2,7 @@
 import type { Value } from '@parity/coverage';
 import { extractFrom, geminiReader, readPdfPages, readPolicy } from '@parity/reading';
 import { samples, type Sample } from './index.js';
-import { problems, score, type Score } from './score.js';
+import { count, judge, type Judged } from './score.js';
 
 const live = process.argv.includes('--live');
 const apiKey = process.env.GEMINI_API_KEY;
@@ -12,59 +12,51 @@ if (live && !apiKey) {
 }
 const reader = live && apiKey ? geminiReader(apiKey, process.env.GEMINI_MODEL) : undefined;
 
-async function evaluate({ pdf, answers, recording }: Sample) {
+async function evaluate({ pdf, answers, recording }: Sample): Promise<Judged[]> {
   const pages = await readPdfPages(pdf);
-  const startedAt = performance.now();
   const extracted = reader
     ? (await readPolicy(reader, pages)).extracted
     : extractFrom(recording.output, pages);
   if (!extracted) throw new Error('The recorded output is not valid');
-  const milliseconds = reader ? performance.now() - startedAt : recording.milliseconds;
-  return { ...score(extracted, answers), milliseconds, problems: problems(extracted, answers) };
+  return judge(extracted, answers);
 }
 
-const total: Score = { right: 0, missed: 0, wrongAccepted: 0, wrongStopped: 0 };
-let items = 0;
-let time = 0;
-let failed = 0;
-const seconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(1)} s`;
+/** One row of the table. "Read right" counts only what the policy states. */
+function row(judged: readonly Judged[]) {
+  const counts = count(judged);
+  const right = counts.checked + counts.look + counts.failed;
+  const stated = judged.filter(({ expected }) => expected.status !== 'unknown').length;
+  return { 'read right': `${right}/${stated}`, ...counts };
+}
+
+// Amounts are in cents, as everywhere in the code.
 const said = (value: Value | null) =>
   !value ? 'nothing usable' : value.status === 'stated' ? String(value.value) : value.status;
-const failures: string[] = [];
-const rows: Record<string, Record<string, string | number>> = {};
-const row = (result: Score, count: number, milliseconds: number) => ({
-  right: `${result.right}/${count}`,
-  missed: result.missed,
-  'wrong, accepted': result.wrongAccepted,
-  'wrong, stopped': result.wrongStopped,
-  time: seconds(milliseconds),
-});
 
+const groups = { tidy: [] as Judged[], realistic: [] as Judged[] };
+const rows: Record<string, object> = {};
+let failed = 0;
 for (const sample of samples) {
   try {
-    const result = await evaluate(sample);
-    const count = result.right + result.missed + result.wrongAccepted;
-    rows[sample.id] = row(result, count, result.milliseconds);
-    for (const key of Object.keys(total) as (keyof Score)[]) total[key] += result[key];
-    items += count;
-    for (const { itemId, kind, expected, said: answer, flag } of result.problems) {
-      failures.push(
-        `${sample.id}, ${itemId}: ${kind}${flag ? ` (${flag})` : ''}. ` +
+    const judged = await evaluate(sample);
+    rows[sample.id] = row(judged);
+    groups[sample.kind].push(...judged);
+    for (const { itemId, outcome, expected, said: answer, flag } of judged) {
+      if (!/wrong|failed|not found/.test(outcome)) continue;
+      console.log(
+        `${sample.id}, ${itemId}: ${outcome}${flag ? ` (${flag})` : ''}. ` +
           `Policy: ${said(expected)}. Reading: ${said(answer)}.`,
       );
     }
-    time += result.milliseconds;
   } catch (error) {
     failed++;
     const message = error instanceof Error ? error.message : 'failed';
-    rows[sample.id] = { right: message };
+    rows[sample.id] = { 'read right': message };
     if (message.includes('429')) break; // the quota is used, so more requests would not help
   }
 }
-rows['all documents'] = row(total, items, time);
-
-// Amounts are in cents, as everywhere in the code.
-for (const failure of failures) console.log(failure);
+rows['ALL TIDY'] = row(groups.tidy);
+rows['ALL REALISTIC'] = row(groups.realistic);
 
 const recordedBy = [
   ...new Set(
@@ -76,10 +68,11 @@ console.log(
 );
 console.table(rows);
 console.log(
-  'We wrote these documents ourselves, so this does not predict results on real policies.',
+  'The tidy samples print our own labels, and the check knows those. The realistic ones do not, but we wrote them too. So neither number predicts results on real policies.',
 );
 if (failed > 0) console.error(`${failed} documents could not be evaluated.`);
 
 // A live run is a measurement, so wrong values are a result and not an error. A recorded run
 // guards the source check: a wrong value that gets through means the check became weaker.
-if (failed > 0 || (!reader && total.wrongAccepted > 0)) process.exitCode = 1;
+const wrongChecked = count([...groups.tidy, ...groups.realistic])['wrong, checked'];
+if (failed > 0 || (!reader && wrongChecked > 0)) process.exitCode = 1;
