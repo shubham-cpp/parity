@@ -5,6 +5,11 @@ import { resolve } from 'node:path';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:27017/parity';
+// Keep the API off the network. Vite is limited the same way in its own config.
+process.env.HOST = '127.0.0.1';
+
+// Compiled packages the API imports. A change in one rebuilds it and restarts the API.
+const watchedPackages = ['contracts'];
 
 const root = process.cwd();
 const tsc = `${root}/node_modules/.bin/tsc`;
@@ -64,7 +69,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop);
 
 const mongoArgs = ['--dbpath', '.data/mongo', '--bind_ip', '127.0.0.1', '--port', '27017'];
 start('mongod', 'mongod', [...mongoArgs, '--logpath', mongoLog]);
-start('contracts', tsc, watch, 'packages/contracts');
+for (const name of watchedPackages) start(name, tsc, watch, `packages/${name}`);
 start('api build', tsc, watch, 'apps/api');
 start('api', 'node', ['--watch', '--enable-source-maps', 'dist/main.js'], 'apps/api');
 start('web', `${root}/apps/web/node_modules/.bin/vite`, [], 'apps/web');
