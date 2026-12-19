@@ -1,15 +1,15 @@
 // `pnpm record [sample ids]` reads the samples with the real model and stores its raw output in
 // place of the current recordings. A sample that fails keeps the recording it had.
 import { writeFile } from 'node:fs/promises';
-import { geminiReader, readPdfPages, readPolicy } from '@parity/reading';
+import { openRouterReader, readPdfPages, readPolicy } from '@parity/reading';
 import { samples, type Recording } from './index.js';
 
-const apiKey = process.env.GEMINI_API_KEY;
+const apiKey = process.env.OPENROUTER_API_KEY;
 if (!apiKey) {
-  console.error('Set GEMINI_API_KEY to record real results.');
+  console.error('Set OPENROUTER_API_KEY to record real results.');
   process.exit(1);
 }
-const reader = geminiReader(apiKey, process.env.GEMINI_MODEL);
+const reader = openRouterReader(apiKey);
 const wanted = process.argv.slice(2);
 
 for (const { id, pdf, sha256 } of samples) {
@@ -32,6 +32,6 @@ for (const { id, pdf, sha256 } of samples) {
     process.exitCode = 1;
     const message = error instanceof Error ? error.message : 'failed';
     console.error(`${id}: ${message}`);
-    if (message.includes('429')) break; // the quota is used, so more requests would not help
+    if (/answered 4\d\d/.test(message)) break; // the key, credit or quota: more requests would not help
   }
 }

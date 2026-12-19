@@ -31,27 +31,25 @@ const answersJsonSchema = {
         type: 'object',
         properties: { number: { type: 'integer' }, answer: { type: ['string', 'null'] } },
         required: ['number', 'answer'],
+        additionalProperties: false,
       },
     },
   },
   required: ['answers'],
+  additionalProperties: false,
 };
 
 /** What the model gets. A reading case uses the same instructions and schema as the app. */
 export function promptFor(each: Case) {
   if ('pages' in each) {
-    return {
-      system: instructions,
-      input: numberedPages(each.pages),
-      schema: closed(outputJsonSchema),
-    };
+    return { system: instructions, input: numberedPages(each.pages), schema: outputJsonSchema };
   }
   const questions = each.questions.map(([question], index) => `${index + 1}. ${question}`);
   const asked = `=== Questions ===\n${questions.join('\n')}`;
   return {
     system: each.document ? questionInstructions : knowledgeInstructions,
     input: each.document ? `=== Document ===\n${each.document}\n\n${asked}` : asked,
-    schema: closed(answersJsonSchema),
+    schema: answersJsonSchema,
   };
 }
 
@@ -61,14 +59,3 @@ export const fingerprintOf = (each: Case) =>
     .update(JSON.stringify(promptFor(each)))
     .digest('hex')
     .slice(0, 16);
-
-/** Some providers accept a schema only when every object in it forbids other properties. */
-function closed(schema: object): object {
-  const copy = Object.fromEntries(
-    Object.entries(schema).map(([key, value]: [string, unknown]) => [
-      key,
-      value && typeof value === 'object' && !Array.isArray(value) ? closed(value) : value,
-    ]),
-  );
-  return copy.type === 'object' ? { ...copy, additionalProperties: false } : copy;
-}

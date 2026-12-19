@@ -26,9 +26,9 @@ const outputSchema = z.object({
 });
 
 /**
- * The same shape for the model. Written by hand, because the API turns the schema into a grammar of
- * limited size and advises flat objects, required fields and no bounds on lists. A list is smaller
- * than one property per item; `parseClaims` checks that each item is there once.
+ * The same shape for the model. Written by hand, because strict schemas want every property required,
+ * no other properties and no bounds on lists. A list is smaller than one property per item;
+ * `parseClaims` checks that each item is there once.
  */
 export const outputJsonSchema = {
   type: 'object',
@@ -45,10 +45,12 @@ export const outputJsonSchema = {
           quote: { type: ['string', 'null'], description: 'Copied exactly from that page.' },
         },
         required: ['item', 'status', 'value', 'page', 'quote'],
+        additionalProperties: false,
       },
     },
   },
   required: ['items'],
+  additionalProperties: false,
 };
 
 /** Null when the output is not what was asked for. The text itself is never put in an error. */

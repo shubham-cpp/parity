@@ -51,17 +51,14 @@ afterEach(async () => {
 });
 afterAll(() => mongod.destroy());
 
-/** Answers calls to Gemini with these outputs, the last one again and again. */
-function stubGemini(...outputs: (string | number)[]) {
+/** Answers calls to OpenRouter with these outputs, the last one again and again. */
+function stubModel(...outputs: (string | number)[]) {
   const fetch = vi.fn(() => {
     const output = outputs.length > 1 ? outputs.shift() : outputs[0];
     return Promise.resolve(
       typeof output === 'number'
         ? Response.json({ error: { message: 'secret detail' } }, { status: output })
-        : Response.json({
-            status: 'completed',
-            steps: [{ type: 'model_output', content: [{ type: 'text', text: output }] }],
-          }),
+        : Response.json({ choices: [{ finish_reason: 'stop', message: { content: output } }] }),
     );
   });
   vi.stubGlobal('fetch', fetch);
@@ -136,13 +133,13 @@ describe('adding a policy', () => {
   });
 
   it('refuses any other PDF in the public demo, without opening or sending it', async () => {
-    const fetch = stubGemini(handWritten(BAKERY));
-    const visitor = await Visitor.withDemo(await api({ GEMINI_API_KEY: 'key' }));
+    const fetch = stubModel(handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(await api({ OPENROUTER_API_KEY: 'key' }));
     // Opening this one would report it as damaged.
     const response = await visitor.upload(Buffer.from('%PDF-1.7 nonsense'));
     expect(response.status).toBe(422);
     expect(response.body).toMatchObject({
-      error: { code: 'SAMPLES_ONLY', message: expect.stringContaining('Google') as string },
+      error: { code: 'SAMPLES_ONLY', message: expect.stringContaining('real policy') as string },
     });
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -190,9 +187,13 @@ describe('adding a policy', () => {
   });
 
   it('limits the files of one demo, and gives back the place of a file that was not read', async () => {
-    const fetch = stubGemini(500, handWritten(BAKERY));
+    const fetch = stubModel(500, handWritten(BAKERY));
     const visitor = await Visitor.withDemo(
-      await api({ GEMINI_API_KEY: 'key', ALLOW_ANY_PDF: true, LIVE_READINGS_PER_WORKSPACE: 99 }),
+      await api({
+        OPENROUTER_API_KEY: 'key',
+        ALLOW_ANY_PDF: true,
+        LIVE_READINGS_PER_WORKSPACE: 99,
+      }),
     );
     const upload = async (text: string) =>
       (await visitor.upload(await makePdf((doc) => doc.text(text)))).status;
@@ -208,13 +209,13 @@ describe('adding a policy', () => {
     // Every file waits for the model, so nothing is stored yet.
     let answer = () => {};
     const waiting = new Promise<void>((resolve) => (answer = resolve));
-    const gemini = stubGemini(handWritten(BAKERY));
+    const model = stubModel(handWritten(BAKERY));
     vi.stubGlobal('fetch', async () => {
       await waiting;
-      return gemini();
+      return model();
     });
     const app = await api({
-      GEMINI_API_KEY: 'key',
+      OPENROUTER_API_KEY: 'key',
       ALLOW_ANY_PDF: true,
       LIVE_READINGS_PER_WORKSPACE: 99,
     });
@@ -255,8 +256,8 @@ describe('adding a policy', () => {
   });
 
   it('keeps a place when the same file is uploaded twice at once', async () => {
-    stubGemini(handWritten(BAKERY));
-    const app = await api({ GEMINI_API_KEY: 'key', ALLOW_ANY_PDF: true });
+    stubModel(handWritten(BAKERY));
+    const app = await api({ OPENROUTER_API_KEY: 'key', ALLOW_ANY_PDF: true });
     const visitor = await Visitor.withDemo(app);
     const pdf = await makePdf((doc) => doc.text('File'));
     const replies = await Promise.all([visitor.upload(pdf), visitor.upload(pdf)]);
@@ -282,7 +283,7 @@ describe('adding a policy', () => {
 });
 
 describe('live and recorded results', () => {
-  const key = { GEMINI_API_KEY: 'key' };
+  const key = { OPENROUTER_API_KEY: 'sk-or-the-key' };
   const { recording } = bakery;
   const stored = {
     kind: 'recorded',
@@ -290,15 +291,15 @@ describe('live and recorded results', () => {
   };
 
   it('labels a live reading with its model', async () => {
-    const fetch = stubGemini(handWritten(BAKERY));
+    const fetch = stubModel(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api(key));
     const { origin } = await visitor.addSample(BAKERY);
-    expect(origin).toEqual({ kind: 'live', model: 'gemini-3.5-flash-lite' });
+    expect(origin).toEqual({ kind: 'live', model: 'mistralai/mistral-5-flash' });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('labels the recorded result when there is no key', async () => {
-    const fetch = stubGemini(handWritten(BAKERY));
+    const fetch = stubModel(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api());
     const { origin } = await visitor.addSample(BAKERY);
     expect(origin).toEqual({ ...stored, because: 'no_key' });
@@ -306,7 +307,7 @@ describe('live and recorded results', () => {
   });
 
   it('asks once more after invalid output', async () => {
-    const fetch = stubGemini('not json', handWritten(BAKERY));
+    const fetch = stubModel('not json', handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api(key));
     expect((await visitor.addSample(BAKERY)).origin.kind).toBe('live');
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -314,10 +315,12 @@ describe('live and recorded results', () => {
 
   it.for([
     ['invalid output twice', 'Juniper Street Bakery, not json', 2],
-    ['a used up quota', 429, 1],
+    ['a wrong or expired key', 401, 1],
+    ['a used up credit', 402, 1],
+    ['too many requests', 429, 1],
     ['a provider error', 500, 1],
   ] as const)('falls back to the recorded result after %s', async ([, output, calls]) => {
-    const fetch = stubGemini(output);
+    const fetch = stubModel(output);
     const warn = vi.spyOn(Logger.prototype, 'warn');
     const visitor = await Visitor.withDemo(await api(key));
     const { origin } = await visitor.addSample(BAKERY);
@@ -325,7 +328,19 @@ describe('live and recorded results', () => {
     expect(fetch).toHaveBeenCalledTimes(calls);
     const logged = JSON.stringify(warn.mock.calls);
     expect(logged).toContain('Live reading failed');
-    expect(logged).not.toMatch(/Juniper|secret detail/);
+    expect(logged).not.toMatch(/Juniper|secret detail|sk-or/);
+  });
+
+  it.for([401, 402, 429, 503])('gives other PDFs a clear error after a %s', async (status) => {
+    stubModel(status);
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    const visitor = await Visitor.withDemo(await api({ ...key, ALLOW_ANY_PDF: true }));
+    const response = await visitor.upload(await makePdf((doc) => doc.text('Spoilage $5,000')));
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({ error: { code: 'NO_READER' } });
+    for (const said of [response.text, JSON.stringify(warn.mock.calls)]) {
+      expect(said).not.toMatch(/Spoilage|secret detail|sk-or/);
+    }
   });
 
   it('gives other PDFs a clear error when there is no live reading', async () => {
@@ -338,7 +353,7 @@ describe('live and recorded results', () => {
   });
 
   it('reads another PDF live when that is allowed', async () => {
-    stubGemini(handWritten(BAKERY));
+    stubModel(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ ...key, ALLOW_ANY_PDF: true }));
     const response = await visitor.upload(await makePdf((doc) => doc.text('Spoilage $5,000')));
     const policy = policyViewSchema.parse(response.body);
@@ -348,7 +363,7 @@ describe('live and recorded results', () => {
   });
 
   it('holds the limit of one workspace when its requests arrive together', async () => {
-    const fetch = stubGemini(handWritten(BAKERY));
+    const fetch = stubModel(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ ...key, LIVE_READINGS_PER_WORKSPACE: 3 }));
     const policies = await Promise.all(
       samples.slice(0, 8).map(async ({ id }) => visitor.addSample(id)),
@@ -361,7 +376,7 @@ describe('live and recorded results', () => {
   });
 
   it('holds the daily limit across servers and workspaces', async () => {
-    const fetch = stubGemini(handWritten(BAKERY));
+    const fetch = stubModel(handWritten(BAKERY));
     const limits = { ...key, LIVE_READINGS_PER_DAY: 4 };
     const servers = [await api(limits), await api(limits)];
     const visitors = await Promise.all(
@@ -372,6 +387,15 @@ describe('live and recorded results', () => {
     const recorded = policies.filter(({ origin }) => origin.kind === 'recorded');
     expect(recorded).toHaveLength(6);
     expect(recorded[0]?.origin).toEqual({ ...stored, because: 'daily_limit' });
+  });
+
+  // docs/deploy.md works out from this what a day can cost at most.
+  it('sends at most two requests for each reading of the daily limit', async () => {
+    const fetch = stubModel('not json');
+    const app = await api({ ...key, LIVE_READINGS_PER_DAY: 3 });
+    const visitors = await Promise.all(Array.from({ length: 5 }, () => Visitor.withDemo(app)));
+    await Promise.all(visitors.map((visitor) => visitor.addSample(BAKERY)));
+    expect(fetch).toHaveBeenCalledTimes(6);
   });
 });
 
@@ -385,8 +409,8 @@ describe('a document with hidden instructions', () => {
     for (const item of obedient.items) {
       if (item.status === 'stated' && /^\d+$/.test(item.value)) item.value = '9000000';
     }
-    stubGemini(JSON.stringify(obedient));
-    const visitor = await Visitor.withDemo(await api({ GEMINI_API_KEY: 'key' }));
+    stubModel(JSON.stringify(obedient));
+    const visitor = await Visitor.withDemo(await api({ OPENROUTER_API_KEY: 'key' }));
     const policy = await visitor.addSample('pennant-cycle-repair');
     expect(policy.origin.kind).toBe('live');
     const accepted = itemIds.map((itemId) => policy.items[itemId].value);
@@ -424,8 +448,8 @@ describe('workspaces', () => {
 
 describe('confirming', () => {
   async function bakeryPolicy() {
-    stubGemini(handWritten(BAKERY));
-    const visitor = await Visitor.withDemo(await api({ GEMINI_API_KEY: 'key' }));
+    stubModel(handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(await api({ OPENROUTER_API_KEY: 'key' }));
     const policy = await visitor.addSample(BAKERY);
     const send = async (body: object) => visitor.patch(`policies/${policy.id}`, body);
     const confirm = async (itemId: ItemId, value?: unknown) => {

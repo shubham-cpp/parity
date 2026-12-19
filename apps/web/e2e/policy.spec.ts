@@ -163,9 +163,9 @@ test('the demo takes its own samples as files, and says why it takes no others',
   const input = page.locator('input[type=file]');
   const pdf = { name: 'policy.pdf', mimeType: 'application/pdf' };
   await input.setInputFiles({ ...pdf, buffer: Buffer.from('%PDF-1.7 someone’s real policy') });
-  await expect(page.getByRole('alert')).toContainText('Google may use');
+  await expect(page.getByRole('alert')).toContainText('should not receive a real policy');
   await expect(page.getByRole('button', { name: 'Choose a PDF' })).toHaveAccessibleDescription(
-    /Google may use/,
+    /should not receive a real policy/,
   );
   await checkPage(page);
   await input.setInputFiles({ ...pdf, buffer: samplePdf('marigold-florist') });

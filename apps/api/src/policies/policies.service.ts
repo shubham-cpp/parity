@@ -63,7 +63,7 @@ export class PoliciesService {
         throw new ApiException(
           422,
           'SAMPLES_ONLY',
-          'This demo reads only its own sample policies. Google may use what is sent to its free AI service, so a real policy must not end up there.',
+          'This demo reads only its own sample policies. Reading sends the text to outside AI services, and a public demo should not receive a real policy.',
         );
       }
       return await (sample

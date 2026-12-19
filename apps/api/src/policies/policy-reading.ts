@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Extracted, Origin } from '@parity/contracts';
 import {
   extractFrom,
-  geminiReader,
+  openRouterReader,
   readPolicy,
   ReaderError,
   type PolicyReader,
@@ -29,9 +29,7 @@ export class PolicyReading {
     @Inject(ENV) private readonly env: Env,
     private readonly limits: Limits,
   ) {
-    this.reader = env.GEMINI_API_KEY
-      ? geminiReader(env.GEMINI_API_KEY, env.GEMINI_MODEL)
-      : undefined;
+    this.reader = env.OPENROUTER_API_KEY ? openRouterReader(env.OPENROUTER_API_KEY) : undefined;
   }
 
   async read(workspaceId: string, pages: string[], sample?: Sample): Promise<Reading> {

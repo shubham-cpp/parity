@@ -33,26 +33,26 @@ Open <http://127.0.0.1:5173>. Ctrl-C stops the web app, API and database togethe
 
 No configuration is needed locally. To change a setting, copy `.env.example` to `.env.local`.
 
-Without a Gemini key, the samples show their recorded results. With `GEMINI_API_KEY` they are read live.
-Add `ALLOW_ANY_PDF=true` to read other PDFs. On Gemini's free tier Google may use what is sent, so never
-upload a real policy.
+Without a key, the samples show their recorded results. With `OPENROUTER_API_KEY` they are read live by
+Mistral 5 Flash, which costs a fraction of a cent each. Add `ALLOW_ANY_PDF=true` to read other PDFs. Their
+text is sent to OpenRouter and Mistral, so never upload a real policy.
 
 ## Commands
 
-| Command            | What it does                                                              |
-| ------------------ | ------------------------------------------------------------------------- |
-| `pnpm dev`         | Start MongoDB, the API and the web app                                    |
-| `pnpm lint`        | Check formatting and lint rules                                           |
-| `pnpm format`      | Fix formatting                                                            |
-| `pnpm typecheck`   | Check types                                                               |
-| `pnpm test`        | Unit, component and API tests; the API tests start their own MongoDB      |
-| `pnpm build`       | Build every package                                                       |
-| `pnpm test:e2e`    | Browser tests on desktop and phone sizes, with accessibility checks       |
-| `pnpm eval`        | Check the recorded readings against the answer keys; `--live` asks Gemini |
-| `pnpm eval:models` | Judge which model is good enough ([guide](docs/model-evals.md))           |
-| `pnpm record`      | Read the samples with Gemini and store the results; takes sample ids      |
-| `pnpm samples`     | Make the sample PDFs again                                                |
-| `pnpm secrets`     | Scan the git history for secrets                                          |
+| Command            | What it does                                                                 |
+| ------------------ | ---------------------------------------------------------------------------- |
+| `pnpm dev`         | Start MongoDB, the API and the web app                                       |
+| `pnpm lint`        | Check formatting and lint rules                                              |
+| `pnpm format`      | Fix formatting                                                               |
+| `pnpm typecheck`   | Check types                                                                  |
+| `pnpm test`        | Unit, component and API tests; the API tests start their own MongoDB         |
+| `pnpm build`       | Build every package                                                          |
+| `pnpm test:e2e`    | Browser tests on desktop and phone sizes, with accessibility checks          |
+| `pnpm eval`        | Check the recorded readings against the answer keys; `--live` asks the model |
+| `pnpm eval:models` | Judge which model is good enough ([guide](docs/model-evals.md))              |
+| `pnpm record`      | Read the samples with the model and store the results; takes sample ids      |
+| `pnpm samples`     | Make the sample PDFs again                                                   |
+| `pnpm secrets`     | Scan the git history for secrets                                             |
 
 ## Layout
 
@@ -62,7 +62,7 @@ apps/api            NestJS API
 packages/contracts  Zod schemas and types shared by both
 packages/coverage   what a policy covers, how two policies differ, when binding is allowed
 packages/carriers   carrier definitions, the merged question form, quotes, the demo bakery
-packages/reading    PDF text, the Gemini call, and the source check
+packages/reading    PDF text, the model call, and the source check
 packages/samples    sample policies, answer keys, recorded readings, the accuracy test
 packages/evals      test cases and pass marks for choosing a model
 packages/ui         theme and shared components

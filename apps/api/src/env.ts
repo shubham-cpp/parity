@@ -1,4 +1,3 @@
-import { defaultModel } from '@parity/reading';
 import { z } from 'zod';
 
 const flag = z
@@ -19,13 +18,12 @@ const envSchema = z
       .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
 
     /** Without a key, the samples show their recorded results. */
-    GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().default(defaultModel),
-    /** Reading costs up to two requests, so keep this below half of the model's daily quota. */
+    OPENROUTER_API_KEY: z.string().optional(),
+    /** Each costs money, for up to two requests. docs/deploy.md has the most that a day can cost. */
     LIVE_READINGS_PER_DAY: limit(200),
     LIVE_READINGS_PER_WORKSPACE: limit(5),
     WORKSPACES_PER_HOUR: limit(60),
-    /** For local use. The public demo takes only the samples, because Google may use what it gets. */
+    /** For local use. The public demo takes only the samples, so that it never receives a real policy. */
     ALLOW_ANY_PDF: flag,
     /** For http://localhost only. Some browsers drop a `Secure` cookie there. */
     INSECURE_COOKIE: flag,

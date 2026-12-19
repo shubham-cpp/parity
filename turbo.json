@@ -1,14 +1,7 @@
 {
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": ["tsconfig.base.json", "eslint.config.js"],
-  "globalPassThroughEnv": [
-    "PLAYWRIGHT_*",
-    "E2E_PORT",
-    "MONGODB_URI",
-    "PORT",
-    "API_ORIGIN",
-    "GEMINI_*"
-  ],
+  "globalPassThroughEnv": ["PLAYWRIGHT_*", "E2E_PORT", "MONGODB_URI", "PORT", "API_ORIGIN"],
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "lint": { "dependsOn": ["^build"] },

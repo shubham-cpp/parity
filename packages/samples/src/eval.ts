@@ -1,16 +1,16 @@
 // `pnpm eval` checks the recorded results. `pnpm eval --live` asks the real model.
 import type { Value } from '@parity/coverage';
-import { extractFrom, geminiReader, readPdfPages, readPolicy } from '@parity/reading';
+import { extractFrom, openRouterReader, readPdfPages, readPolicy } from '@parity/reading';
 import { samples, type Sample } from './index.js';
 import { count, judge, type Judged } from './score.js';
 
 const live = process.argv.includes('--live');
-const apiKey = process.env.GEMINI_API_KEY;
+const apiKey = process.env.OPENROUTER_API_KEY;
 if (live && !apiKey) {
-  console.error('Set GEMINI_API_KEY to read with the real model.');
+  console.error('Set OPENROUTER_API_KEY to read with the real model.');
   process.exit(1);
 }
-const reader = live && apiKey ? geminiReader(apiKey, process.env.GEMINI_MODEL) : undefined;
+const reader = live && apiKey ? openRouterReader(apiKey) : undefined;
 
 async function evaluate({ pdf, answers, recording }: Sample): Promise<Judged[]> {
   const pages = await readPdfPages(pdf);
@@ -44,7 +44,7 @@ for (const sample of samples) {
     failed++;
     const message = error instanceof Error ? error.message : 'failed';
     rows[sample.id] = { error: message };
-    if (message.includes('429')) break; // the quota is used, so more requests would not help
+    if (/answered 4\d\d/.test(message)) break; // the key, credit or quota: more requests would not help
   }
 }
 rows['ALL TIDY'] = count(groups.tidy);

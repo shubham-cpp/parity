@@ -134,8 +134,8 @@ function Upload({ acceptsAnyPdf, busy, uploading, error, onFile }: UploadProps) 
       </h2>
       <p id="upload-hint">
         {acceptsAnyPdf
-          ? 'A PDF with text, up to 2 MB and 15 pages. Scans are not supported. With a free Gemini key, Google may use what is read, so do not upload a real policy.'
-          : 'This demo accepts only the sample PDFs above. It uses a free AI service, and Google may use what is sent there, so a real policy must not end up in it.'}
+          ? 'A PDF with text, up to 2 MB and 15 pages. Scans are not supported. With an API key, the text is sent to OpenRouter and Mistral, so do not upload a real policy.'
+          : 'This demo accepts only the sample PDFs above. Reading sends the text to the AI services OpenRouter and Mistral, and a public demo should not receive a real policy.'}
       </p>
       <input
         ref={input}

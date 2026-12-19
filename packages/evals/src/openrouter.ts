@@ -1,3 +1,4 @@
+import { chatRequest, openRouterUrl } from '@parity/reading';
 import { z } from 'zod';
 
 export interface Reply {
@@ -24,9 +25,6 @@ const replySchema = z.object({
 
 // Longer than the app waits, so that a slow model is measured as slow and not as broken.
 const TIMEOUT_MS = 120_000;
-/** Stops a model that never finishes thinking from using up the budget. */
-const MAX_OUTPUT_TOKENS = 16_000;
-
 /**
  * Asks one model once, through OpenRouter. `model` is a slug with an optional thinking effort, e.g.
  * "mistralai/mistral-5-flash@low".
@@ -34,25 +32,14 @@ const MAX_OUTPUT_TOKENS = 16_000;
 export async function ask(
   apiKey: string,
   model: string,
-  { system, input, schema }: { system: string; input: string; schema: object },
+  prompt: { system: string; input: string; schema: object },
 ): Promise<Reply> {
-  const [slug, effort] = model.split('@');
-  const body = JSON.stringify({
-    model: slug,
-    ...(effort && { reasoning: { effort } }),
-    max_tokens: MAX_OUTPUT_TOKENS,
-    messages: [
-      { role: 'system', content: system },
-      { role: 'user', content: input },
-    ],
-    response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema } },
-    // Only providers that enforce the schema and do not keep the text to train on.
-    provider: { require_parameters: true, data_collection: 'deny' },
-  });
+  const [slug = '', effort] = model.split('@');
+  const body = JSON.stringify(chatRequest({ model: slug, effort, ...prompt }));
 
   for (let attempt = 1; ; attempt++) {
     const startedAt = performance.now();
-    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const response = await fetch(openRouterUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body,
