@@ -39,19 +39,20 @@ upload a real policy.
 
 ## Commands
 
-| Command          | What it does                                                              |
-| ---------------- | ------------------------------------------------------------------------- |
-| `pnpm dev`       | Start MongoDB, the API and the web app                                    |
-| `pnpm lint`      | Check formatting and lint rules                                           |
-| `pnpm format`    | Fix formatting                                                            |
-| `pnpm typecheck` | Check types                                                               |
-| `pnpm test`      | Unit, component and API tests; the API tests start their own MongoDB      |
-| `pnpm build`     | Build every package                                                       |
-| `pnpm test:e2e`  | Browser tests on desktop and phone sizes, with accessibility checks       |
-| `pnpm eval`      | Check the recorded readings against the answer keys; `--live` asks Gemini |
-| `pnpm record`    | Read the samples with Gemini and store the results; takes sample ids      |
-| `pnpm samples`   | Make the sample PDFs again                                                |
-| `pnpm secrets`   | Scan the git history for secrets                                          |
+| Command            | What it does                                                              |
+| ------------------ | ------------------------------------------------------------------------- |
+| `pnpm dev`         | Start MongoDB, the API and the web app                                    |
+| `pnpm lint`        | Check formatting and lint rules                                           |
+| `pnpm format`      | Fix formatting                                                            |
+| `pnpm typecheck`   | Check types                                                               |
+| `pnpm test`        | Unit, component and API tests; the API tests start their own MongoDB      |
+| `pnpm build`       | Build every package                                                       |
+| `pnpm test:e2e`    | Browser tests on desktop and phone sizes, with accessibility checks       |
+| `pnpm eval`        | Check the recorded readings against the answer keys; `--live` asks Gemini |
+| `pnpm eval:models` | Judge which model is good enough ([guide](docs/model-evals.md))           |
+| `pnpm record`      | Read the samples with Gemini and store the results; takes sample ids      |
+| `pnpm samples`     | Make the sample PDFs again                                                |
+| `pnpm secrets`     | Scan the git history for secrets                                          |
 
 ## Layout
 
@@ -63,6 +64,7 @@ packages/coverage   what a policy covers, how two policies differ, when binding 
 packages/carriers   carrier definitions, the merged question form, quotes, the demo bakery
 packages/reading    PDF text, the Gemini call, and the source check
 packages/samples    sample policies, answer keys, recorded readings, the accuracy test
+packages/evals      test cases and pass marks for choosing a model
 packages/ui         theme and shared components
 ```
 
