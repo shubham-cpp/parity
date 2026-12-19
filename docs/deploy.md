@@ -57,6 +57,9 @@ Import the same repository again and set:
 build stops if it is missing. Use the API's production address: preview addresses are behind Vercel's
 login by default, so the web project cannot reach them. Web previews therefore use the production API.
 
+The security headers, including the Content-Security-Policy, are in `apps/web/security-headers.ts`. The
+browser tests run under the same policy and fail if the page breaks it.
+
 ## 4. Both projects
 
 - Set `ENABLE_EXPERIMENTAL_COREPACK=1` so Vercel uses the pnpm version in `package.json`. Otherwise it
@@ -75,3 +78,5 @@ The `Dockerfile` builds the same API as a plain image, for hosts that run contai
 docker build --tag parity-api .
 docker run --publish 3000:3000 --env MONGODB_URI=… parity-api
 ```
+
+It listens on every interface. Set `HOST` to listen on one address only.
