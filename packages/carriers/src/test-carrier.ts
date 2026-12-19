@@ -1,5 +1,13 @@
-import { carriers, type Carrier, type Quote, type QuoteResult } from './index.js';
+import { brindlemoor } from './definitions/brindlemoor.js';
+import { ferrowick } from './definitions/ferrowick.js';
 import { northgale } from './definitions/northgale.js';
+import type { Carrier, Quote, QuoteResult } from './index.js';
+
+/**
+ * The carriers the tests know by heart. Not the registry, so that registering another carrier does not
+ * change what these tests expect.
+ */
+export const carriers: readonly Carrier[] = [northgale, brindlemoor, ferrowick];
 
 /** A carrier with no questions and a premium of $100, to be changed by each test. */
 export const carrierWith = (changes: Partial<Carrier>): Carrier => ({

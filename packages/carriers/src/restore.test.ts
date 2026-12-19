@@ -9,7 +9,6 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   businessFrom,
-  carriers,
   juniperStreetBakery,
   merge,
   quote,
@@ -18,7 +17,7 @@ import {
   type Endorsement,
   type SuppliedValues,
 } from './index.js';
-import { carrierCalled, carrierWith, quoted } from './test-carrier.js';
+import { carrierCalled, carriers, carrierWith, quoted } from './test-carrier.js';
 
 const { answers, currentPolicy } = juniperStreetBakery;
 const form = merge(carriers, answers);
@@ -193,6 +192,15 @@ describe('a value the agent supplies', () => {
     };
     expect(canBind(sign({ ...review, accepted }, ['hired_non_owned_auto']))).toEqual({
       allowed: true,
+    });
+  });
+
+  it('can be that the cover is not included, which is a loss', () => {
+    const supplied: SuppliedValues = { hired_non_owned_auto: { status: 'not_included' } };
+    expect(quoted(quote(ferrowick, form, { supplied })).supplied).toEqual(supplied);
+    expect(canBind(sign(reviewWith(supplied)))).toEqual({
+      allowed: false,
+      blocks: [{ rule: 'loss_not_resolved', itemId: 'hired_non_owned_auto' }],
     });
   });
 

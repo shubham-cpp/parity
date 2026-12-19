@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   businessFrom,
-  carriers,
   isAnswerTo,
   juniperStreetBakery,
   meets,
@@ -13,7 +12,7 @@ import {
   type Form,
   type Question,
 } from './index.js';
-import { carrierWith } from './test-carrier.js';
+import { carriers, carrierWith } from './test-carrier.js';
 
 /** Who needs each question, without the one that every carrier asks. */
 const asked = (form: Form) =>
@@ -215,6 +214,7 @@ describe('businessFrom', () => {
   it('leaves out what was not answered', () => {
     expect(businessFrom({})).toEqual({});
     expect(businessFrom({ employees: 0 })).toEqual({ hasEmployees: false });
+    expect(businessFrom({ employees: 1 })).toEqual({ hasEmployees: true });
   });
 
   it('does not guess whether a shop sells food', () => {

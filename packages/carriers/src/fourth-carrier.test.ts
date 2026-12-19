@@ -2,7 +2,6 @@ import { compare } from '@parity/coverage';
 import { expect, it } from 'vitest';
 import {
   businessFrom,
-  carriers,
   juniperStreetBakery,
   merge,
   quoteAll,
@@ -10,6 +9,7 @@ import {
   shared,
   type Carrier,
 } from './index.js';
+import { carriers } from './test-carrier.js';
 
 // Everything a new carrier needs is in this object. No library code knows about it.
 const fourth: Carrier = {

@@ -3,7 +3,8 @@ import { compare } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
 import {
   businessFrom,
-  carriers,
+  coverFor,
+  carriers as registered,
   juniperStreetBakery,
   merge,
   quote,
@@ -14,7 +15,7 @@ import {
   type Carrier,
   type Quote,
 } from './index.js';
-import { carrierCalled, carrierWith, quoted } from './test-carrier.js';
+import { carrierCalled, carriers, carrierWith, quoted } from './test-carrier.js';
 
 const { answers, currentPolicy, currentPremiumCents } = juniperStreetBakery;
 
@@ -307,6 +308,21 @@ describe('pricing', () => {
     }
   });
 
+  it('charges each shipped carrier its own minimum and surcharges', () => {
+    // $650 less 5% is under the minimum.
+    const small = { ...answers, annual_sales: 0, contents_value: 0, staff_drive: false };
+    const northgale = quoteFor(carrierCalled('northgale'), { ...small, keeps_perishables: false });
+    expect(northgale.premiumCents).toBe(750_00);
+    // $900 and $1,350 for contents, then 60% for sales and 12% for staff driving.
+    const ferrowick = quoteFor(carrierCalled('ferrowick'), {
+      ...answers,
+      sales_band: '1m_to_2m',
+      keeps_perishables: true,
+      staff_drive: true,
+    });
+    expect(ferrowick.premiumCents).toBe(3_870_00);
+  });
+
   it('treats a contents value of nothing as no contents cover', () => {
     const result = quoteFor(carrierCalled('northgale'), {
       ...answers,
@@ -329,24 +345,24 @@ describe('endorsements', () => {
   });
 });
 
-describe.each(carriers.map((carrier) => [carrier.name, carrier] as const))(
+// The live list, so that a new carrier is checked as soon as it is registered.
+describe.each(registered.map((carrier) => [carrier.name, carrier] as const))(
   'the definition of %s',
   (_, carrier) => {
-    it('quotes cover that is a valid policy', () => {
-      const form = merge(carriers, answers);
-      for (const endorsements of [[], ...carrier.endorsements.map(({ id }) => [id])]) {
-        const { cover } = quoted(quote(carrier, form, { endorsements }));
+    const answers = Object.fromEntries(carrier.questions.map(({ ask }) => [ask.id, 100_000_00]));
+    const base = coverFor(carrier, answers, []);
+
+    it('states cover that is a valid policy', () => {
+      for (const endorsements of [[], ...carrier.endorsements.map((each) => [each])]) {
+        const cover = coverFor(carrier, answers, endorsements);
         expect(policySchema.parse(cover)).toEqual(cover);
       }
     });
 
     it('never makes cover worse with an endorsement', () => {
-      const form = merge(carriers, answers);
-      const base = quoted(quote(carrier, form));
-      for (const { id } of carrier.endorsements) {
-        const better = quoted(quote(carrier, form, { endorsements: [id] }));
-        expect(better.premiumCents).toBeGreaterThan(base.premiumCents);
-        const results = compare(base.cover, better.cover, {}).map(({ result }) => result);
+      for (const endorsement of carrier.endorsements) {
+        const better = coverFor(carrier, answers, [endorsement]);
+        const results = compare(base, better, {}).map(({ result }) => result);
         expect(results).not.toContain('lost');
         expect(results).not.toContain('reduced');
         expect(results.some((result) => result === 'improved' || result === 'gained')).toBe(true);

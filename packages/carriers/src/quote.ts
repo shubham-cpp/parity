@@ -145,7 +145,8 @@ function overlaps(a: Endorsement, b: Endorsement): boolean {
   return Object.keys(a.sets).some((itemId) => itemId in b.sets);
 }
 
-function coverFor(
+/** What the policy says, before anything the agent supplies. */
+export function coverFor(
   carrier: Carrier,
   answers: Answers,
   endorsements: readonly Endorsement[],
@@ -170,7 +171,10 @@ export type RestoreOptions =
 export interface RestoreOption {
   endorsementId: string;
   label: string;
-  /** False when this improves the quote but still leaves less than the client has now. */
+  /**
+   * False when this improves the item but still leaves less than the client has now. It says nothing
+   * about other items, such as this cover's own deductible. Compare `quote` again to see those.
+   */
   matchesCurrent: boolean;
   /** Other items that get worse, because this replaces an endorsement that also covered them. */
   makesWorse: ItemId[];
