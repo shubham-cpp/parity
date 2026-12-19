@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { juniperStreetBakery } from '@parity/carriers';
 import { policySchema } from '@parity/contracts';
 import { itemIds, type ItemId } from '@parity/coverage';
@@ -14,10 +15,15 @@ const sampleOf = (id: string) => {
   return sample;
 };
 
+/** Model output written by hand, with realistic mistakes. Only tests use it. */
+function handWritten(id: string): string {
+  const file = new URL(`../fixtures/${id}.json`, import.meta.url);
+  return (JSON.parse(readFileSync(file, 'utf8')) as { output: string }).output;
+}
+
 async function flagsOf(id: string) {
-  const { recording, pdf } = sampleOf(id);
-  const extracted = extractFrom(recording.output, await readPdfPages(pdf));
-  if (!extracted) throw new Error('The recording is not valid');
+  const extracted = extractFrom(handWritten(id), await readPdfPages(sampleOf(id).pdf));
+  if (!extracted) throw new Error('The fixture is not valid');
   return Object.fromEntries(
     itemIds.flatMap((itemId) => {
       const { flag } = extracted[itemId];
@@ -64,10 +70,7 @@ describe('the recorded results', () => {
   );
 });
 
-// Only for placeholders: a real recording has its own mistakes, and these tests then do not apply.
-const placeholder = (id: string) => sampleOf(id).recording.author === 'placeholder';
-
-describe('mistakes written into the placeholders are caught', () => {
+describe('mistakes that a model could make are caught', () => {
   it.for<[string, Partial<Record<ItemId, string>>]>([
     [
       'juniper-street-bakery',
@@ -86,8 +89,7 @@ describe('mistakes written into the placeholders are caught', () => {
     ['sunday-press-printshop', { medical_expenses: 'several_values' }],
     ['little-otter-daycare', { spoilage: 'not_excluded', hired_non_owned_auto: 'not_supported' }],
     ['copperfield-pizza', { damage_to_rented_premises: 'wrong_page' }],
-  ])('%s', async ([id, expected], { skip }) => {
-    skip(!placeholder(id));
+  ])('%s', async ([id, expected]) => {
     expect(await flagsOf(id)).toMatchObject(expected);
   });
 });

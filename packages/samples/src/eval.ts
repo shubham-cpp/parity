@@ -1,7 +1,8 @@
 // `pnpm eval` checks the recorded results. `pnpm eval --live` asks the real model.
+import type { Value } from '@parity/coverage';
 import { extractFrom, geminiReader, readPdfPages, readPolicy } from '@parity/reading';
 import { samples, type Sample } from './index.js';
-import { score, type Score } from './score.js';
+import { problems, score, type Score } from './score.js';
 
 const live = process.argv.includes('--live');
 const apiKey = process.env.GEMINI_API_KEY;
@@ -20,7 +21,7 @@ async function evaluate({ pdf, answers, recording }: Sample) {
   if (!extracted) throw new Error('The recorded output is not valid');
   const recordedTime = recording.author === 'model' ? recording.milliseconds : undefined;
   const milliseconds = reader ? performance.now() - startedAt : recordedTime;
-  return { ...score(extracted, answers), milliseconds };
+  return { ...score(extracted, answers), milliseconds, problems: problems(extracted, answers) };
 }
 
 const total: Score = { right: 0, missed: 0, wrongAccepted: 0, wrongStopped: 0 };
@@ -29,6 +30,9 @@ let time = 0;
 let failed = 0;
 const seconds = (milliseconds?: number) =>
   milliseconds ? `${(milliseconds / 1000).toFixed(1)} s` : '-';
+const said = (value: Value | null) =>
+  !value ? 'nothing usable' : value.status === 'stated' ? String(value.value) : value.status;
+const failures: string[] = [];
 const rows: Record<string, Record<string, string | number>> = {};
 const row = (result: Score, count: number, milliseconds?: number) => ({
   right: `${result.right}/${count}`,
@@ -45,13 +49,24 @@ for (const sample of samples) {
     rows[sample.id] = row(result, count, result.milliseconds);
     for (const key of Object.keys(total) as (keyof Score)[]) total[key] += result[key];
     items += count;
+    for (const { itemId, kind, expected, said: answer, flag } of result.problems) {
+      failures.push(
+        `${sample.id}, ${itemId}: ${kind}${flag ? ` (${flag})` : ''}. ` +
+          `Policy: ${said(expected)}. Reading: ${said(answer)}.`,
+      );
+    }
     time += result.milliseconds ?? 0;
   } catch (error) {
     failed++;
-    rows[sample.id] = { right: error instanceof Error ? error.message : 'failed' };
+    const message = error instanceof Error ? error.message : 'failed';
+    rows[sample.id] = { right: message };
+    if (message.includes('429')) break; // the quota is used, so more requests would not help
   }
 }
 rows['all documents'] = row(total, items, time);
+
+// Amounts are in cents, as everywhere in the code.
+for (const failure of failures) console.log(failure);
 
 const placeholders = samples.filter(({ recording }) => recording.author === 'placeholder').length;
 console.log(reader ? `Live readings by ${reader.model}` : 'Recorded results');

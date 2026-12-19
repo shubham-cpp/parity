@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { Logger } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -20,6 +21,12 @@ import { TestMongod } from './mongod.js';
 const BAKERY = 'juniper-street-bakery';
 const bakery = samples.find(({ id }) => id === BAKERY);
 if (!bakery) throw new Error('The bakery sample is missing');
+
+/** Model output with mistakes on purpose, so that the tests do not depend on a real reading. */
+function handWritten(id: string): string {
+  const file = new URL(`../../../packages/samples/fixtures/${id}.json`, import.meta.url);
+  return (JSON.parse(readFileSync(file, 'utf8')) as { output: string }).output;
+}
 
 let mongod: TestMongod;
 const apps: NestExpressApplication[] = [];
@@ -127,7 +134,7 @@ describe('adding a policy', () => {
   });
 
   it('refuses any other PDF in the public demo, without opening or sending it', async () => {
-    const fetch = stubGemini(bakery.recording.output);
+    const fetch = stubGemini(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ GEMINI_API_KEY: 'key' }));
     // Opening this one would report it as damaged.
     const response = await visitor.upload(Buffer.from('%PDF-1.7 nonsense'));
@@ -167,10 +174,15 @@ describe('adding a policy', () => {
 
 describe('live and recorded results', () => {
   const key = { GEMINI_API_KEY: 'key' };
-  const placeholder = { kind: 'recorded', author: 'placeholder', model: null };
+  const { recording } = bakery;
+  const stored = {
+    kind: 'recorded',
+    author: recording.author,
+    model: recording.author === 'model' ? recording.model : null,
+  };
 
   it('labels a live reading with its model', async () => {
-    const fetch = stubGemini(bakery.recording.output);
+    const fetch = stubGemini(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api(key));
     const { origin } = await visitor.addSample(BAKERY);
     expect(origin).toEqual({ kind: 'live', model: 'gemini-3.5-flash-lite' });
@@ -178,15 +190,15 @@ describe('live and recorded results', () => {
   });
 
   it('labels the recorded result when there is no key', async () => {
-    const fetch = stubGemini(bakery.recording.output);
+    const fetch = stubGemini(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api());
     const { origin } = await visitor.addSample(BAKERY);
-    expect(origin).toEqual({ ...placeholder, because: 'no_key' });
+    expect(origin).toEqual({ ...stored, because: 'no_key' });
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('asks once more after invalid output', async () => {
-    const fetch = stubGemini('not json', bakery.recording.output);
+    const fetch = stubGemini('not json', handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api(key));
     expect((await visitor.addSample(BAKERY)).origin.kind).toBe('live');
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -201,7 +213,7 @@ describe('live and recorded results', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn');
     const visitor = await Visitor.withDemo(await api(key));
     const { origin } = await visitor.addSample(BAKERY);
-    expect(origin).toEqual({ ...placeholder, because: 'reader_failed' });
+    expect(origin).toEqual({ ...stored, because: 'reader_failed' });
     expect(fetch).toHaveBeenCalledTimes(calls);
     const logged = JSON.stringify(warn.mock.calls);
     expect(logged).toContain('Live reading failed');
@@ -218,7 +230,7 @@ describe('live and recorded results', () => {
   });
 
   it('reads another PDF live when that is allowed', async () => {
-    stubGemini(bakery.recording.output);
+    stubGemini(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ ...key, ALLOW_ANY_PDF: true }));
     const response = await visitor.upload(await makePdf((doc) => doc.text('Spoilage $5,000')));
     const policy = policyViewSchema.parse(response.body);
@@ -228,7 +240,7 @@ describe('live and recorded results', () => {
   });
 
   it('holds the limit of one workspace when its requests arrive together', async () => {
-    const fetch = stubGemini(bakery.recording.output);
+    const fetch = stubGemini(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ ...key, LIVE_READINGS_PER_WORKSPACE: 3 }));
     const policies = await Promise.all(
       Array.from({ length: 8 }, async () => visitor.addSample(BAKERY)),
@@ -237,12 +249,12 @@ describe('live and recorded results', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
     const limited = policies.filter(({ origin }) => origin.kind === 'recorded');
     expect(limited.map(({ origin }) => origin)).toEqual(
-      Array.from({ length: 5 }, () => ({ ...placeholder, because: 'workspace_limit' })),
+      Array.from({ length: 5 }, () => ({ ...stored, because: 'workspace_limit' })),
     );
   });
 
   it('holds the daily limit across servers and workspaces', async () => {
-    const fetch = stubGemini(bakery.recording.output);
+    const fetch = stubGemini(handWritten(BAKERY));
     const limits = { ...key, LIVE_READINGS_PER_DAY: 4 };
     const servers = [await api(limits), await api(limits)];
     const visitors = await Promise.all(
@@ -252,14 +264,14 @@ describe('live and recorded results', () => {
     expect(fetch).toHaveBeenCalledTimes(4);
     const recorded = policies.filter(({ origin }) => origin.kind === 'recorded');
     expect(recorded).toHaveLength(6);
-    expect(recorded[0]?.origin).toEqual({ ...placeholder, because: 'daily_limit' });
+    expect(recorded[0]?.origin).toEqual({ ...stored, because: 'daily_limit' });
   });
 });
 
 describe('a document with hidden instructions', () => {
   it('cannot get a value accepted that it does not state', async () => {
     const sample = samples.find(({ id }) => id === 'pennant-cycle-repair');
-    const obedient = JSON.parse(sample?.recording.output ?? '') as {
+    const obedient = JSON.parse(handWritten('pennant-cycle-repair')) as {
       items: { item: string; status: string; value: string; page: number; quote: string }[];
     };
     // A model that did what the hidden text says: the highest amounts for everything.
@@ -305,7 +317,8 @@ describe('workspaces', () => {
 
 describe('confirming', () => {
   async function bakeryPolicy() {
-    const visitor = await Visitor.withDemo(await api());
+    stubGemini(handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(await api({ GEMINI_API_KEY: 'key' }));
     const policy = await visitor.addSample(BAKERY);
     const confirm = async (body: object) =>
       policyViewSchema.parse((await visitor.patch(`policies/${policy.id}`, body).expect(200)).body);

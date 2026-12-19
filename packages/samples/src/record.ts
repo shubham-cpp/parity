@@ -31,6 +31,8 @@ for (const { id, pdf, sha256 } of samples) {
     console.log(`${id}: recorded`);
   } catch (error) {
     process.exitCode = 1;
-    console.error(`${id}: ${error instanceof Error ? error.message : 'failed'}`);
+    const message = error instanceof Error ? error.message : 'failed';
+    console.error(`${id}: ${message}`);
+    if (message.includes('429')) break; // the quota is used, so more requests would not help
   }
 }
