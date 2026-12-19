@@ -423,6 +423,7 @@ describe('the form', () => {
     await screen.findByRole('radiogroup', { name: suppression });
     await screen.findByText('Saved');
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/changed in another window/)).toBeNull();
     expect(saved).toEqual([{ answers: { deep_frying: true } }]);
   });
 

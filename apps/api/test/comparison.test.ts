@@ -754,6 +754,33 @@ describe('another set of carriers', () => {
       expect(result.premiumCents).toBe(1_185_00);
     }));
 
+  it('names no price to restore a loss that would make something else worse', () => {
+    const endorsement = (id: string, priceCents: number, sets: Partial<Policy>) => ({
+      id,
+      label: id,
+      priceCents,
+      sets,
+    });
+    const swapping: Carrier = {
+      ...fourth,
+      cover: { ...fourth.cover, property_deductible: money(1_000) }, // leaves one loss
+      endorsements: [
+        endorsement('water', 90_00, { water_backup: money(25_000), cyber: money(50_000) }),
+        // Cheaper, but it takes the place of the one above.
+        endorsement('cheap', 100_00, { spoilage: money(50_000), cyber: money(50_000) }),
+        endorsement('plain', 185_00, { spoilage: money(50_000) }),
+      ],
+    };
+    return withCarriers([swapping], async () => {
+      await save({ answers: { has_generator: true, rents_premises: true } });
+      await visitor.put(at('fourth', '/endorsements/water')).expect(200);
+      const [only] = await quotes();
+      expect(only?.result).toMatchObject({
+        worstOpen: { itemId: 'spoilage', restoreCents: 185_00 },
+      });
+    });
+  });
+
   it('shows the other quotes when one carrier fails', async () => {
     const broken: Carrier = {
       ...fourth,
