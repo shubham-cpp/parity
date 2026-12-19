@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
@@ -11,6 +12,7 @@ async function bootstrap() {
   configureApp(app, env);
   app.enableShutdownHooks();
   await (env.HOST ? app.listen(env.PORT, env.HOST) : app.listen(env.PORT));
+  Logger.log(`Listening on ${await app.getUrl()}`, 'Server');
 }
 
 await bootstrap();
