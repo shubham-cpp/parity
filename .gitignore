@@ -13,3 +13,6 @@ playwright-report/
 
 # Many people ignore PDFs everywhere. These belong to the project.
 !packages/samples/pdfs/*.pdf
+
+# Made from packages/evals/results by `pnpm eval:models --saved`.
+packages/evals/report/index.html

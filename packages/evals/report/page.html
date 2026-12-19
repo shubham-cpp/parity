@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Which model should read policies?</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: light-dark(#191919, #efefef);
+        --quiet: light-dark(#666666, #9c9c9c);
+        --line: light-dark(#e3e3e3, #333333);
+        --surface: light-dark(#ffffff, #191919);
+        --one: light-dark(#257de0, #338ced);
+        --two: light-dark(#f47230, #e76624);
+        --good: #0aac23;
+        --bad: #dc3c3d;
+        font-family: system-ui, sans-serif;
+        color: var(--ink);
+        background: var(--surface);
+      }
+      body {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 24px 16px;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 0;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 36px 0 2px;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--quiet);
+        max-width: 72ch;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th {
+        font-weight: 600;
+      }
+      td {
+        font-variant-numeric: tabular-nums;
+      }
+      td small,
+      th small {
+        display: block;
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--quiet);
+      }
+      .mark {
+        font-weight: 700;
+      }
+      .mark.good::before {
+        content: '✓ ';
+        color: var(--good);
+      }
+      .mark.bad::before {
+        content: '✗ ';
+        color: var(--bad);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+        gap: 0 32px;
+      }
+      summary {
+        cursor: pointer;
+        padding: 8px 0;
+        font-weight: 600;
+      }
+      summary:focus-visible {
+        outline: 2px solid var(--one);
+      }
+      li {
+        margin-bottom: 4px;
+      }
+    </style>
+    <script>
+      /* ECHARTS */
+    </script>
+  </head>
+  <body>
+    <h1>Which model should read policies?</h1>
+    <p id="about"></p>
+
+    <h2>Pass marks</h2>
+    <p>A model is good enough when it passes all of them. All its runs count together.</p>
+    <div class="scroll"><table id="gates"></table></div>
+
+    <h2>Values that are not right</h2>
+    <p>
+      Out of every 100 policy values. A wrong value is worse than a missed one, because the agent
+      may not notice it.
+    </p>
+    <div id="mistakes" class="chart"></div>
+
+    <h2>Time to read one policy</h2>
+    <p>Each dot is one policy of up to 15 pages. The app gives up at the dashed line.</p>
+    <div id="times" class="chart"></div>
+
+    <div class="pair">
+      <div>
+        <h2>Cost of one policy</h2>
+        <p>Average in US cents.</p>
+        <div id="cost" class="chart"></div>
+      </div>
+      <div>
+        <h2>Thinking for one policy</h2>
+        <p>Average tokens spent before the answer. They are paid for as output.</p>
+        <div id="thinking" class="chart"></div>
+      </div>
+    </div>
+
+    <h2>Every case</h2>
+    <p>Right answers in all runs. The more was wrong or missed, the stronger the colour.</p>
+    <div class="scroll"><table id="cases"></table></div>
+
+    <h2>Every mistake</h2>
+    <p>
+      Amounts are in cents, so 100000000 is $1,000,000. "Unknown" means the document does not tell.
+    </p>
+    <div id="list"></div>
+
+    <script>
+      const data = /* DATA */ null;
+      const { models, cases, limitMs } = data;
+      const $ = (id) => document.getElementById(id);
+      const nameOf = ({ model }) => model.split('/').at(-1).replace('@', ', ');
+
+      // Everything goes in as text, because some of it was written by a model.
+      function el(tag, text, ...children) {
+        const node = document.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        node.append(...children);
+        return node;
+      }
+      const note = (text) => el('small', text);
+      const mark = (good, text) => {
+        const node = el('span', text);
+        node.className = `mark ${good ? 'good' : 'bad'}`;
+        return node;
+      };
+      const row = (...cells) => el('tr', undefined, ...cells);
+      const head = (text, small) => el('th', text, ...(small ? [note(small)] : []));
+
+      const runs = models.reduce((sum, { runs }) => sum + runs, 0);
+      $('about').textContent =
+        `${cases.length} cases, ${models.length} models, ${runs} runs. Made ${data.madeAt.slice(0, 10)}. ` +
+        'We wrote the cases ourselves, so this is a rough guide and does not predict results on real policies.' +
+        (data.outdated
+          ? ` ${data.outdated} older answers are left out: the case or the prompt changed.`
+          : '');
+
+      const columns = models.map((each) =>
+        head(nameOf(each), `${each.runs} ${each.runs === 1 ? 'run' : 'runs'}`),
+      );
+      $('gates').append(
+        row(head(''), ...columns.map((node) => node.cloneNode(true))),
+        row(
+          head('Good enough?'),
+          ...models.map(({ passed }) => el('td', undefined, mark(passed, passed ? 'Yes' : 'No'))),
+        ),
+        ...(models[0]?.gates ?? []).map(({ name, needed }, index) =>
+          row(
+            head(name, needed),
+            ...models.map(({ gates }) =>
+              el('td', undefined, mark(gates[index].passed, gates[index].measured)),
+            ),
+          ),
+        ),
+      );
+
+      $('cases').append(
+        row(head('Case'), ...columns),
+        ...cases.map(({ id, group, about }, index) =>
+          row(
+            head(id, `${group}. ${about}`),
+            ...models.map((each) => {
+              const { right, total, averageMs } = each.cases[index];
+              const cell = el(
+                'td',
+                `${right}/${total}`,
+                note(`${(averageMs / 1000).toFixed(1)} s`),
+              );
+              const lost = 1 - right / total;
+              if (lost > 0) {
+                const strength = Math.round(12 + lost * 38);
+                cell.style.background = `color-mix(in srgb, var(--two) ${strength}%, transparent)`;
+                cell.style.fontWeight = '700';
+              }
+              return cell;
+            }),
+          ),
+        ),
+      );
+
+      for (const each of models) {
+        const items = each.mistakes.map(({ caseId, text, runs }) =>
+          el('li', `${caseId}: ${text} (${runs} of ${each.runs} runs)`),
+        );
+        $('list').append(
+          el(
+            'details',
+            undefined,
+            el('summary', `${nameOf(each)}: ${items.length} different mistakes`),
+            el('ul', undefined, ...items),
+          ),
+        );
+      }
+
+      // The chart library needs plain colours, so the browser works out what a variable stands for.
+      const pixel = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
+      const pen = pixel.getContext('2d', { willReadFrequently: true });
+      function colour(name) {
+        const probe = el('span');
+        probe.style.color = `var(${name})`;
+        document.body.append(probe);
+        pen.clearRect(0, 0, 1, 1);
+        pen.fillStyle = getComputedStyle(probe).color;
+        pen.fillRect(0, 0, 1, 1);
+        probe.remove();
+        const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+        return `rgba(${r},${g},${b},${a / 255})`;
+      }
+
+      const charts = [];
+      function draw() {
+        while (charts.length) charts.pop().dispose();
+        const c = Object.fromEntries(
+          ['ink', 'quiet', 'line', 'surface', 'one', 'two'].map((name) => [
+            name,
+            colour(`--${name}`),
+          ]),
+        );
+        const names = models.map(nameOf);
+        const narrow = innerWidth < 600;
+        const left = narrow ? 132 : 190;
+
+        function chart(id, series, { unit, legend, top = 8, tooltip, max, half }) {
+          const node = $(id);
+          node.style.height = `${top + 44 + models.length * (id === 'times' ? 54 : 40)}px`;
+          const own = echarts.init(node, null, { renderer: 'svg' });
+          own.setOption({
+            animation: false,
+            textStyle: { fontFamily: getComputedStyle(document.body).fontFamily, color: c.ink },
+            grid: { left, right: 56, top, bottom: 36 },
+            legend: legend && {
+              left: 0,
+              top: 0,
+              itemWidth: 10,
+              itemHeight: 10,
+              textStyle: { color: c.ink },
+            },
+            tooltip: {
+              backgroundColor: c.surface,
+              borderColor: c.line,
+              textStyle: { color: c.ink, fontSize: 13 },
+              confine: true,
+              formatter: (item) => echarts.format.encodeHTML(tooltip(item)),
+            },
+            xAxis: {
+              type: 'value',
+              min: 0,
+              max,
+              splitNumber: narrow || half ? 3 : 6,
+              axisLabel: { color: c.quiet, formatter: (value) => `${value}${unit}` },
+              splitLine: { lineStyle: { color: c.line } },
+            },
+            yAxis: {
+              type: 'category',
+              data: names,
+              inverse: true,
+              jitter: id === 'times' ? 24 : 0,
+              jitterOverlap: false,
+              axisTick: { show: false },
+              axisLine: { lineStyle: { color: c.line } },
+              axisLabel: { color: c.ink, width: left - 12, overflow: 'break' },
+            },
+            series,
+          });
+          charts.push(own);
+        }
+
+        const bar = (color, values, label) => ({
+          type: 'bar',
+          barWidth: 18,
+          data: values,
+          itemStyle: { color, borderRadius: [0, 4, 4, 0] },
+          label: { show: true, position: 'right', color: c.ink, formatter: label },
+        });
+
+        const share = (value, { readings }) => (value / readings.total) * 100;
+        const part = (name, key, color, extra) => ({
+          ...bar(
+            color,
+            models.map((each) => share(each.readings[key], each)),
+          ),
+          name,
+          stack: 'all',
+          itemStyle: { color, borderColor: c.surface, borderWidth: 1 },
+          label: { show: false },
+          ...extra,
+        });
+        chart(
+          'mistakes',
+          [
+            part('Wrong or made up', 'wrong', c.two),
+            part('Missed', 'missed', c.one, {
+              label: {
+                show: true,
+                position: 'right',
+                color: c.ink,
+                formatter: ({ dataIndex }) => {
+                  const { wrong, missed } = models[dataIndex].readings;
+                  return share(wrong + missed, models[dataIndex]).toFixed(1);
+                },
+              },
+            }),
+          ],
+          {
+            unit: '',
+            legend: true,
+            top: 32,
+            tooltip: ({ seriesIndex, dataIndex }) => {
+              const { wrong, missed, total } = models[dataIndex].readings;
+              return `${names[dataIndex]}: ${seriesIndex ? missed : wrong} of ${total} values ${seriesIndex ? 'missed' : 'wrong or made up'}`;
+            },
+          },
+        );
+
+        const limit = limitMs / 1000;
+        const slowest = Math.max(0, ...models.flatMap((m) => m.times.map((t) => t.milliseconds)));
+        chart(
+          'times',
+          [
+            {
+              type: 'scatter',
+              symbolSize: 10,
+              itemStyle: { color: c.one, borderColor: c.surface, borderWidth: 1.5 },
+              data: models.flatMap(({ times }, index) =>
+                times.map(({ caseId, milliseconds }) => ({
+                  value: [milliseconds / 1000, index],
+                  name: caseId,
+                })),
+              ),
+              markLine: {
+                symbol: 'none',
+                silent: true,
+                lineStyle: { color: c.quiet, type: [6, 4], width: 1.5 },
+                label: { color: c.quiet, formatter: `App limit: ${limit} s`, position: 'start' },
+                data: [{ xAxis: limit }],
+              },
+            },
+          ],
+          {
+            unit: ' s',
+            top: 24,
+            max: Math.ceil(Math.max(limit * 1.1, slowest / 1000) / 5) * 5,
+            tooltip: ({ name, value }) => `${names[value[1]]}, ${name}: ${value[0].toFixed(1)} s`,
+          },
+        );
+
+        chart(
+          'cost',
+          [
+            bar(
+              c.one,
+              models.map((m) => m.averageCents),
+              ({ value }) => value.toFixed(3),
+            ),
+          ],
+          {
+            unit: '¢',
+            half: true,
+            tooltip: ({ value, dataIndex }) => `${names[dataIndex]}: ${value.toFixed(4)} cents`,
+          },
+        );
+        chart(
+          'thinking',
+          [
+            bar(
+              c.one,
+              models.map((m) => Math.round(m.averageThinking)),
+              ({ value }) => value.toLocaleString('en-US'),
+            ),
+          ],
+          {
+            unit: '',
+            half: true,
+            tooltip: ({ value, dataIndex }) =>
+              `${names[dataIndex]}: ${value.toLocaleString('en-US')} tokens`,
+          },
+        );
+      }
+      draw();
+      let width = innerWidth;
+      addEventListener('resize', () => {
+        if (innerWidth !== width) draw();
+        width = innerWidth;
+      });
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+    </script>
+  </body>
+</html>

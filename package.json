@@ -15,6 +15,7 @@
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
     "eval": "turbo run build --filter=@parity/samples --output-logs=errors-only && node --env-file-if-exists=.env.local packages/samples/dist/eval.js",
+    "eval:models": "turbo run build --filter=@parity/evals --output-logs=errors-only && node --env-file-if-exists=.env.local packages/evals/dist/run.js",
     "record": "turbo run build --filter=@parity/samples --output-logs=errors-only && node --env-file-if-exists=.env.local packages/samples/dist/record.js",
     "samples": "turbo run build --filter=@parity/samples --output-logs=errors-only && node packages/samples/dist/generate.js",
     "secrets": "gitleaks git --redact --no-banner"
