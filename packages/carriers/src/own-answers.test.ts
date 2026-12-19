@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  carriers,
   juniperStreetBakery,
   merge,
   quote,
@@ -9,7 +8,7 @@ import {
   type Answers,
   type Carrier,
 } from './index.js';
-import { carrierWith, carrierCalled } from './test-carrier.js';
+import { carrierCalled, carriers, carrierWith } from './test-carrier.js';
 
 const { answers } = juniperStreetBakery;
 
@@ -114,7 +113,87 @@ it('names the question on the form when an answer is missing', () => {
   });
 });
 
-describe('the detailed question depends on the simple one', () => {
+describe('a detailed question replaces the simple one', () => {
+  const ids = (group: readonly Carrier[], given: Answers) =>
+    merge(group, given)
+      .questions.map(({ question }) => question.id)
+      .filter((id) => id !== 'rents_premises');
+  const both = (group: Carrier[]) => [group, group.toReversed()];
+
+  const anyStock = { question: 'keeps_perishables', is: true };
+  const asksAfterYes = carrierWith({
+    id: 'asks_after_yes',
+    questions: [
+      { ask: shared.keeps_perishables },
+      { ask: shared.perishable_stock_value, when: anyStock },
+    ],
+  });
+
+  it('when one carrier needs it anyway, even if another asks it only after a yes', () => {
+    for (const group of both([...carriers, asksAfterYes])) {
+      const form = merge(group, answers);
+      expect(ids(group, answers)).not.toContain('keeps_perishables');
+      expect(quoteAll(group, form).map(({ status }) => status)).toEqual(group.map(() => 'quoted'));
+      // An old "no" cannot contradict $35,000 of stock.
+      const contradicted = merge(group, { ...answers, keeps_perishables: false });
+      expect(contradicted.answers.keeps_perishables).toBe(true);
+    }
+  });
+
+  const asksSimple = carrierWith({
+    id: 'asks_simple',
+    questions: [{ ask: shared.keeps_perishables }, { ask: shared.staff_drive }],
+  });
+  const stockIfDriving = carrierWith({
+    id: 'stock_if_driving',
+    questions: [
+      { ask: shared.staff_drive },
+      { ask: shared.perishable_stock_value, when: { question: 'staff_drive', is: true } },
+    ],
+  });
+  const tripsIfStock = carrierWith({
+    id: 'trips_if_stock',
+    questions: [
+      { ask: shared.keeps_perishables },
+      { ask: shared.staff_trips_per_week, when: anyStock },
+    ],
+  });
+
+  it.each([
+    [false, ['keeps_perishables', 'staff_drive']],
+    [true, ['perishable_stock_value', 'staff_drive']],
+  ])('only while some carrier needs it: staff drive %s', (staff_drive, expected) => {
+    for (const group of both([asksSimple, stockIfDriving])) {
+      expect(ids(group, { staff_drive }).sort()).toEqual(expected);
+    }
+  });
+
+  it.each([
+    [0, ['keeps_perishables', 'staff_trips_per_week']],
+    [5, ['perishable_stock_value', 'staff_trips_per_week']],
+  ])('when the need follows from another detailed answer: %i trips', (trips, expected) => {
+    const always = carrierWith({ id: 'trips', questions: [{ ask: shared.staff_trips_per_week }] });
+    for (const group of both([asksSimple, stockIfDriving, always])) {
+      // The old simple answer says the opposite and must not count.
+      const given = { staff_trips_per_week: trips, staff_drive: trips === 0 };
+      expect(ids(group, given).sort()).toEqual(expected);
+    }
+  });
+
+  it('not when two replacements wait for each other, and it still finishes', () => {
+    for (const group of both([stockIfDriving, tripsIfStock])) {
+      expect(ids(group, {}).sort()).toEqual(['keeps_perishables', 'staff_drive']);
+      expect(ids(group, { staff_drive: true, keeps_perishables: true }).sort()).toEqual([
+        'keeps_perishables',
+        'perishable_stock_value',
+        'staff_drive',
+        'staff_trips_per_week',
+      ]);
+    }
+  });
+});
+
+describe('the detailed question is asked only after a yes to the simple one', () => {
   const simple = carrierWith({ id: 'simple', questions: [{ ask: shared.keeps_perishables }] });
   const followUp = carrierWith({
     id: 'follow_up',
