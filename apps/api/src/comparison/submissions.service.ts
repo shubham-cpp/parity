@@ -13,7 +13,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { StoredPolicy, StoredSubmission, Workspace } from '../database/models.js';
-import { upsert } from '../database/upsert.js';
 import { InvalidRequestException } from '../http/zod.pipe.js';
 import { PoliciesService } from '../policies/policies.service.js';
 import { CARRIERS } from './carriers.js';
@@ -70,8 +69,7 @@ export class SubmissionsService {
     if (currentPremiumCents !== undefined) {
       changes.push(['currentPremiumCents', currentPremiumCents]);
     }
-    await upsert(
-      this.submissions,
+    await this.submissions.updateOne(
       { workspaceId: workspace._id, policyId },
       {
         $set: {
@@ -80,6 +78,9 @@ export class SubmissionsService {
         },
         $unset: Object.fromEntries(changes.filter(([, value]) => value === null)),
       },
+      // When two first changes arrive together, the unique index lets one make the document, and
+      // MongoDB then tries the other again by itself.
+      { upsert: true },
     );
     return this.get(workspace, policyId);
   }

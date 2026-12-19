@@ -6,7 +6,6 @@ import type { QuotesView, ReviewItem, ReviewView } from '@parity/contracts';
 import type { Acceptance, ItemId, Value } from '@parity/coverage';
 import type { Model, UpdateQuery } from 'mongoose';
 import type { StoredReview, Workspace } from '../database/models.js';
-import { upsert } from '../database/upsert.js';
 import { ApiException } from '../http/api.exception.js';
 import { CARRIERS } from './carriers.js';
 import { evaluate, reviewOf, summaryOf, type Client, type Decisions } from './evaluate.js';
@@ -189,10 +188,10 @@ export class ReviewsService {
     carrierId: string,
     { $set, $unset }: UpdateQuery<StoredReview>,
   ): Promise<ReviewView> {
-    await upsert(
-      this.reviews,
+    await this.reviews.updateOne(
       { workspaceId: workspace._id, policyId, carrierId },
       { $set: { ...$set, expiresAt: workspace.expiresAt }, $unset: $unset ?? {} },
+      { upsert: true },
     );
     return this.get(workspace, policyId, carrierId);
   }

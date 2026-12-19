@@ -406,9 +406,17 @@ describe('resolving', () => {
 
   it('keeps the decisions of each carrier apart', async () => {
     const brindlemoor = await review('brindlemoor');
+    const auto = { status: 'stated', value: 1_000_000_00 };
+    await visitor.put(at('ferrowick', '/supplied/hired_non_owned_auto'), auto).expect(200);
     await visitor.put(at('northgale', '/endorsements/spoilage_50k')).expect(200);
     expect(await review('brindlemoor')).toEqual(brindlemoor);
-    const summary = (await quotes()).find(({ carrier }) => carrier.id === 'northgale');
+    const listed = await quotes();
+    const others = listed.filter(({ carrier }) => carrier.id !== 'northgale');
+    expect(others.map(({ result }) => result)).toMatchObject([
+      { premiumCents: 3_714_00, endorsements: [], open: 0 },
+      { premiumCents: 3_083_00, endorsements: [], open: 0 },
+    ]);
+    const summary = listed.find(({ carrier }) => carrier.id === 'northgale');
     expect(summary?.result).toMatchObject({
       premiumCents: 2_761_00,
       endorsements: ['Spoilage increased to $50,000'],
