@@ -1,34 +1,71 @@
 import { describe, expect, it } from 'vitest';
 import {
+  blocksBinding,
   canBind,
+  compare,
+  fingerprint,
   itemIds,
+  type Acceptance,
   type BindBlock,
-  type Finding,
+  type Business,
   type ItemId,
-  type Result,
+  type Policy,
   type Review,
 } from './index.js';
+import { policyWith, stated } from './test-policy.js';
 
-const findingsWith = (results: Partial<Record<ItemId, Result>>): Finding[] =>
-  itemIds.map((itemId) => ({
-    itemId,
-    result: results[itemId] ?? 'same',
-    materiality: 'medium',
-    reason: 'Why it matters.',
-    current: { status: 'unknown' },
-    quote: { status: 'unknown' },
-  }));
+const current = policyWith({ cyber: { status: 'not_included' } });
+const quote = policyWith({ spoilage: stated(10_000_00), cyber: stated(25_000_00) });
 
-const signature = { name: 'June Park', version: 3, acknowledged: ['spoilage'] as ItemId[] };
+/** A review of real findings, with every loss in `accept` accepted as it stands. */
+function reviewOf(
+  quoted: Policy,
+  accept: ItemId[] = [],
+  now: Policy = current,
+  business: Business = { keepsPerishableStock: true },
+): Review {
+  const findings = compare(now, quoted, business);
+  const accepted: Partial<Record<ItemId, Acceptance>> = {};
+  for (const { itemId, current, quote } of findings) {
+    if (accept.includes(itemId)) accepted[itemId] = { reason: 'Agreed by phone.', current, quote };
+  }
+  return { carrierId: 'northgale', premiumCents: 2_576_00, findings, accepted };
+}
 
-/** One loss, accepted, acknowledged and signed at the current version. */
-const ready: Review = {
-  findings: findingsWith({ spoilage: 'reduced', cyber: 'gained', medical_expenses: 'improved' }),
-  accepted: { spoilage: { reason: 'The client has a backup generator.' } },
-  version: 3,
-  signature,
+/** What the owner does: ticks every accepted loss and signs what they see. */
+const sign = (review: Review) => ({
+  ...review,
+  signature: {
+    name: 'June Park',
+    fingerprint: fingerprint(review),
+    acknowledged: Object.keys(review.accepted) as ItemId[],
+  },
+});
+
+const unsigned = reviewOf(quote, ['spoilage']);
+const ready = sign(unsigned);
+const { signature } = ready;
+/** The one acceptance in `ready`, with another reason. */
+const because = (reason: string): Review['accepted'] => ({
+  spoilage: { reason, current: stated(50_000_00), quote: stated(10_000_00) },
+});
+
+const blocksFor = (review: Review): BindBlock[] => {
+  const decision = canBind(review);
+  return decision.allowed ? [] : decision.blocks;
 };
-const { signature: _, ...unsigned } = ready;
+
+describe('blocksBinding', () => {
+  it.each(['lost', 'reduced', 'unclear'] as const)('%s blocks', (result) => {
+    expect(blocksBinding(result)).toBe(true);
+  });
+  it.each(['gained', 'improved', 'same', 'not_applicable'] as const)('%s passes', (result) => {
+    expect(blocksBinding(result)).toBe(false);
+  });
+  it.each(['', 'toString', 'restored', undefined])('anything else blocks: %s', (result) => {
+    expect(blocksBinding(result as never)).toBe(true);
+  });
+});
 
 describe('canBind', () => {
   it('allows binding when every loss is accepted, acknowledged and signed for', () => {
@@ -36,40 +73,44 @@ describe('canBind', () => {
   });
 
   it('needs no acceptance when cover was restored, but still needs a signature', () => {
-    const restored = { ...unsigned, findings: findingsWith({}), accepted: {} };
-    expect(canBind(restored)).toEqual({ allowed: false, blocks: [{ rule: 'not_signed' }] });
-    expect(canBind({ ...restored, signature })).toEqual({ allowed: true });
+    expect(blocksFor(reviewOf(current))).toEqual([{ rule: 'not_signed' }]);
+    expect(canBind(sign(reviewOf(current)))).toEqual({ allowed: true });
   });
 
   it.each<[string, Review, BindBlock[]]>([
     [
       'a reduction nobody resolved',
-      { ...ready, accepted: {} },
+      sign(reviewOf(quote)),
       [{ rule: 'loss_not_resolved', itemId: 'spoilage' }],
     ],
     [
       'a loss nobody resolved',
-      { ...ready, findings: findingsWith({ cyber: 'lost' }) },
-      [{ rule: 'loss_not_resolved', itemId: 'cyber' }],
+      sign(reviewOf(policyWith({ water_backup: { status: 'not_included' } }))),
+      [{ rule: 'loss_not_resolved', itemId: 'water_backup' }],
     ],
     [
       'an acceptance without a reason',
-      { ...ready, accepted: { spoilage: { reason: ' ' } } },
+      sign({ ...unsigned, accepted: because(' ') }),
       [{ rule: 'loss_not_resolved', itemId: 'spoilage' }],
     ],
     [
       'an unclear value, even if someone accepted it',
-      {
-        ...ready,
-        findings: findingsWith({ cyber: 'unclear' }),
-        accepted: { cyber: { reason: 'Looks fine.' } },
-        signature: { ...signature, acknowledged: ['cyber'] },
-      },
+      sign(reviewOf(policyWith({ cyber: { status: 'unknown' } }), ['cyber'])),
       [{ rule: 'value_unclear', itemId: 'cyber' }],
     ],
     [
       'an item that was never compared',
-      { ...ready, findings: ready.findings.filter(({ itemId }) => itemId !== 'contents') },
+      sign({ ...unsigned, findings: unsigned.findings.filter((f) => f.itemId !== 'contents') }),
+      [{ rule: 'value_unclear', itemId: 'contents' }],
+    ],
+    [
+      'a result it does not recognise',
+      sign({
+        ...unsigned,
+        findings: unsigned.findings.map((finding) =>
+          finding.itemId === 'contents' ? { ...finding, result: 'pending' as never } : finding,
+        ),
+      }),
       [{ rule: 'value_unclear', itemId: 'contents' }],
     ],
     [
@@ -88,39 +129,84 @@ describe('canBind', () => {
       [{ rule: 'not_signed' }],
     ],
     [
-      'a signature for an earlier version',
-      { ...ready, version: 4 },
-      [{ rule: 'signature_outdated', signedVersion: 3, currentVersion: 4 }],
-    ],
-    [
-      'a signature for a version that does not exist yet',
-      { ...ready, version: 2 },
-      [{ rule: 'signature_outdated', signedVersion: 3, currentVersion: 2 }],
+      'a signature for something else',
+      { ...ready, premiumCents: 2_577_00 },
+      [{ rule: 'signature_outdated' }],
     ],
   ])('is blocked by %s', (_name, review, blocks) => {
-    expect(canBind(review)).toEqual({ allowed: false, blocks });
+    expect(blocksFor(review)).toEqual(blocks);
   });
 
   it('lists everything that blocks at once', () => {
-    const review: Review = {
-      ...ready,
-      findings: findingsWith({
-        each_occurrence: 'unclear',
-        contents: 'lost',
-        spoilage: 'reduced',
-        water_backup: 'lost',
-      }),
-      accepted: { spoilage: { reason: 'Agreed.' }, water_backup: { reason: 'No basement.' } },
-      version: 5,
-    };
-    expect(canBind(review)).toEqual({
-      allowed: false,
-      blocks: [
-        { rule: 'value_unclear', itemId: 'each_occurrence' },
-        { rule: 'loss_not_resolved', itemId: 'contents' },
-        { rule: 'loss_not_acknowledged', itemId: 'water_backup' },
-        { rule: 'signature_outdated', signedVersion: 3, currentVersion: 5 },
-      ],
-    });
+    const after = reviewOf(
+      { ...quote, each_occurrence: { status: 'unknown' }, contents: stated(1_00) },
+      ['spoilage'],
+    );
+    expect(blocksFor({ ...after, signature: { ...signature, acknowledged: [] } })).toEqual([
+      { rule: 'loss_not_resolved', itemId: 'contents' },
+      { rule: 'loss_not_acknowledged', itemId: 'spoilage' },
+      { rule: 'value_unclear', itemId: 'each_occurrence' },
+      { rule: 'signature_outdated' },
+    ]);
   });
+});
+
+describe('a signature only counts for exactly what was signed', () => {
+  it.each<[string, Review]>([
+    ['another carrier', { ...ready, carrierId: 'ferrowick' }],
+    ['another premium', { ...ready, premiumCents: 2_576_01 }],
+    [
+      'a quote value that got better',
+      { ...ready, ...reviewOf({ ...quote, cyber: stated(9) }, ['spoilage']) },
+    ],
+    [
+      'a corrected current policy',
+      {
+        ...ready,
+        ...reviewOf(quote, ['spoilage'], { ...current, medical_expenses: stated(4_000_00) }),
+      },
+    ],
+    ['a corrected business answer', { ...ready, ...reviewOf(quote, ['spoilage'], current, {}) }],
+    ['another reason', { ...ready, accepted: because('Other.') }],
+  ])('%s', (_, review) => {
+    expect(blocksFor(review)).toEqual([{ rule: 'signature_outdated' }]);
+  });
+
+  it('stays valid when the same content arrives in another order', () => {
+    const backwards = <T extends object>(value: T) =>
+      Object.fromEntries(Object.entries(value).reverse()) as T;
+    const reordered: Review = backwards({
+      ...ready,
+      findings: ready.findings
+        .map((finding) =>
+          backwards({
+            ...finding,
+            current: backwards(finding.current),
+            quote: backwards(finding.quote),
+          }),
+        )
+        .reverse(),
+      accepted: { spoilage: backwards(because('Agreed by phone.').spoilage ?? {}) as Acceptance },
+    });
+    expect(canBind(reordered)).toEqual({ allowed: true });
+  });
+});
+
+describe('an acceptance only counts for the values it was given for', () => {
+  it.each<[string, Review]>([
+    ['the quote got worse', reviewOf({ ...quote, spoilage: stated(5_000_00) })],
+    [
+      'the current value was corrected',
+      reviewOf(quote, [], { ...current, spoilage: stated(75_000_00) }),
+    ],
+    ['the cover is now gone', reviewOf({ ...quote, spoilage: { status: 'not_included' } })],
+  ])('%s', (_, changed) => {
+    // Even freshly signed, the old acceptance does not carry over.
+    const review = sign({ ...changed, accepted: ready.accepted });
+    expect(blocksFor(review)).toContainEqual({ rule: 'loss_not_resolved', itemId: 'spoilage' });
+  });
+});
+
+it('compares every item in the fixture', () => {
+  expect(ready.findings).toHaveLength(itemIds.length);
 });
