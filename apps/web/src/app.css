@@ -31,7 +31,7 @@ main {
   padding-block: 1.5rem;
 }
 
-.parity .wordmark {
+.wordmark {
   display: inline-flex;
   align-items: center;
   gap: 0.625rem;
@@ -61,14 +61,14 @@ main {
   max-width: 46rem;
 }
 
-.parity h1 {
+h1 {
   font-size: clamp(2.25rem, 7vw, 4rem);
   font-weight: 780;
   letter-spacing: -0.035em;
   line-height: 1.04;
 }
 
-.parity .lede {
+.lede {
   max-width: 38rem;
   margin-top: 1.25rem;
   color: var(--muted);
@@ -120,7 +120,7 @@ main {
   border-top: 1px solid var(--line);
 }
 
-.parity h2 {
+h2 {
   font-size: 1.5rem;
   font-weight: 720;
 }
@@ -150,17 +150,17 @@ main {
   color: var(--accent);
 }
 
-.parity .steps p {
+.steps p {
   margin-top: 0.375rem;
   color: var(--muted);
 }
 
-.parity .note {
+.note {
   margin-top: 1.75rem;
   font-weight: 600;
 }
 
-.parity .status dl {
+.status dl {
   margin-block: 1.25rem 1.5rem;
   max-width: 32rem;
 }

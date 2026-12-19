@@ -18,18 +18,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-.parity :is(h1, h2, h3) {
+/* Defaults with no specificity, so any class can override them. */
+:where(.parity) :where(h1, h2, h3) {
   margin: 0;
   line-height: 1.15;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
-.parity :is(p, ol, dl, dd) {
+:where(.parity) :where(p, ol, dl, dd) {
   margin: 0;
 }
 
-.parity a {
+:where(.parity) :where(a) {
   color: var(--accent);
 }
 
