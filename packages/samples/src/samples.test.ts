@@ -64,7 +64,7 @@ describe('the recorded results', () => {
 
   // The numbers in docs/decisions/ai-reading.md. A change to the check must not move them unseen.
   it.for([
-    ['tidy', { 'read right': 201, 'rightly unknown': 13, 'wrong, shown': 2 }],
+    ['tidy', { 'read right': 202, 'rightly unknown': 13, 'wrong, shown': 1 }],
     ['realistic', { 'read right': 31, 'right, refused': 2, 'rightly unknown': 3 }],
   ] as const)('%s samples: the result is the one we publish', async ([kind, expected]) => {
     const group = samples.filter((sample) => sample.kind === kind);

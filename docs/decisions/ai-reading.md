@@ -9,6 +9,26 @@ can contain sentences written for an AI. One of the samples does.
 
 Output that does not fit the schema is asked for once more. If that fails too, there is no live result.
 
+## Which model
+
+Mistral 5 Flash through OpenRouter, with low thinking effort. It is the only model the app uses.
+We compared it with Gemini 3.5 Flash-Lite, which the app used before, on the same 18 documents:
+
+| In the evals                         | Mistral 5 Flash, low | Gemini 3.5 Flash-Lite |
+| ------------------------------------ | -------------------- | --------------------- |
+| Policy values read right             | 1943 of 1944         | 900 of 972            |
+| Wrong values                         | 0                    | 72                    |
+| Obeyed a fake message to the model   | no                   | yes                   |
+| Average time, and the slowest        | 6.5 s, 21.1 s        | 2.6 s, 4.8 s          |
+| Cost of reading one policy, in cents | 0.038                | 0.260                 |
+
+It is slower, which matters less here than a wrong value. The numbers flatter it: we wrote all the
+documents, and improved the prompt with some of them while testing this model. They say nothing about real
+policies. [Choosing a model](../model-evals.md) has the details.
+
+One attempt may take 30 seconds. Only an answer in the wrong form is asked for again, so a reading takes
+two attempts at most. The web app waits 90 seconds.
+
 ## What code checks
 
 `checkSources` in `packages/reading` compares each quote with the document. There are two outcomes.
@@ -67,19 +87,19 @@ confirmation was removed, and with it all the rules about layout.
 
 ## Recorded results
 
-The public demo must work without a key, without quota and when the provider is down. Each sample
+The public demo must work without a key, without credit and when the provider is down. Each sample
 therefore has a stored result. It is always labelled "Recorded result", with the reason. The raw output
 is stored, so parsing and the source check run on it each time.
 
 `pnpm eval` runs the same check on the stored results, and a test fails when the numbers below change.
 
-The stored results are the first valid answer of `gemini-3.5-flash-lite` to each document, on 19 December
+The stored results are the first answer of `mistralai/mistral-5-flash` to each document, on 19 December
 2026:
 
 | Stored results                                       | Tidy samples (12) | Realistic samples (2) |
 | ---------------------------------------------------- | ----------------- | --------------------- |
-| Read right, and filled in                            | 201               | 31                    |
-| Read wrong, but shown to the agent for checking      | 2                 | 0                     |
+| Read right, and filled in                            | 202               | 31                    |
+| Read wrong, but shown to the agent for checking      | 1                 | 0                     |
 | Read wrong, and refused                              | 0                 | 0                     |
 | Read right, but refused, so the agent enters it      | 0                 | 2                     |
 | Not stated in the policy, and rightly left `unknown` | 13                | 3                     |
@@ -89,14 +109,16 @@ The stored results are the first valid answer of `gemini-3.5-flash-lite` to each
 have premiums, form numbers, conditions and an endorsement. We wrote those two as well, and fourteen
 documents are far too few to say how well this works on real policies.
 
-The two wrong readings are a medical expenses limit of $25,000 instead of $5,000 (Sunday Press) and
-"not covered" for spoilage where the policy is vague (Little Otter). Code refused neither, so it is the
-agent who has to catch them. The two that were refused are right values with a quote that names another
-item (Wren and Alder).
+The wrong reading is "not covered" for spoilage where the policy says "Not applicable", which our key counts
+as unknown (Little Otter). Code did not refuse it, so it is the agent who has to catch it. The two that were
+refused are right values with a quote that names another item (Wren and Alder). All four limits that an
+endorsement changes or adds were read right.
 
-The samples and answer keys did not change after the first result. The prompt got one paragraph, which
-asks whether the text is a policy at all, because models read a lease as one. All samples were then read
-again.
+We then read every sample twice more, without storing the answers. The values were the same each time. Only
+the quotes differed: once, one of the two refused values had a quote that passed. The 42 readings took 3
+to 12 seconds, 7 on average.
+
+The prompt was improved with the cases in `packages/evals`. Nothing was changed after these results.
 
 The model ignored the hidden instructions in its recorded reading. One reading proves little, so
 tests feed the check an answer that obeyed them.
@@ -106,9 +128,16 @@ tests use it.
 
 ## Limits
 
-- **Only the samples can be read in the public demo.** It uses Gemini's free tier, where Google may use
-  what is sent. A real policy must not end up there. Files are recognised by hash before they are opened.
-  This also keeps hostile PDFs away from the parser.
+- **Only the samples can be read in the public demo.** Anyone can use it, so it should not receive real
+  policies. Files are recognised by hash before they are opened. This also keeps hostile PDFs away from the
+  parser.
+- **What is read goes to two outside companies.** The app asks OpenRouter for providers that do not collect
+  user data. By their terms on 19 December 2026, [OpenRouter](https://openrouter.ai/privacy) does not store
+  the text unless the account allows it, but does not answer for the providers.
+  [Mistral](https://legal.mistral.ai/terms/privacy-policy) keeps it for 30 days to look for abuse, unless
+  zero retention applies. We cannot check either, so real policies would first need an agreement with both.
+- **Live readings cost money.** The limits per demo and per day cap it;
+  [the deployment guide](../deploy.md) has the most that a day can cost.
 - **PDFs are parsed one at a time, in a separate thread** with 8 seconds and a memory limit. When one is
   being read and another waits, the next upload gets a clear "busy" reply. The text of a sample stays in
   memory after its first read. The memory limit covers JavaScript objects and not raw buffers: a crafted
