@@ -8,7 +8,6 @@ import { Link, useParams } from 'react-router';
 import { decide, getReview, messageOf, sessionEnded, type Decision } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
-import { allSaved } from './drafts';
 import { FindingCard } from './FindingCard';
 import { LoadProblem } from './LoadProblem';
 import { NoQuote } from './NoQuote';
@@ -31,10 +30,7 @@ export function ReviewPage() {
   const { id = '', carrierId = '' } = useParams();
   const review = useQuery({
     queryKey: reviewKey(id, carrierId),
-    queryFn: async (context) => {
-      await allSaved();
-      return getReview(id, carrierId, context);
-    },
+    queryFn: (context) => getReview(id, carrierId, context),
     ...alwaysFresh,
   });
   if (review.isPending) return <PageLoading />;

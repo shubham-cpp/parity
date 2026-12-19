@@ -7,7 +7,6 @@ import { getQuotes, sessionEnded } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { CoverStrip } from './CoverStrip';
-import { allSaved } from './drafts';
 import { LoadProblem } from './LoadProblem';
 import { NoQuote } from './NoQuote';
 import { alwaysFresh } from './queries';
@@ -27,10 +26,7 @@ export function QuotesPage() {
   const { id = '' } = useParams();
   const quotes = useQuery({
     queryKey: ['quotes', id],
-    queryFn: async (context) => {
-      await allSaved();
-      return getQuotes(id, context);
-    },
+    queryFn: (context) => getQuotes(id, context),
     ...alwaysFresh,
   });
   if (quotes.data && !sessionEnded(quotes.error)) {

@@ -18,10 +18,6 @@ interface Options {
   onState: (state: SaveState) => void;
 }
 
-const running = new Set<Promise<unknown>>();
-/** Quotes wait for this, so that they never miss an answer that is still on its way. */
-export const allSaved = () => Promise.allSettled(running);
-
 /**
  * Saves what the agent enters. There is never more than one request at a time, and each one names the
  * revision that the one before it returned. So the agent never competes with themselves, and a request
@@ -70,13 +66,10 @@ export class DraftSaver {
     if (this.current) return this.current;
     if (this.isHeld) return Promise.resolve(false);
     if (isEmpty(this.waiting)) return Promise.resolve(true);
-    const saving = this.sendAll().finally(() => {
+    this.current = this.sendAll().finally(() => {
       this.current = undefined;
-      running.delete(saving);
     });
-    this.current = saving;
-    running.add(saving);
-    return saving;
+    return this.current;
   };
 
   /**

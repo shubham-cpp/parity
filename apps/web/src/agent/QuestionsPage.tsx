@@ -6,7 +6,7 @@ import { useBeforeUnload, useBlocker, useLocation, useNavigate, useParams } from
 import { getSubmission, messageOf, saveSubmission, sessionEnded } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
-import { allSaved, DraftSaver, type SaveState } from './drafts';
+import { DraftSaver, type SaveState } from './drafts';
 import { LoadProblem } from './LoadProblem';
 import { alwaysFresh } from './queries';
 import {
@@ -38,10 +38,7 @@ export function QuestionsPage() {
   const { id = '' } = useParams();
   const submission = useQuery({
     queryKey: ['submission', id],
-    queryFn: async (context) => {
-      await allSaved();
-      return getSubmission(id, context);
-    },
+    queryFn: (context) => getSubmission(id, context),
     ...alwaysFresh,
     // From then on the form itself is the newest state.
     staleTime: Infinity,
@@ -140,7 +137,6 @@ function QuestionForm({
     window.addEventListener('pagehide', saver.flushAtEnd);
     return () => {
       window.removeEventListener('pagehide', saver.flushAtEnd);
-      void saver.flush();
     };
   }, [saver]);
 
@@ -165,7 +161,8 @@ function QuestionForm({
     isInvalid(question, entryOf(question)),
   );
 
-  // Another page opens only when everything here is saved, or when the agent gives it up.
+  // Another page opens only when everything here is saved, so that no quote misses an answer, or when
+  // the agent gives up what is not.
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       currentLocation.pathname !== nextLocation.pathname && (!saver.isSaved || invalid.length > 0),

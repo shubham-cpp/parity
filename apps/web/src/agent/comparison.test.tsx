@@ -345,6 +345,18 @@ describe('the form', () => {
     expect(saved).toEqual([{ answers: { deep_frying: false } }]);
   });
 
+  it('sends nothing more when the agent leaves without saving', async () => {
+    const { saved } = formServer(carriers);
+    const router = open('/policies/p1/questions');
+    await screen.findByRole('radiogroup', { name: deepFrying });
+    fetchMock.mockResolvedValueOnce(refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
+    answerYes(deepFrying, 'No');
+    await act(() => router.navigate('/policies/p1/quotes'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave without saving' }));
+    await screen.findByRole('heading', { level: 1, name: /beside today/ });
+    expect(saved).toEqual([]);
+  });
+
   it('names the revision of the reply before it, so one person never competes with themselves', async () => {
     const { saved } = formServer(carriers);
     open('/policies/p1/questions');
