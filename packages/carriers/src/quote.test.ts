@@ -8,14 +8,13 @@ import {
   juniperStreetBakery,
   merge,
   quote,
-  quoteAll,
   restoreOptions,
   shared,
   type Answers,
   type Carrier,
   type Quote,
 } from './index.js';
-import { carrierCalled, carriers, carrierWith, quoted } from './test-carrier.js';
+import { carrierCalled, carrierWith, carriers, quoteAll, quoted } from './test-carrier.js';
 
 const { answers, currentPolicy, currentPremiumCents } = juniperStreetBakery;
 
@@ -37,8 +36,8 @@ describe('Juniper Street Bakery', () => {
       900_00,
       [
         'reduced high spoilage',
+        'lost medium water_backup',
         'reduced medium property_deductible',
-        'lost low water_backup',
         'gained high cyber',
         'improved low medical_expenses',
       ],
@@ -72,13 +71,13 @@ describe('Juniper Street Bakery', () => {
     expect(quotes[0]?.breakdown).toEqual([
       { label: 'Base premium', amountCents: 650_00 },
       { label: 'Annual sales', amountCents: 868_00 },
-      { label: 'Contents', amountCents: 936_00 },
-      { label: 'Staff driving for work', amountCents: 245_00 },
+      { label: 'Business personal property', amountCents: 936_00 },
+      { label: 'Employees driving for work', amountCents: 245_00 },
       { label: 'No claims in 3 years', amountCents: -123_00 },
     ]);
   });
 
-  describe('restoring cover at Northgale', () => {
+  describe('restoring coverage at Northgale', () => {
     const northgale = carrierCalled('northgale');
     const base = quoted(quotes[0]);
 
@@ -104,7 +103,7 @@ describe('Juniper Street Bakery', () => {
         label: 'Spoilage increased to $50,000',
         amountCents: 185_00,
       });
-      expect(differences(restored)[0]).toBe('reduced medium property_deductible');
+      expect(differences(restored)[0]).toBe('lost medium water_backup');
     });
 
     it('replaces a smaller endorsement and keeps unrelated ones', () => {
@@ -162,7 +161,7 @@ describe('declines', () => {
       'an office',
       'brindlemoor',
       { business_type: 'office' },
-      ['Brindlemoor only insures food businesses and shops.'],
+      ['Brindlemoor only insures food businesses and retail stores.'],
     ],
     [
       'fryers without suppression',
@@ -328,7 +327,7 @@ describe('pricing', () => {
     expect(ferrowick.premiumCents).toBe(3_870_00);
   });
 
-  it('treats a contents value of nothing as no contents cover', () => {
+  it('treats a contents value of nothing as no contents coverage', () => {
     const result = quoteFor(carrierCalled('northgale'), {
       ...answers,
       contents_value: 0,
@@ -344,7 +343,7 @@ describe('endorsements', () => {
   it.each([
     ['unknown', ['nope'], 'cannot add these endorsements: nope'],
     ['repeated', ['spoilage_25k', 'spoilage_25k'], 'cannot add these endorsements'],
-    ['conflicting', ['spoilage_25k', 'spoilage_50k'], 'change the same cover'],
+    ['conflicting', ['spoilage_25k', 'spoilage_50k'], 'change the same coverage'],
   ])('refuses an %s choice', (_, ids, message) => {
     expect(() => quote(carrierCalled('northgale'), form, { endorsements: ids })).toThrow(message);
   });
@@ -357,14 +356,14 @@ describe.each(registered.map((carrier) => [carrier.name, carrier] as const))(
     const answers = Object.fromEntries(carrier.questions.map(({ ask }) => [ask.id, 100_000_00]));
     const base = coverFor(carrier, answers, []);
 
-    it('states cover that is a valid policy', () => {
+    it('states coverage that is a valid policy', () => {
       for (const endorsements of [[], ...carrier.endorsements.map((each) => [each])]) {
         const cover = coverFor(carrier, answers, endorsements);
         expect(policySchema.parse(cover)).toEqual(cover);
       }
     });
 
-    it('never makes cover worse with an endorsement', () => {
+    it('never makes coverage worse with an endorsement', () => {
       for (const endorsement of carrier.endorsements) {
         const better = coverFor(carrier, answers, [endorsement]);
         const results = compare(base, better, {}).map(({ result }) => result);

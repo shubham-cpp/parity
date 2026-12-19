@@ -74,11 +74,11 @@ export const northgale: Carrier = {
     baseCents: 650_00,
     perThousand: [
       { label: 'Annual sales', question: 'annual_sales', cents: 1_40 },
-      { label: 'Contents', question: 'contents_value', cents: 5_20 },
+      { label: 'Business personal property', question: 'contents_value', cents: 5_20 },
     ],
     adjustments: [
       {
-        label: 'Staff driving for work',
+        label: 'Employees driving for work',
         when: { question: 'staff_drive', is: true },
         percent: 10,
       },

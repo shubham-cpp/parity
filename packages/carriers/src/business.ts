@@ -1,15 +1,13 @@
 import type { Business } from '@parity/coverage';
 import { derive, type Answers } from './questions.js';
-import { shared } from './shared-questions.js';
-
-const foodBusinesses: unknown[] = ['bakery', 'cafe', 'restaurant'];
+import { foodBusinesses, shared } from './shared-questions.js';
 
 /** The facts that decide what matters, from a form's answers. Unanswered questions stay unknown. */
 export function businessFrom(answers: Answers): Business {
   const { keeps_perishables, staff_drive } = shared;
   const facts = {
     // A shop may or may not sell food, so anything else stays unknown.
-    sellsFood: foodBusinesses.includes(answers.business_type) || undefined,
+    sellsFood: foodBusinesses.some((type) => type === answers.business_type) || undefined,
     hasEmployees: typeof answers.employees === 'number' ? answers.employees > 0 : undefined,
     keepsPerishableStock:
       answers.keeps_perishables ??

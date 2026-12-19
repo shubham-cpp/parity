@@ -42,8 +42,16 @@ export type QuoteResult =
 const ownersDeclined = {
   when: { question: 'rents_premises', is: false } satisfies Condition,
   reason:
-    'Parity only compares insurance for businesses that rent all their premises, because it does not check cover for buildings.',
+    'Parity only compares insurance for businesses that rent all their premises, because it does not check building coverage.',
 };
+
+/** What a carrier receives. Answers that only others asked for are left out and cannot affect it. */
+export const answersFor = (carrier: Carrier, { answers }: Form): Answers =>
+  Object.fromEntries(
+    neededQuestions(carrier, (id) => answers[id])
+      .filter(({ id }) => answers[id] !== undefined)
+      .map(({ id }) => [id, answers[id]]),
+  );
 
 /** A carrier's own decision, from its definition and the answers it needs itself. */
 export function quote(carrier: Carrier, form: Form, choices: Choices = {}): QuoteResult {
@@ -55,8 +63,7 @@ export function quote(carrier: Carrier, form: Form, choices: Choices = {}): Quot
     return { status: 'incomplete', carrierId, missing: [...missing] };
   }
 
-  // Answers that only other carriers asked for are left out, so they cannot affect this one.
-  const answers = Object.fromEntries(needed.map(({ id }) => [id, form.answers[id]]));
+  const answers = answersFor(carrier, form);
   const reasons = [ownersDeclined, ...carrier.declines].filter(({ when }) =>
     meets(when, answers[when.question]),
   );
@@ -64,11 +71,6 @@ export function quote(carrier: Carrier, form: Form, choices: Choices = {}): Quot
     return { status: 'declined', carrierId, reasons: reasons.map(({ reason }) => reason) };
   }
   return price(carrier, answers, choices);
-}
-
-/** Every carrier's result. Each is worked out alone, so one decline cannot affect another. */
-export function quoteAll(carriers: readonly Carrier[], form: Form): QuoteResult[] {
-  return carriers.map((carrier) => quote(carrier, form));
 }
 
 function price(
@@ -135,7 +137,7 @@ function findEndorsements(carrier: Carrier, ids: readonly string[]): Endorsement
   for (const [index, endorsement] of found.entries()) {
     const clash = found.slice(index + 1).find((other) => overlaps(endorsement, other));
     if (clash) {
-      throw new RangeError(`"${endorsement.label}" and "${clash.label}" change the same cover`);
+      throw new RangeError(`"${endorsement.label}" and "${clash.label}" change the same coverage`);
     }
   }
   return found;
@@ -166,7 +168,7 @@ export function coverFor(
 
 export type RestoreOptions =
   | { offered: true; options: RestoreOption[] }
-  /** `question` is the one on the form to answer differently, when that would restore the cover. */
+  /** `question` is the one on the form to answer differently, when that would restore the coverage. */
   | { offered: false; reason: string; question?: string };
 
 export interface RestoreOption {
@@ -174,7 +176,7 @@ export interface RestoreOption {
   label: string;
   /**
    * False when this improves the item but still leaves less than the client has now. It says nothing
-   * about other items, such as this cover's own deductible. Compare `quote` again to see those.
+   * about other items, such as this coverage's own deductible. Compare `quote` again to see those.
    */
   matchesCurrent: boolean;
   /** Other items that get worse, because this replaces an endorsement that also covered them. */
@@ -241,7 +243,7 @@ export function restoreOptions(
     const { id, text } = askedFor(form, source.ask);
     return {
       offered: false,
-      reason: `This follows the answer to "${text}" To change the cover, change that answer.`,
+      reason: `This follows the answer to "${text}" To change the coverage, change that answer.`,
       question: id,
     };
   }

@@ -1,7 +1,7 @@
 import type { Carrier } from '../carrier.js';
 import { shared } from '../shared-questions.js';
 
-/** The middle option: good cover and simple bands, but its quote leaves one limit out. */
+/** The middle option: good coverage and simple bands, but its quote leaves one limit out. */
 export const ferrowick: Carrier = {
   id: 'ferrowick',
   name: 'Ferrowick',
@@ -33,7 +33,7 @@ export const ferrowick: Carrier = {
     products_aggregate: { status: 'stated', value: 2_000_000_00 },
     damage_to_rented_premises: { status: 'stated', value: 300_000_00 },
     medical_expenses: { status: 'stated', value: 5_000_00 },
-    // The quote lists this cover without saying how much it pays.
+    // The quote lists this coverage without saying how much it pays.
     hired_non_owned_auto: { status: 'unknown' },
     contents: { status: 'from_answer', question: 'contents_value' },
     valuation: { status: 'stated', value: 'replacement_cost' },
@@ -58,7 +58,7 @@ export const ferrowick: Carrier = {
   ],
   rating: {
     baseCents: 900_00,
-    perThousand: [{ label: 'Contents', question: 'contents_value', cents: 7_50 }],
+    perThousand: [{ label: 'Business personal property', question: 'contents_value', cents: 7_50 }],
     adjustments: [
       {
         label: 'Sales of $500,000 to $1 million',
@@ -71,7 +71,7 @@ export const ferrowick: Carrier = {
         percent: 60,
       },
       {
-        label: 'Staff driving for work',
+        label: 'Employees driving for work',
         when: { question: 'staff_drive', is: true },
         percent: 12,
       },

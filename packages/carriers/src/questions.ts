@@ -26,12 +26,14 @@ interface Derivation {
 
 export type Condition =
   | { question: string; is: Answer }
+  | { question: string; isOneOf: readonly Answer[] }
   | { question: string; atLeast: number }
   | { question: string; below: number };
 
 /** A missing answer never meets a condition. */
 export function meets(condition: Condition, answer: Answer | undefined): boolean {
   if ('is' in condition) return answer === condition.is;
+  if ('isOneOf' in condition) return answer !== undefined && condition.isOneOf.includes(answer);
   if (typeof answer !== 'number') return false;
   return 'atLeast' in condition ? answer >= condition.atLeast : answer < condition.below;
 }

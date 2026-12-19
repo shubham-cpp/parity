@@ -67,9 +67,17 @@ function checkQuestions(carrier: Carrier, definitions: Map<string, Question>, ch
 
 function checkCondition(when: Condition, asked: Asked, check: Check) {
   const question = asked.get(when.question);
-  const value = 'is' in when ? when.is : 'atLeast' in when ? when.atLeast : when.below;
+  const compares = 'atLeast' in when || 'below' in when;
+  const values = compares
+    ? ['atLeast' in when ? when.atLeast : when.below]
+    : 'is' in when
+      ? [when.is]
+      : when.isOneOf;
   check(
-    question !== undefined && isAnswerTo(question, value) && ('is' in when || isNumeric(question)),
+    question !== undefined &&
+      values.length > 0 &&
+      values.every((value) => isAnswerTo(question, value)) &&
+      (!compares || isNumeric(question)),
     `a condition on "${when.question}" does not fit a question it asks before`,
   );
 }

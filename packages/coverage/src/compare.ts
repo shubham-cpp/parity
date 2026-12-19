@@ -6,6 +6,7 @@ import {
   type Policy,
   type Value,
 } from './catalogue.js';
+import { labelOf } from './wording.js';
 import { assess, materialities, type Business, type Materiality } from './materiality.js';
 
 /** Every result, and whether it stops the policy from being bound until someone deals with it. */
@@ -109,7 +110,7 @@ function resultOf(before: Rank, after: Rank): Result {
 
 function notApplicable(itemId: ItemId): Pick<Finding, 'materiality' | 'reason'> {
   const item: CoverageItem = catalogue[itemId];
-  const covers = (item.termOf ?? []).map((cover) => catalogue[cover].label.toLowerCase());
+  const covers = (item.termOf ?? []).map((cover) => labelOf(cover).toLowerCase());
   const list = covers.length > 1 ? `at least one of: ${covers.join(', ')}` : covers.join();
   return {
     materiality: 'low',

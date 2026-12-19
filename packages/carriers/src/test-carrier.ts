@@ -1,7 +1,7 @@
 import { brindlemoor } from './definitions/brindlemoor.js';
 import { ferrowick } from './definitions/ferrowick.js';
 import { northgale } from './definitions/northgale.js';
-import type { Carrier, Quote, QuoteResult } from './index.js';
+import { quote, type Carrier, type Form, type Quote, type QuoteResult } from './index.js';
 
 /**
  * The carriers the tests know by heart. Not the registry, so that registering another carrier does not
@@ -20,6 +20,9 @@ export const carrierWith = (changes: Partial<Carrier>): Carrier => ({
   rating: { baseCents: 100_00, perThousand: [], adjustments: [], minimumCents: 0 },
   ...changes,
 });
+
+export const quoteAll = (carriers: readonly Carrier[], form: Form): QuoteResult[] =>
+  carriers.map((carrier) => quote(carrier, form));
 
 export function carrierCalled(id: string): Carrier {
   const carrier = carriers.find((each) => each.id === id);

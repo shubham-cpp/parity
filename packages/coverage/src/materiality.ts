@@ -36,14 +36,19 @@ const rules: Record<ItemId, Rules> = {
       fact: 'sellsFood',
       is: true,
       materiality: 'high',
-      reason: 'You sell food, and claims from customers made ill by it are paid from this limit.',
+      reason:
+        'The business sells food, and claims from customers it makes sick are paid from this limit.',
     },
-    { materiality: 'medium', reason: 'Claims about anything you sell are paid from this limit.' },
+    {
+      materiality: 'medium',
+      reason: 'Claims about anything the business sells are paid from this limit.',
+    },
   ],
   damage_to_rented_premises: [
     {
       materiality: 'high',
-      reason: 'You rent your premises, so your landlord could claim against you after a fire.',
+      reason:
+        'The business rents its premises, so the landlord could make a claim against it after a fire.',
     },
   ],
   medical_expenses: [
@@ -58,20 +63,20 @@ const rules: Record<ItemId, Rules> = {
       is: true,
       materiality: 'high',
       reason:
-        'Your staff drive their own or hired vehicles for work, and an accident could lead to a claim against the business.',
+        'Employees drive their own or rented vehicles for work, and an accident could lead to a claim against the business.',
     },
     {
       fact: 'staffDriveForWork',
       is: false,
       materiality: 'low',
-      reason: 'Your staff do not drive their own or hired vehicles for work.',
+      reason: 'Employees do not drive their own or rented vehicles for work.',
     },
     { materiality: 'medium', reason: 'This matters if anyone drives for work, even for errands.' },
   ],
   contents: [
     {
       materiality: 'high',
-      reason: 'After a fire, this is what pays to replace your equipment and stock.',
+      reason: 'After a fire, this is what pays to replace the equipment and inventory.',
     },
   ],
   valuation: [
@@ -80,7 +85,7 @@ const rules: Record<ItemId, Rules> = {
       is: true,
       materiality: 'high',
       reason:
-        'You rely on your equipment, and actual cash value would pay less than the price of replacing it.',
+        'The business relies on its equipment, and actual cash value would pay less than the price of replacing it.',
     },
     {
       materiality: 'medium',
@@ -88,49 +93,66 @@ const rules: Record<ItemId, Rules> = {
     },
   ],
   property_deductible: [
-    { materiality: 'medium', reason: 'You pay this amount yourself on each property claim.' },
+    {
+      materiality: 'medium',
+      reason: 'The business pays this amount itself on each property claim.',
+    },
   ],
   off_premises_property: [
     {
       fact: 'takesPropertyOffSite',
       is: true,
       materiality: 'high',
-      reason: 'You take stock or equipment to other places, where the main contents cover stops.',
+      reason:
+        'Inventory or equipment is taken to other places, where the main property coverage stops.',
     },
     {
       fact: 'takesPropertyOffSite',
       is: false,
       materiality: 'low',
-      reason: 'You do not take stock or equipment to other places.',
+      reason: 'Inventory and equipment are not taken to other places.',
     },
     {
       materiality: 'medium',
-      reason: 'This matters if stock or equipment ever leaves the premises.',
+      reason: 'This matters if inventory or equipment ever leaves the premises.',
     },
   ],
   business_income: [
-    { materiality: 'high', reason: 'Rent and wages still have to be paid while you are closed.' },
+    {
+      materiality: 'high',
+      reason: 'Rent and wages still have to be paid while the business is closed.',
+    },
   ],
   business_income_waiting_period: [
-    { materiality: 'medium', reason: 'You carry the lost income yourself during this time.' },
+    {
+      materiality: 'medium',
+      reason: 'The business carries the lost income itself during this time.',
+    },
   ],
   spoilage: [
     {
       fact: 'keepsPerishableStock',
       is: true,
       materiality: 'high',
-      reason: 'You keep perishable stock, and one power cut could spoil all of it.',
+      reason:
+        'The business keeps perishable inventory, and one power outage could spoil all of it.',
     },
     {
       fact: 'keepsPerishableStock',
       is: false,
       materiality: 'low',
-      reason: 'You do not keep perishable stock.',
+      reason: 'The business keeps no perishable inventory.',
     },
-    { materiality: 'medium', reason: 'This matters if you keep anything in a fridge or freezer.' },
+    {
+      materiality: 'medium',
+      reason: 'This matters if anything is kept in a refrigerator or freezer.',
+    },
   ],
   spoilage_deductible: [
-    { materiality: 'medium', reason: 'You pay this amount yourself on each spoilage claim.' },
+    {
+      materiality: 'medium',
+      reason: 'The business pays this amount itself on each spoilage claim.',
+    },
   ],
   equipment_breakdown: [
     {
@@ -138,48 +160,51 @@ const rules: Record<ItemId, Rules> = {
       is: true,
       materiality: 'high',
       reason:
-        'Your work stops when key equipment fails, and ordinary property cover leaves that out.',
+        'Work stops when key equipment fails, and ordinary property coverage leaves that out.',
     },
     {
       fact: 'reliesOnEquipment',
       is: false,
       materiality: 'low',
-      reason: 'You can keep working when a piece of equipment fails.',
+      reason: 'The business can keep working when a piece of equipment fails.',
     },
-    { materiality: 'medium', reason: 'This matters if a broken machine would stop your work.' },
+    { materiality: 'medium', reason: 'This matters if a broken machine would stop the work.' },
   ],
   water_backup: [
     {
       fact: 'keepsPropertyBelowGround',
       is: true,
       materiality: 'high',
-      reason: 'You keep stock or equipment below ground, where a backed-up drain floods first.',
+      reason: 'Inventory or equipment is kept below ground, where a backed-up drain floods first.',
     },
     {
       fact: 'keepsPropertyBelowGround',
       is: false,
-      materiality: 'low',
-      reason: 'You keep nothing below ground, so a backed-up drain would do less damage.',
+      materiality: 'medium',
+      reason: 'Nothing is kept below ground, but floor drains can back up at ground level too.',
     },
-    { materiality: 'medium', reason: 'A backed-up drain is left out of ordinary property cover.' },
+    {
+      materiality: 'medium',
+      reason: 'Ordinary property coverage leaves out damage from a backed-up drain.',
+    },
   ],
   employee_dishonesty: [
     {
       fact: 'hasEmployees',
       is: false,
       materiality: 'low',
-      reason: 'You have no employees.',
+      reason: 'The business has no employees.',
     },
-    { materiality: 'medium', reason: 'Ordinary theft cover leaves out theft by your own staff.' },
+    { materiality: 'medium', reason: 'Ordinary theft coverage leaves out theft by employees.' },
   ],
   cyber: [
     {
       fact: 'takesCardPayments',
       is: true,
       materiality: 'high',
-      reason: 'You take card payments, so a breach could expose customer data.',
+      reason: 'The business takes card payments, so a breach could expose customer data.',
     },
-    { materiality: 'medium', reason: 'Most businesses hold some customer or staff data.' },
+    { materiality: 'medium', reason: 'Most businesses hold some customer or employee data.' },
   ],
 };
 

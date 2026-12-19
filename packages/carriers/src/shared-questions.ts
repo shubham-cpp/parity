@@ -5,6 +5,9 @@ const yesIfAny = [
   { from: 1, answer: true },
 ];
 
+/** The kinds of business that always sell food. A retail store may or may not. */
+export const foodBusinesses = ['bakery', 'cafe', 'restaurant'] as const;
+
 /** Questions that more than one carrier may ask. A carrier can also bring its own. */
 export const shared = {
   business_type: {
@@ -15,13 +18,13 @@ export const shared = {
       { value: 'bakery', label: 'Bakery' },
       { value: 'cafe', label: 'Café' },
       { value: 'restaurant', label: 'Restaurant' },
-      { value: 'shop', label: 'Shop' },
+      { value: 'shop', label: 'Retail store' },
       { value: 'office', label: 'Office' },
     ],
   },
   years_trading: {
     id: 'years_trading',
-    text: 'How many full years has the business been trading?',
+    text: 'How many full years has the client been in business?',
     type: 'count',
   },
   annual_sales: {
@@ -51,7 +54,7 @@ export const shared = {
   },
   contents_value: {
     id: 'contents_value',
-    text: 'What would it cost to replace all equipment, furniture and stock?',
+    text: 'What would it cost to replace all equipment, furniture and inventory?',
     type: 'money',
     hintFrom: 'contents',
   },
@@ -70,14 +73,14 @@ export const shared = {
   sells_alcohol: { id: 'sells_alcohol', text: 'Is alcohol sold or served?', type: 'yes_no' },
   keeps_perishables: {
     id: 'keeps_perishables',
-    text: 'Is any stock kept in a fridge or freezer?',
+    text: 'Is any inventory kept in a refrigerator or freezer?',
     type: 'yes_no',
     hintFrom: 'spoilage',
     derivedFrom: { question: 'perishable_stock_value', bands: yesIfAny },
   },
   perishable_stock_value: {
     id: 'perishable_stock_value',
-    text: 'At the busiest time of year, what is the refrigerated and frozen stock worth?',
+    text: 'At the busiest time of year, what is the refrigerated and frozen inventory worth?',
     type: 'money',
     hintFrom: 'spoilage',
   },
@@ -88,16 +91,15 @@ export const shared = {
   },
   staff_drive: {
     id: 'staff_drive',
-    text: 'Do staff drive their own or hired vehicles for deliveries or errands?',
+    text: 'Do employees drive their own or rented vehicles for deliveries or errands?',
     type: 'yes_no',
     hintFrom: 'hired_non_owned_auto',
     derivedFrom: { question: 'staff_trips_per_week', bands: yesIfAny },
   },
   staff_trips_per_week: {
     id: 'staff_trips_per_week',
-    text: 'How many trips a week do staff make for work in their own or hired vehicles?',
+    text: 'How many trips a week do employees make for work in their own or rented vehicles?',
     type: 'count',
-    hintFrom: 'hired_non_owned_auto',
   },
   driver_checks: {
     id: 'driver_checks',
@@ -117,12 +119,12 @@ export const shared = {
   },
   property_below_ground: {
     id: 'property_below_ground',
-    text: 'Is stock or equipment kept in a basement or below ground?',
+    text: 'Is inventory or equipment kept in a basement or below ground?',
     type: 'yes_no',
   },
   takes_property_off_site: {
     id: 'takes_property_off_site',
-    text: 'Is stock or equipment taken to markets, events or customers?',
+    text: 'Is inventory or equipment taken to markets, events or customers?',
     type: 'yes_no',
     hintFrom: 'off_premises_property',
   },

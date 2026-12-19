@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { carriers } from '@parity/carriers';
-import { catalogue } from '@parity/coverage';
+import { itemIds, labelOf } from '@parity/coverage';
 import { expect, it } from 'vitest';
 
 const assets = new URL('./dist/assets/', import.meta.url);
@@ -23,8 +23,8 @@ it('ships no carrier, question or rule of a carrier to the browser', () => {
     ...endorsements.flatMap((endorsement) => [endorsement.id, endorsement.label]),
     ...[...rating.perThousand, ...rating.adjustments].map(({ label }) => label),
   ]);
-  // The names of the covers themselves are not a carrier's.
-  const labels = new Set<string>(Object.values(catalogue).map(({ label }) => label));
+  // The names of the coverages themselves are not a carrier's.
+  const labels = new Set(itemIds.map(labelOf));
   expect(secrets.length).toBeGreaterThan(50);
   expect(secrets.filter((secret) => !labels.has(secret) && bundle.includes(secret))).toEqual([]);
 });

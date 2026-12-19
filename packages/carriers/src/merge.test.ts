@@ -57,9 +57,17 @@ describe('merge: conditional questions', () => {
   it.each<[string, Answers, boolean]>([
     ['before the first answer', {}, false],
     ['after "no"', { deep_frying: false }, false],
-    ['after "yes"', { deep_frying: true }, true],
+    ['after "yes"', { business_type: 'cafe', deep_frying: true }, true],
   ])('fire suppression, %s', (_, answers, appears) => {
     expect('fire_suppression' in asked(merge(carriers, answers))).toBe(appears);
+  });
+
+  it.each<[string, boolean]>([
+    ['bakery', true],
+    ['cafe', true],
+    ['shop', false],
+  ])('deep frying, for "%s"', (business_type, appears) => {
+    expect('deep_frying' in asked(merge(carriers, { business_type }))).toBe(appears);
   });
 
   it.each<[string, Answers, string[] | undefined]>([
@@ -115,7 +123,7 @@ describe('merge: the same fact at two levels of detail', () => {
     expect(answers).toEqual({ staff_trips_per_week: trips, staff_drive: drives });
   });
 
-  it('recognises the same question in two copies of its definition', () => {
+  it('recognizes the same question in two copies of its definition', () => {
     // The first carrier has the detailed question but does not need it; the second does.
     const copy = structuredClone(shared.staff_trips_per_week);
     const asksLater = carrierWith({

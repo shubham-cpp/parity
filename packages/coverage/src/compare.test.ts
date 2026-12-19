@@ -187,8 +187,8 @@ describe('compare: the list', () => {
     ).toEqual([
       ['reduced', 'high', 'spoilage'],
       ['unclear', 'high', 'contents'],
+      ['lost', 'medium', 'water_backup'],
       ['reduced', 'medium', 'property_deductible'],
-      ['lost', 'low', 'water_backup'],
       ['gained', 'high', 'cyber'],
       ['improved', 'low', 'medical_expenses'],
     ]);

@@ -112,7 +112,9 @@ describe('the form', () => {
 
   it('asks a follow-up only while its question has that answer', async () => {
     const ids = ({ questions }: Awaited<ReturnType<typeof save>>) => questions.map(({ id }) => id);
-    expect(ids(await save({ answers: { deep_frying: true } }))).toContain('fire_suppression');
+    expect(ids(await save({ answers: { business_type: 'bakery', deep_frying: true } }))).toContain(
+      'fire_suppression',
+    );
     await save({ answers: { fire_suppression: false } });
     const without = await save({ answers: { deep_frying: false } });
     expect(ids(without)).not.toContain('fire_suppression');
@@ -190,13 +192,13 @@ describe('the quotes for the bakery', () => {
       counts: { lost: 1, reduced: 2, unclear: 0, improved: 1, gained: 1 },
       problems: [
         { itemId: 'spoilage', result: 'reduced', current: money(50_000), quote: money(10_000) },
+        { itemId: 'water_backup', result: 'lost' },
         {
           itemId: 'property_deductible',
           result: 'reduced',
           current: money(1_000),
           quote: money(2_500),
         },
-        { itemId: 'water_backup', result: 'lost' },
       ],
       open: 3,
     });
@@ -279,7 +281,7 @@ describe('resolving', () => {
     const after = quoted((await visitor.put(at('northgale', '/endorsements/spoilage_50k'))).body);
     expect(after).toMatchObject({ premiumCents: 2_761_00, differenceCents: -715_00 });
     expect(itemOf(after, 'spoilage').finding.result).toBe('same');
-    expect(open(after)).toEqual(['property_deductible', 'water_backup']);
+    expect(open(after)).toEqual(['water_backup', 'property_deductible']);
     expect(await review('northgale')).toEqual(after);
 
     const removed = quoted(

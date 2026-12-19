@@ -4,12 +4,11 @@ import {
   businessFrom,
   juniperStreetBakery,
   merge,
-  quoteAll,
   register,
   shared,
   type Carrier,
 } from './index.js';
-import { carriers } from './test-carrier.js';
+import { carriers, quoteAll } from './test-carrier.js';
 
 // Everything a new carrier needs is in this object. No library code knows about it.
 const fourth: Carrier = {

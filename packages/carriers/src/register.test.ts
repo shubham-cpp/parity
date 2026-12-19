@@ -62,6 +62,29 @@ describe('register', () => {
       'a condition on "business_type"',
     ],
     [
+      'a list with an answer nobody can give',
+      {
+        questions: [
+          { ask: shared.business_type },
+          {
+            ask: shared.deep_frying,
+            when: { question: 'business_type', isOneOf: ['cafe', 'casino'] },
+          },
+        ],
+      },
+      'a condition on "business_type"',
+    ],
+    [
+      'an empty list',
+      {
+        questions: [
+          { ask: shared.business_type },
+          { ask: shared.deep_frying, when: { question: 'business_type', isOneOf: [] } },
+        ],
+      },
+      'a condition on "business_type"',
+    ],
+    [
       'a number compared with a yes or no question',
       {
         questions: [{ ask: shared.takes_cards }],

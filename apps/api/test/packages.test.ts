@@ -7,9 +7,9 @@ it('can load the shared packages the way the built server does', () => {
   const script = `
     import { policySchema } from '@parity/contracts';
     import { compare } from '@parity/coverage';
-    import { carriers, juniperStreetBakery, merge, quoteAll } from '@parity/carriers';
+    import { carriers, juniperStreetBakery, merge, quote } from '@parity/carriers';
     const { answers, currentPolicy } = juniperStreetBakery;
-    const [first] = quoteAll(carriers, merge(carriers, answers));
+    const first = quote(carriers[0], merge(carriers, answers));
     console.log(compare(policySchema.parse(currentPolicy), first.cover, {}).length);
   `;
   const output = execFileSync(process.execPath, ['--input-type=module', '--eval', script], {

@@ -67,7 +67,7 @@ export const documents: readonly SampleDocument[] = [
     id: 'juniper-street-bakery',
     insured: 'Juniper Street Bakery',
     layout: 'schedule',
-    about: 'A plain schedule of cover. Start here.',
+    about: 'A plain schedule of coverages. Start here.',
     premium: 3_476,
     answers: bakery,
   },
@@ -167,7 +167,7 @@ export const documents: readonly SampleDocument[] = [
     id: 'quarry-lane-hardware',
     insured: 'Quarry Lane Hardware',
     layout: 'letter',
-    about: 'Many covers are left out, each in different words.',
+    about: 'Many coverages are left out, each in different words.',
     premium: 1_975,
     answers: answers({
       hired_non_owned_auto: notIncluded,

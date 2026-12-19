@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import {
-  catalogue,
   itemIds,
   assess,
+  explanations,
   type Business,
   type ItemId,
   type Materiality,
@@ -21,7 +21,7 @@ const dependent: [
   ['off_premises_property', 'takesPropertyOffSite', 'high', 'low', 'medium'],
   ['spoilage', 'keepsPerishableStock', 'high', 'low', 'medium'],
   ['equipment_breakdown', 'reliesOnEquipment', 'high', 'low', 'medium'],
-  ['water_backup', 'keepsPropertyBelowGround', 'high', 'low', 'medium'],
+  ['water_backup', 'keepsPropertyBelowGround', 'high', 'medium', 'medium'],
   ['employee_dishonesty', 'hasEmployees', 'medium', 'low', 'medium'],
   ['cyber', 'takesCardPayments', 'high', 'medium', 'medium'],
 ];
@@ -49,7 +49,7 @@ it.each<[ItemId, Materiality]>([
 
 it('gives the reason written for this business', () => {
   expect(assess('spoilage', { keepsPerishableStock: true }).reason).toBe(
-    'You keep perishable stock, and one power cut could spoil all of it.',
+    'The business keeps perishable inventory, and one power outage could spoil all of it.',
   );
 });
 
@@ -61,11 +61,13 @@ it('writes every sentence in full and promises nothing', () => {
   ];
   const sentences = [
     ...itemIds.flatMap((itemId) => businesses.map((business) => assess(itemId, business).reason)),
-    ...Object.values(catalogue).map(({ explanation }) => explanation),
+    ...Object.values(explanations),
   ];
   expect(new Set(sentences).size).toBeGreaterThan(40);
   for (const sentence of sentences) {
     expect(sentence).toMatch(/\.$/);
+    // The readers are US agents, and the sentences are about the client.
+    expect(sentence).not.toMatch(/\b(you|your|cover|stock|fridge|hired|staff)\b|power cut/i);
     expect(sentence).not.toMatch(/fully covered|full coverage|apples to apples|same coverage/i);
   }
 });

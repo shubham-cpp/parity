@@ -59,7 +59,8 @@ const ref = {
 
 /** Answers as the API does: the questions come from `merge`, and nothing on the page knows them. */
 function formServer(asked: readonly Carrier[], options: Partial<SubmissionView> = {}) {
-  let answers: SubmissionView['answers'] = {};
+  // Only a business that sells food is asked about deep frying.
+  let answers: SubmissionView['answers'] = { business_type: 'bakery' };
   let currentPremiumCents: number | null = null;
   const saved: Record<string, unknown>[] = [];
   const view = (): SubmissionView => ({

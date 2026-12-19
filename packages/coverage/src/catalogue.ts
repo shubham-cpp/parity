@@ -20,9 +20,12 @@ const propertyDamage = [
 ] as const satisfies readonly Cover[];
 
 interface ItemBase {
+  /**
+   * The label and the explanation are part of the request to the AI, and the sample PDFs print the
+   * label. What people read on the screen is in `wording.ts`, so it can change without new recordings.
+   */
   label: string;
   part: 'liability' | 'property';
-  /** One or two sentences for a business owner who has never read a policy. */
   explanation: string;
   /** The covers this is a condition of. Without any of them it means nothing. */
   termOf?: readonly Cover[];

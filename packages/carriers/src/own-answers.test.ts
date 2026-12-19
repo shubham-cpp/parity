@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  juniperStreetBakery,
-  merge,
-  quote,
-  quoteAll,
-  shared,
-  type Answers,
-  type Carrier,
-} from './index.js';
-import { carrierCalled, carriers, carrierWith } from './test-carrier.js';
+import { juniperStreetBakery, merge, quote, shared, type Answers, type Carrier } from './index.js';
+import { carrierCalled, carrierWith, carriers, quoteAll } from './test-carrier.js';
 
 const { answers } = juniperStreetBakery;
 
@@ -251,7 +243,7 @@ describe('only businesses that rent their premises are quoted', () => {
       expect(result).toMatchObject({
         status: 'declined',
         reasons: [
-          'Parity only compares insurance for businesses that rent all their premises, because it does not check cover for buildings.',
+          'Parity only compares insurance for businesses that rent all their premises, because it does not check building coverage.',
         ],
       });
     }

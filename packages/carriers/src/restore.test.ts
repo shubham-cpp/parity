@@ -64,7 +64,7 @@ describe('restoring cover', () => {
     expect(restoreOptions(northgale, lower, reduced, currentPolicy, 'contents')).toEqual({
       offered: false,
       reason:
-        'This follows the answer to "What would it cost to replace all equipment, furniture and stock?" To change the cover, change that answer.',
+        'This follows the answer to "What would it cost to replace all equipment, furniture and inventory?" To change the coverage, change that answer.',
       question: 'contents_value',
     });
   });

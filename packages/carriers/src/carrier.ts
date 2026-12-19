@@ -15,7 +15,7 @@ export interface Carrier {
   rating: Rating;
 }
 
-/** A limit in money that the client chooses by answering a question. An answer of 0 means no cover. */
+/** A limit in money that the client chooses by answering a question. An answer of 0 means no coverage. */
 type FromAnswer<I extends ItemId> = (typeof catalogue)[I] extends {
   type: 'money';
   better: 'higher';
@@ -26,7 +26,7 @@ type FromAnswer<I extends ItemId> = (typeof catalogue)[I] extends {
 export interface Endorsement {
   id: string;
   label: string;
-  /** The values that replace the base cover. */
+  /** The values that replace the base coverage. */
   sets: Partial<Policy>;
   priceCents: number;
 }

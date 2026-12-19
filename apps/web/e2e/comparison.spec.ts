@@ -45,6 +45,7 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   // A follow-up comes and goes, and the typed text stays.
   const employees = page.getByRole('textbox', { name: 'How many people work for the business?' });
   await employees.fill('8');
+  await page.getByRole('radio', { name: 'Bakery' }).check();
   const frying = page.getByRole('radiogroup', { name: 'Is food deep-fried on site?' });
   const followUp = page.getByText('automatic fire suppression system over the fryers?', {
     exact: false,
@@ -89,7 +90,7 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   await expect(card(page, 'Spoilage').first()).toContainText('$185 more a year, so $2,761 in all');
   await button(page, 'Add: Spoilage increased to $50,000').click();
   await expect(page.getByRole('status').first()).toContainText('The price is now $2,761 a year');
-  await expect(page.getByRole('heading', { name: 'Property deductible' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Water backup' })).toBeFocused();
   await button(page, 'Add: Property deductible lowered to $1,000').click();
   await expect(page.getByRole('heading', { name: 'Water backup' })).toBeFocused();
   await button(page, 'Ask the client to accept this: Water backup').click();

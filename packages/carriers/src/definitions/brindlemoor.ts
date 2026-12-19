@@ -1,7 +1,7 @@
 import type { Carrier } from '../carrier.js';
-import { shared } from '../shared-questions.js';
+import { foodBusinesses, shared } from '../shared-questions.js';
 
-/** The specialist: asks for the most detail about food and driving, and charges for broad cover. */
+/** The specialist: asks for the most detail about food and driving, and charges for broad coverage. */
 export const brindlemoor: Carrier = {
   id: 'brindlemoor',
   name: 'Brindlemoor',
@@ -19,13 +19,13 @@ export const brindlemoor: Carrier = {
     { ask: shared.staff_trips_per_week },
     { ask: shared.driver_checks, when: { question: 'staff_trips_per_week', atLeast: 1 } },
     { ask: shared.relies_on_equipment },
-    { ask: shared.deep_frying },
+    { ask: shared.deep_frying, when: { question: 'business_type', isOneOf: foodBusinesses } },
     { ask: shared.fire_suppression, when: { question: 'deep_frying', is: true } },
   ],
   declines: [
     {
       when: { question: 'business_type', is: 'office' },
-      reason: 'Brindlemoor only insures food businesses and shops.',
+      reason: 'Brindlemoor only insures food businesses and retail stores.',
     },
     {
       when: { question: 'fire_suppression', is: false },
@@ -55,13 +55,13 @@ export const brindlemoor: Carrier = {
   endorsements: [
     {
       id: 'cyber_50k',
-      label: 'Cyber incident cover of $50,000',
+      label: 'Cyber incident coverage of $50,000',
       sets: { cyber: { status: 'stated', value: 50_000_00 } },
       priceCents: 220_00,
     },
     {
       id: 'off_premises_25k',
-      label: 'Property away from your premises increased to $25,000',
+      label: 'Off-premises property increased to $25,000',
       sets: { off_premises_property: { status: 'stated', value: 25_000_00 } },
       priceCents: 60_00,
     },
@@ -70,11 +70,11 @@ export const brindlemoor: Carrier = {
     baseCents: 900_00,
     perThousand: [
       { label: 'Annual sales', question: 'annual_sales', cents: 1_90 },
-      { label: 'Contents', question: 'contents_value', cents: 6_40 },
+      { label: 'Business personal property', question: 'contents_value', cents: 6_40 },
     ],
     adjustments: [
       {
-        label: 'Refrigerated stock of $25,000 or more',
+        label: 'Refrigerated inventory of $25,000 or more',
         when: { question: 'perishable_stock_value', atLeast: 25_000_00 },
         percent: 8,
       },
