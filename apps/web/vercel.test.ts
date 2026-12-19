@@ -1,7 +1,12 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.stubEnv('API_ORIGIN', 'https://api.example.test');
+  vi.stubEnv('ORIGIN_SECRET', 'a-secret');
+});
 
 it('sends the security headers with every page', async () => {
-  vi.stubEnv('API_ORIGIN', 'https://api.example.test');
   const { config } = await import('./vercel.ts');
 
   const everyPage = config.headers.find(({ source }) => source === '/(.*)');
@@ -12,8 +17,26 @@ it('sends the security headers with every page', async () => {
 });
 
 it('opens the client’s own page before the rule for every other address', async () => {
-  vi.stubEnv('API_ORIGIN', 'https://api.example.test');
   const { config } = await import('./vercel.ts');
-  expect(config.rewrites.map(({ source }) => source)).toEqual(['/api/:path*', '/offer', '/(.*)']);
+  expect(config.rewrites.map(({ source, src }) => source ?? src)).toEqual([
+    '^/api/(.*)$',
+    '/offer',
+    '/(.*)',
+  ]);
   expect(config.rewrites[1]?.destination).toBe('/offer.html');
+});
+
+it('marks the calls to the API with the secret, without writing its value down', async () => {
+  const { config } = await import('./vercel.ts');
+  expect(config.rewrites[0]?.dest).toBe('https://api.example.test/api/$1');
+  expect(config.rewrites[0]?.transforms?.[0]).toMatchObject({
+    target: { key: 'x-origin-secret' },
+    args: '$ORIGIN_SECRET',
+  });
+  expect(JSON.stringify(config)).not.toContain('a-secret');
+});
+
+it('does not build without the secret', async () => {
+  vi.stubEnv('ORIGIN_SECRET', '');
+  await expect(import('./vercel.ts')).rejects.toThrow('ORIGIN_SECRET');
 });

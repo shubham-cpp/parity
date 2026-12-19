@@ -2,5 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nestjs",
   "buildCommand": "pnpm exec turbo run build",
-  "regions": ["iad1"]
+  "regions": ["iad1"],
+  "functions": { "src/main.ts": { "maxDuration": 90 } }
 }
