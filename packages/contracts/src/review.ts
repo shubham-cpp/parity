@@ -6,6 +6,9 @@ import { carrierNameSchema, policyRefSchema } from './submission.js';
 export const textSchema = (max: number) =>
   z.string().trim().max(max).refine(hasText, 'Enter at least one letter or number');
 
+/** What the agent and the client can write to each other. */
+export const noteLength = 500;
+
 /** Long enough for a short sentence. Nobody can check that it is a good one. */
 export const reasonLength = { min: 10, max: 500 } as const;
 
@@ -128,7 +131,7 @@ export type AgentBlock = z.infer<typeof agentBlockSchema>;
 /** `GET /policies/:id/reviews/:carrierId`: one quote beside the current policy. */
 export const reviewViewSchema = policyRefSchema.extend({
   carrier: carrierNameSchema,
-  /** What the client did not want to give up, when the last offer of this quote came back. */
+  /** What the client said when they last sent this quote back. Null while an offer is out. */
   returned: z
     .strictObject({ items: z.array(itemIdSchema), note: z.string().nullable() })
     .nullable(),

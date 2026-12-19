@@ -52,7 +52,7 @@ export class OffersController {
   @ApiOperation({
     summary: 'Send one quote to the client, and lock the case',
     description:
-      'Only a quote with nothing left to resolve. What the client sees is stored as it is now. The `token` for the link is in this reply and never again.',
+      'Only a quote with nothing left to resolve. What the client sees is stored as it is now. An offer that the client sent back is refused until something in it changes or a new `message` says something about it. The `token` for the link is in this reply and never again.',
   })
   @ApiBody({ schema: openApiSchema(sendRequestSchema) })
   @ApiCreatedResponse({ schema: openApiSchema(sentViewSchema) })
@@ -60,9 +60,9 @@ export class OffersController {
     @CurrentWorkspace() workspace: Workspace,
     @Param('policyId') policyId: string,
     @Query('revision', revisionPipe) revision: number,
-    @Body(new ZodPipe(sendRequestSchema)) { carrierId }: SendRequest,
+    @Body(new ZodPipe(sendRequestSchema)) request: SendRequest,
   ): Promise<SentView> {
-    return this.offers.send({ workspace, policyId, revision }, carrierId);
+    return this.offers.send({ workspace, policyId, revision }, request);
   }
 
   @Delete()

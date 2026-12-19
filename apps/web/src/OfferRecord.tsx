@@ -1,7 +1,7 @@
 import './offer-record.css';
 import type { Offer } from '@parity/contracts';
-import { labelOf } from '@parity/coverage';
-import { dateTime, describe, dollars, offerFacts } from './wording';
+import { dollars, itemIds } from '@parity/coverage';
+import { dateTime } from './wording';
 
 interface Props {
   snapshot: Offer['snapshot'];
@@ -11,15 +11,20 @@ interface Props {
 
 /** What was signed, and the policy that came of it. The agent and the client see and print the same. */
 export function OfferRecord({ snapshot, signature, bound }: Props) {
-  const { business, carrier, premiumCents, items, statement } = snapshot;
+  const { business, carrier, premiumCents, items, endorsements, answers, statement, message } =
+    snapshot;
   const accepted = items.filter(({ acceptedBecause }) => acceptedBecause !== null);
+  // A list to look things up in, so it has the order of a policy and not that of the offer.
+  const rest = items
+    .filter(({ acceptedBecause }) => acceptedBecause === null)
+    .sort((a, b) => itemIds.indexOf(a.finding.itemId) - itemIds.indexOf(b.finding.itemId));
   return (
     <article className="record" aria-labelledby="record">
       <p className="record-demo">
         Demo only. This is not a real policy, and no real payment was made.
       </p>
-      <h2 id="record">{bound ? 'Policy confirmation' : 'What you signed'}</h2>
-      <dl className="record-facts">
+      <h2 id="record">{bound ? 'Policy confirmation' : 'What was signed'}</h2>
+      <dl>
         {bound && (
           <div className="record-number">
             <dt>Policy number</dt>
@@ -38,6 +43,10 @@ export function OfferRecord({ snapshot, signature, bound }: Props) {
           <dt>Price</dt>
           <dd>{dollars(premiumCents)} a year</dd>
         </div>
+        <div>
+          <dt>Starts</dt>
+          <dd>On the day that the agent confirms</dd>
+        </div>
         {bound && (
           <div>
             <dt>Bound</dt>
@@ -46,38 +55,93 @@ export function OfferRecord({ snapshot, signature, bound }: Props) {
         )}
       </dl>
 
-      <h3>Coverage</h3>
-      <dl className="record-coverage">
-        {items.map(({ finding: { itemId, quote } }) => (
-          <div key={itemId}>
-            <dt>{labelOf(itemId)}</dt>
-            <dd>{describe(itemId, quote)}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <h3>Changes accepted with the signature</h3>
-      {accepted.length === 0 ? (
-        <p>None. Nothing known was given up.</p>
-      ) : (
-        <ul className="record-accepted">
-          {accepted.map(({ finding, acceptedBecause }) => (
-            <li key={finding.itemId}>
-              <strong>{labelOf(finding.itemId)}</strong>
-              <span>{offerFacts(finding)}</span>
-              <span>Agent’s reason: {acceptedBecause}</span>
-            </li>
-          ))}
-        </ul>
+      {accepted.length > 0 && (
+        <section>
+          <h3>Accepted changes</h3>
+          <ul className="record-accepted">
+            {accepted.map(({ finding, acceptedBecause, words }) => (
+              <li key={finding.itemId}>
+                <strong>{words.label}</strong>
+                <span>
+                  Before: {words.today}. Now: {words.offered}.
+                </span>
+                {words.accepting && <span>{words.accepting}</span>}
+                <span>Agent’s reason: {acceptedBecause}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      <h3>Signature</h3>
-      <p>“{statement}”</p>
-      <p className="record-name">{signature.name}</p>
-      <p>
-        Typed on {dateTime.format(new Date(signature.at))}. A typed name in this demo is not a legal
-        signature, and nobody checked who typed it.
-      </p>
+      {rest.length > 0 && (
+        <section>
+          <h3>{accepted.length > 0 ? 'The rest of the coverage' : 'Coverage'}</h3>
+          {accepted.length === 0 && <p>No change had to be accepted.</p>}
+          <dl className="record-coverage">
+            {rest.map(({ finding: { itemId }, words }) => (
+              <div key={itemId}>
+                <dt>{words.label}</dt>
+                <dd>{words.offered}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {endorsements.length > 0 && (
+        <section>
+          <h3>Added to the quote</h3>
+          <dl>
+            {endorsements.map(({ id, label, priceCents }) => (
+              <div key={id}>
+                <dt>{label}</dt>
+                <dd>{dollars(priceCents)} a year, part of the price</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {message && (
+        <section>
+          <h3>What the agent wrote</h3>
+          <p className="typed-text">{message}</p>
+        </section>
+      )}
+
+      {answers.length > 0 && (
+        <section>
+          <h3>Answers about the business</h3>
+          <dl>
+            {answers.map(({ id, text, answer }) => (
+              <div key={id}>
+                <dt>{text}</dt>
+                <dd>{answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      <section>
+        <h3>Signature</h3>
+        <p>“{statement}”</p>
+        <p className="record-name">{signature.name}</p>
+        <p>
+          Typed on {dateTime.format(new Date(signature.at))}. A typed name in this demo is not a
+          legal signature, and nobody checked who typed it.
+        </p>
+        <dl>
+          <div>
+            <dt>Fingerprint</dt>
+            <dd>{shortened(signature.fingerprint)}</dd>
+          </div>
+        </dl>
+        <p>
+          The start of a code worked out from everything that was signed. It is the same on the
+          agent’s copy and on the client’s.
+        </p>
+      </section>
       <button
         type="button"
         className="button record-print"
@@ -90,3 +154,6 @@ export function OfferRecord({ snapshot, signature, bound }: Props) {
     </article>
   );
 }
+
+/** Enough to compare two copies by eye. */
+const shortened = (fingerprint: string) => fingerprint.slice(0, 12).replace(/.{4}(?=.)/g, '$& ');

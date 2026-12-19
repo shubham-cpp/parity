@@ -2,6 +2,7 @@ import { reasonLength, type ReviewItem } from '@parity/contracts';
 import { hasText, labelOf } from '@parity/coverage';
 import { Button, Input } from 'antd';
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useFocusReturn } from './focus-return';
 import { changeText, materialityText, plural } from './wording';
 
 interface Props {
@@ -19,14 +20,7 @@ interface Props {
 export function AcceptForm(props: Props) {
   const { item, title, isOpen, onOpenChange, saving, disabled, onSubmit } = props;
   const label = labelOf(item.finding.itemId);
-  const opener = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
-
-  // The focus goes back to the button after Cancel.
-  useEffect(() => {
-    if (!isOpen && wasOpen.current) opener.current?.focus();
-    wasOpen.current = isOpen;
-  }, [isOpen]);
+  const opener = useFocusReturn(isOpen);
 
   if (isOpen) {
     return (

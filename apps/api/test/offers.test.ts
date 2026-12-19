@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { carriers, juniperStreetBakery, type Carrier } from '@parity/carriers';
@@ -12,6 +13,7 @@ import {
   type Offer,
   type Snapshot,
 } from '@parity/contracts';
+import { catalogue, explanations } from '@parity/coverage';
 import { Types, type Connection } from 'mongoose';
 import request, { type Response, type Test } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +23,7 @@ import { startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
 
 const { answers, currentPremiumCents } = juniperStreetBakery;
-const reason = 'Nothing is kept below ground.';
+const reason = 'Your inventory stands well above the floor, so a backup would damage little.';
 
 let mongod: TestMongod;
 let app: NestExpressApplication;
@@ -128,10 +130,10 @@ describe('sending', () => {
       acceptedBecause: reason,
     });
     expect(snapshot.answers).toContainEqual(
-      expect.objectContaining({ id: 'employees', type: 'count', answer: 8 }),
+      expect.objectContaining({ id: 'employees', value: 8, answer: '8' }),
     );
     expect(snapshot.answers).toContainEqual(
-      expect.objectContaining({ id: 'business_type', type: 'choice', answer: 'Bakery' }),
+      expect.objectContaining({ id: 'business_type', value: 'bakery', answer: 'Bakery' }),
     );
     expect(Math.abs(Date.now() - Date.parse(snapshot.sentAt))).toBeLessThan(60_000);
     expect(rest).toMatchObject({ state: 'opened', signature: null, sentBack: null, bound: null });
@@ -362,6 +364,16 @@ describe('the link', () => {
     expect(bodies[0]).toContain('LINK_NOT_VALID');
   });
 
+  it('belongs to one case, which the database itself makes sure of', async () => {
+    await send();
+    const another = new Types.ObjectId();
+    const { _id, ...copy } = (await stored()) ?? {};
+    const insert = database
+      .collection('policies')
+      .insertOne({ ...copy, _id: another, sha256: 'another' });
+    await expect(insert).rejects.toThrow(/E11000.*offer\.tokenHash/);
+  });
+
   it('limits wrong tries, and still opens for the right client', async () => {
     const token = await send();
     await client('x').expect(404);
@@ -486,7 +498,11 @@ describe('signing', () => {
     expect([first.status, second.status]).toEqual([200, 200]);
     expect(first.body).toEqual(second.body);
     const { signature } = clientOfferSchema.parse(first.body);
-    expect(signature).toMatchObject({ name: 'June Park', acknowledged: ['water_backup'] });
+    expect(signature).toMatchObject({
+      name: 'June Park',
+      acknowledged: ['water_backup'],
+      fingerprint: offer.fingerprint,
+    });
     refused(
       await client(token, '/signature', signatureFor(offer, { name: 'Someone Else' })),
       'ALREADY_SIGNED',
@@ -520,9 +536,121 @@ describe('sending back', () => {
       reviewViewSchema.parse((await visitor.get(path(`/reviews/${carrierId}`))).body).returned;
     expect(await returned('northgale')).toEqual(refusal);
     expect(await returned('ferrowick')).toBeNull();
-    // It is about the last offer only.
-    await send();
-    expect(await returned('northgale')).toBeNull();
+  });
+});
+
+describe('after a refusal', () => {
+  /** The client sends it back, and the agent takes it back. */
+  async function refuse(token: string, body: object = refusal) {
+    await client(token, '/refusal', body).expect(200);
+    await revision();
+    await visitor.delete(path('/offer')).expect(200);
+  }
+  const change = (text: string) =>
+    visitor.put(at('/acceptances/water_backup'), { reason: text }).expect(200);
+  const again = (message?: string) => post('', { carrierId: 'northgale', message });
+
+  it('does not send the same offer again', async () => {
+    await refuse(await send());
+    const response = await again();
+    refused(response, 'UNCHANGED_SINCE_REFUSAL');
+    expect(response.text).toContain('write them an answer');
+    expect(await stored()).not.toHaveProperty('offer');
+
+    // Nor after another offer was out in between.
+    await change('The floor was raised last year.');
+    expect((await again()).status).toBe(201);
+    await visitor.delete(path('/offer')).expect(200);
+    await change(reason);
+    refused(await again(), 'UNCHANGED_SINCE_REFUSAL');
+  });
+
+  it('can go on with another reason or an answer to the client, but not the same one twice', async () => {
+    await refuse(await send());
+    const token = sentViewSchema.parse((await again('As you said on the phone.')).body).token;
+    expect((await opened(token)).snapshot.message).toBe('As you said on the phone.');
+    await refuse(token);
+    refused(await again('As you said on the phone.'), 'UNCHANGED_SINCE_REFUSAL');
+    refused(await again(), 'UNCHANGED_SINCE_REFUSAL');
+    await change('You told me that you can carry this risk yourself.');
+    expect((await again()).status).toBe(201);
+  });
+
+  it('tells the client what they sent back, and how it stands now', async () => {
+    const first = await send();
+    expect((await opened(first)).snapshot.previous).toBeNull();
+    await refuse(first);
+    await change('You told me that you can carry this risk yourself.');
+    const next = await opened(await send());
+    expect(next.snapshot.previous).toMatchObject({
+      carrierName: 'Northgale',
+      note: refusal.note,
+      items: [
+        {
+          itemId: 'water_backup',
+          label: 'Water backup',
+          was: 'Not covered',
+          now: 'Not covered, and you are asked about it again',
+        },
+      ],
+    });
+
+    // Brindlemoor covers it, so the same item is settled there.
+    await visitor.delete(path('/offer')).expect(200);
+    const other = sentViewSchema.parse((await post('', { carrierId: 'brindlemoor' })).body);
+    expect(other.offer?.snapshot.previous?.items).toMatchObject([
+      { was: 'Not covered', now: '$25,000, the same as today' },
+    ]);
+  });
+});
+
+describe('what the client reads', () => {
+  it('asks to accept items only when there are some, and always confirms the answers', async () => {
+    const { snapshot } = await opened(await send());
+    expect(snapshot.statement).toMatch(/accept/);
+    expect(snapshot.statement).toContain(
+      `the ${snapshot.answers.length} answers about my business are correct`,
+    );
+    await visitor.delete(path('/offer')).expect(200);
+    const other = sentViewSchema.parse((await post('', { carrierId: 'brindlemoor' })).body);
+    expect(other.offer?.snapshot.statement).not.toMatch(/accept|check/);
+    expect(other.offer?.snapshot.statement).toContain('answers about my business are correct');
+  });
+
+  it('is stored in words, for each item and each answer', async () => {
+    const { snapshot } = await opened(await send());
+    expect(snapshot.items[0]?.words).toEqual({
+      label: 'Water backup',
+      explanation: 'Pays for damage when a drain or sewer backs up into the premises.',
+      result: 'Lost',
+      today: '$25,000',
+      offered: 'Not covered',
+      accepting: null,
+    });
+    const answer = (id: string) => snapshot.answers.find((each) => each.id === id);
+    expect(answer('employees')).toMatchObject({ value: 8, answer: '8' });
+    expect(answer('annual_sales')).toMatchObject({ value: 620_000_00, answer: '$620,000' });
+    expect(answer('sells_alcohol')).toMatchObject({ value: false, answer: 'No' });
+    expect(answer('business_type')).toMatchObject({ value: 'bakery', answer: 'Bakery' });
+  });
+
+  it('says what accepting means when nobody knows the value of today', async () => {
+    const { items } = readPolicySchema.parse((await visitor.get(path(''))).body);
+    const read = items.business_income_waiting_period.value;
+    const value = { status: 'unknown' };
+    await visitor
+      .patch(path(''), { itemId: 'business_income_waiting_period', read, value })
+      .expect(200);
+    await visitor.put(at('/acceptances/business_income_waiting_period'), { reason }).expect(200);
+    const { snapshot } = await opened(await send());
+    const item = snapshot.items.find(
+      ({ finding }) => finding.itemId === 'business_income_waiting_period',
+    );
+    expect(item?.words).toMatchObject({
+      today: 'The current policy does not say',
+      accepting:
+        'Accepting means that you take 72 hours without knowing whether that is worse than what you have today.',
+    });
   });
 });
 
@@ -614,6 +742,40 @@ describe('binding', () => {
     expect((await post('/binding')).status).toBe(200);
   });
 
+  /** Words that a release could change without changing any value. */
+  it.each<[string, object, string]>([
+    ['the explanation of an item', explanations, 'water_backup'],
+    ['the name of an item', catalogue.water_backup, 'label'],
+    ['the name of a value', catalogue.valuation.worstToBest[1], 'label'],
+  ])('stops when a release changed %s', async (_, words, key) => {
+    const token = await send();
+    await sign(token);
+    const signed = await opened(token);
+    const before = Reflect.get(words, key) as string;
+    Reflect.set(words, key, `${before}, in other words`);
+    try {
+      refused(await post('/binding'), 'QUOTE_CHANGED');
+      expect(await opened(token)).toEqual(signed);
+      expect(JSON.stringify(signed.snapshot)).toContain(before);
+    } finally {
+      Reflect.set(words, key, before);
+    }
+    expect((await post('/binding')).status).toBe(200);
+  });
+
+  it('does not blame the quote when the case itself cannot be read', async () => {
+    const token = await send();
+    await sign(token);
+    await database
+      .collection('policies')
+      .updateOne({ _id: idOf(policyId) }, { $unset: { 'confirmed.water_backup': 1 } });
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    refused(await post('/binding'), 'QUOTE_CHANGED');
+    expect(error).toHaveBeenCalled();
+    expect(error.mock.calls.join()).not.toContain('Quoting');
+    error.mockRestore();
+  });
+
   it.each<[string, object]>([
     ['an answer, such as 80 employees', { 'answers.employees': 80 }],
     ['a policy value', { 'confirmed.medical_expenses.value.value': 6_000_00 }],
@@ -622,6 +784,9 @@ describe('binding', () => {
     ['what the client pays now', { currentPremiumCents: 9_000_00 }],
     ['an endorsement', { 'reviews.northgale.endorsements': ['spoilage_50k'] }],
     ['the business', { title: 'Another Bakery' }],
+    ['the explanation that was shown', { 'offer.snapshot.items.0.words.explanation': 'Nothing.' }],
+    ['the sentence that was agreed to', { 'offer.snapshot.statement': 'I agree.' }],
+    ['what was said about the last offer', { 'offer.snapshot.message': 'Sign here.' }],
     ['the price that was shown', { 'offer.snapshot.premiumCents': 1_00 }],
     ['what the client checked', { 'offer.signature.acknowledged': [] }],
     ['the name', { 'offer.signature.name': '' }],

@@ -15,6 +15,7 @@ import { OfferPage } from './OfferPage';
 const token = 'secret-of-the-link';
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
+  sessionStorage.clear();
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('scrollTo', vi.fn());
 });
@@ -87,14 +88,21 @@ it('leads with the price and the number of things given up', async () => {
 it('says that the current policy is silent, and who gave a value', async () => {
   const waiting = { ...items.waiting, quoteFrom: 'agent' as const };
   const water = { ...items.water, currentFrom: 'agent' as const };
+  const silent = { ...items.waiting, currentFrom: 'agent' as const };
   await open(clientOffer({ snapshot: { ...snapshot, items: [waiting, water] } }));
   const card = (name: string) =>
     within(screen.getByRole('heading', { name }).closest('li') ?? document.body);
-  card('Business income waiting period').getByText('Your current policy does not say');
+  card('Business income waiting period').getByText('The current policy does not say');
+  card('Business income waiting period').getByText(/^Accepting means/);
   card('Business income waiting period').getByText('Your agent asked Northgale');
   card('Water backup').getByText('Entered by your agent');
-  card('Water backup').getByText('Nothing is kept below ground.');
+  expect(card('Water backup').queryByText(/^Accepting means/)).toBeNull();
+  card('Water backup').getByText(items.water.acceptedBecause ?? '');
   screen.getByText(/For 1 item, your current policy does not say what you have today/);
+  cleanup();
+  // The agent looked and found nothing, which is no value that anybody entered.
+  await open(clientOffer({ snapshot: { ...snapshot, items: [silent] } }));
+  expect(screen.queryByText('Entered by your agent')).toBeNull();
 });
 
 it('shows every item of the offer somewhere', async () => {
@@ -110,7 +118,7 @@ it('shows every item of the offer somewhere', async () => {
   ]) {
     screen.getByText(name);
   }
-  screen.getByText('1 item stays the same, 1 item does not apply to you');
+  screen.getByText('1 item without a difference, 1 item that does not apply');
   expect(document.body.textContent).not.toMatch(/fully covered/i);
 });
 
@@ -190,16 +198,240 @@ it('keeps what was entered when nothing arrived, and can try again', async () =>
   await screen.findByRole('heading', { name: 'You signed' });
 });
 
-it('shows the answer that was given in another window', async () => {
+/** Answers in this window after the other answer was given in another one. */
+function answerTooLate(stored: Partial<ClientOffer>, lostReply = false) {
+  replies(
+    lostReply ? 'lost' : refusal(409, 'ALREADY_ANSWERED', 'Already answered.'),
+    clientOffer(stored),
+  );
+  fireEvent.click(button(screen.queryByRole('button', { name: 'Sign' }) ? 'Sign' : 'Send it back'));
+  return screen.findByRole('heading', { level: 1, name: /already/ });
+}
+const conflict = () => within(screen.getByRole('alert'));
+
+it('says that sending it back came too late, and keeps the note', async () => {
+  for (const lostReply of [false, true]) {
+    await open(clientOffer());
+    choose(/Water backup/, 'I don’t accept this');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Please add it again.' } });
+    await answerTooLate(signedByClient, lostReply);
+    expect(title().textContent).toBe('This offer is already signed');
+    conflict().getByText('Your answer was not recorded');
+    conflict().getByText(/already been signed as Maria Lopez/);
+    conflict().getByText(/call your agent/);
+    conflict().getByText('Please add it again.');
+    conflict().getByText(/Water backup/);
+
+    // It stays until the page is closed, because the note is nowhere else.
+    replies(clientOffer(signedByClient));
+    fireEvent.click(button('Check if it is complete'));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+    });
+    conflict().getByText('Please add it again.');
+    cleanup();
+    fetchMock.mockReset();
+    sessionStorage.clear();
+  }
+});
+
+it('says that a signature came too late, also one with another name', async () => {
+  await open(clientOffer());
+  fillIn();
+  await answerTooLate(sentBackByClient);
+  expect(title().textContent).toBe('This offer was already sent back');
+  conflict().getByText('Your answer was not recorded');
+  conflict().getByText(/You tried to sign.*already been sent back/);
+  screen.getByText('We had a flood.');
+  cleanup();
+
+  await open(clientOffer());
+  fillIn();
+  fireEvent.change(nameField(), { target: { value: 'Ana Lopez' } });
+  await answerTooLate(signedByClient);
+  conflict().getByText(/You tried to sign as Ana Lopez.*already been signed as Maria Lopez/);
+});
+
+it('says nothing when the stored answer is the same one', async () => {
   await open(
     clientOffer(),
-    refusal(409, 'ALREADY_SENT_BACK', 'Already sent back.'),
-    clientOffer(sentBackByClient),
+    refusal(409, 'ALREADY_SIGNED', 'Already signed.'),
+    clientOffer(signedByClient),
   );
   fillIn();
+  fireEvent.change(nameField(), { target: { value: ' Maria Lopez ' } });
   fireEvent.click(button('Sign'));
-  await screen.findByRole('heading', { name: 'You sent it back' });
-  screen.getByText('We had a flood.');
+  await screen.findByRole('heading', { name: 'You signed' });
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('points to the answers about the business before signing', async () => {
+  await open(clientOffer());
+  const list = screen.getByText('How many people?').closest('details');
+  expect(list?.open).toBe(false); // the page stays short
+  screen.getByRole('heading', { name: '1 answer about your business' });
+  fireEvent.click(button('Check the 1 answer'));
+  expect(list?.open).toBe(true);
+  expect(document.activeElement).toBe(list?.querySelector('summary'));
+});
+
+it('keeps the choices, the name and the note when the page is loaded again', async () => {
+  await open(clientOffer());
+  choose(/Property deductible/, 'I accept this');
+  fireEvent.change(nameField(), { target: { value: 'Maria Lopez' } });
+  fireEvent.click(statement());
+  choose(/Water backup/, 'I don’t accept this');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'We had a flood.' } });
+  cleanup();
+
+  await open(clientOffer());
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('We had a flood.');
+  expect(screen.getAllByRole('radio', { checked: true })).toHaveLength(2);
+  choose(/Water backup/, 'I accept this');
+  expect(nameField().value).toBe('Maria Lopez');
+  // Agreeing is done anew each time.
+  expect(statement().checked).toBe(false);
+  cleanup();
+
+  // Another offer starts empty.
+  await open(clientOffer({ fingerprint: 'e'.repeat(64) }));
+  expect(screen.queryByRole('radio', { checked: true })).toBeNull();
+});
+
+it('says what the client sent back last, how it stands now, and what the agent writes', async () => {
+  const previous = {
+    carrierName: 'Brindlemoor',
+    sentBackAt: '2026-12-18T12:00:00.000Z',
+    note: 'We had a flood.',
+    items: [
+      { itemId: 'water_backup', label: 'Water backup', was: 'Not covered', now: '$25,000' },
+    ] satisfies NonNullable<ClientOffer['snapshot']['previous']>['items'],
+  };
+  await open(clientOffer({ snapshot: { ...snapshot, previous, message: 'As agreed.' } }));
+  const section = within(screen.getByRole('region', { name: 'You sent the last offer back' }));
+  section.getByText(/Brindlemoor’s offer/);
+  section.getByText('We had a flood.');
+  section.getByText('Then: Not covered');
+  section.getByText('$25,000');
+  section.getByText('As agreed.');
+  cleanup();
+  await open(clientOffer());
+  expect(screen.queryByText(/last offer/)).toBeNull();
+});
+
+it('forgets what was entered once there is an answer', async () => {
+  await open(clientOffer(), clientOffer(signedByClient));
+  fillIn();
+  const kept = () => Object.keys(sessionStorage).map((key) => sessionStorage.getItem(key));
+  expect(kept().join()).toContain('Maria Lopez');
+  fireEvent.click(button('Sign'));
+  await screen.findByRole('heading', { name: 'You signed' });
+  expect(kept().join()).not.toContain('Maria Lopez');
+});
+
+it('works in a browser that blocks storage', async () => {
+  vi.stubGlobal('sessionStorage', {
+    getItem: () => {
+      throw new DOMException('blocked', 'SecurityError');
+    },
+    setItem: () => {
+      throw new DOMException('blocked', 'SecurityError');
+    },
+    removeItem: () => {
+      throw new DOMException('blocked', 'SecurityError');
+    },
+    clear: () => undefined,
+  });
+  await open(clientOffer(), clientOffer(signedByClient));
+  fillIn();
+  fireEvent.click(button('Sign'));
+  await screen.findByRole('heading', { name: 'You signed' });
+});
+
+it('says that a signed offer was withdrawn, also after the page was loaded again', async () => {
+  const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+  await open(clientOffer({ ...signedByClient, expiresAt }), gone());
+  fireEvent.click(button('Check if it is complete'));
+  await screen.findByRole('heading', { name: 'This offer was withdrawn' });
+  screen.getByText(/Nothing is signed/);
+  cleanup();
+  await open(gone());
+  expect(title().textContent).toBe('This offer was withdrawn');
+  cleanup();
+
+  // After the demo has ended nobody knows what came of it.
+  sessionStorage.clear();
+  await open(clientOffer({ ...signedByClient, expiresAt: '2020-01-01T00:00:00.000Z' }), gone());
+  fireEvent.click(button('Check if it is complete'));
+  await screen.findByRole('heading', { name: 'This link does not work' });
+});
+
+it('says the same about a withdrawn link when there were too many wrong ones', async () => {
+  const tooMany = () => refusal(429, 'TOO_MANY_TRIES', 'Too many tries. Please wait an hour.');
+  await open(gone());
+  const text = document.body.textContent;
+  cleanup();
+  await open(tooMany());
+  expect(document.body.textContent).toBe(text);
+  expect(screen.queryByRole('button')).toBeNull();
+  cleanup();
+  await open(clientOffer(), tooMany());
+  fillIn();
+  fireEvent.click(button('Sign'));
+  await screen.findByRole('heading', { name: 'This link does not work' });
+});
+
+it('says when the new policy starts, and not to cancel the old one', async () => {
+  const bound = { policyNumber: 'DEMO-12345678', at: '2026-12-19T14:00:00.000Z' };
+  for (const offer of [
+    clientOffer(),
+    clientOffer(signedByClient),
+    clientOffer({ ...signedByClient, state: 'bound', bound }),
+  ]) {
+    await open(offer);
+    screen.getByText(
+      /Your agent will confirm the day it starts. Do not cancel your current policy/,
+    );
+    cleanup();
+  }
+});
+
+it('puts everything that was signed into the record', async () => {
+  const added = [{ id: 'more', label: 'More spoilage', priceCents: 18_500 }];
+  await open(clientOffer({ ...signedByClient, snapshot: { ...snapshot, endorsements: added } }));
+  const record = within(screen.getByRole('article'));
+  const headings = record.getAllByRole('heading', { level: 3 }).map((each) => each.textContent);
+  expect(headings).toEqual([
+    'Accepted changes',
+    'The rest of the coverage',
+    'Added to the quote',
+    'Answers about the business',
+    'Signature',
+  ]);
+  record.getByText('More spoilage');
+  record.getByText('How many people?');
+  expect(record.getAllByText(/Agent’s reason: /).map((each) => each.textContent)).toEqual([
+    `Agent’s reason: ${items.water.acceptedBecause}`,
+    `Agent’s reason: ${items.deductible.acceptedBecause}`,
+  ]);
+  record.getByText('Fingerprint');
+  record.getByText('ffff ffff ffff');
+});
+
+it('lists the main coverages first in the record', async () => {
+  const { finding } = items.spoilage;
+  const like = (itemId: 'general_aggregate' | 'contents') => offerItem({ ...finding, itemId });
+  const list = [items.cyber, items.spoilage, like('contents'), like('general_aggregate')];
+  await open(clientOffer({ ...signedByClient, snapshot: { ...snapshot, items: list } }));
+  const record = within(screen.getByRole('article'));
+  const terms = record.getAllByRole('term').map((each) => each.textContent);
+  expect(terms.filter((term) => /aggregate|personal|Spoilage|Cyber/.test(term))).toEqual([
+    'General aggregate',
+    'Business personal property',
+    'Spoilage',
+    'Cyber incident',
+  ]);
+  expect(record.queryByRole('heading', { name: 'Accepted changes' })).toBeNull();
 });
 
 it('says one thing about every link that does not work, also while signing', async () => {
@@ -258,7 +490,7 @@ it('finds out when the agent has completed the switch', async () => {
   const bound = { policyNumber: 'DEMO-12345678', at: '2026-12-19T14:00:00.000Z' };
   replies(clientOffer({ ...signedByClient, state: 'bound', bound }));
   fireEvent.click(button('Check if it is complete'));
-  await screen.findByRole('heading', { name: 'Your policy with Northgale is in place' });
+  await screen.findByRole('heading', { name: 'Your new policy with Northgale is set up' });
   screen.getByText('DEMO-12345678');
   screen.getByText(/not a real policy/);
   screen.getByText(/not a legal signature/);

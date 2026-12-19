@@ -181,7 +181,8 @@ const rules: Record<ItemId, Rules> = {
       fact: 'keepsPropertyBelowGround',
       is: false,
       materiality: 'medium',
-      reason: 'Nothing is kept below ground, but floor drains can back up at ground level too.',
+      reason:
+        'Floor drains can back up at ground level too, even when nothing is kept below ground.',
     },
     {
       materiality: 'medium',

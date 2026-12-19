@@ -13,6 +13,7 @@ import {
   type ConfirmRequest,
   type Health,
   type SaveSubmission,
+  type SendRequest,
 } from '@parity/contracts';
 import type { ItemId, Value } from '@parity/coverage';
 import type { z } from 'zod';
@@ -129,8 +130,8 @@ export const getOffer = (policyId: string, { signal }: Signal) =>
   request(offerViewSchema, at(policyId, 'offer'), { signal });
 
 /** The reply has the secret of the link, which comes only once. */
-export const sendOffer = (policyId: string, revision: number, carrierId: string) =>
-  request(sentViewSchema, at(policyId, `offer?revision=${revision}`), json('POST', { carrierId }));
+export const sendOffer = (policyId: string, revision: number, offer: SendRequest) =>
+  request(sentViewSchema, at(policyId, `offer?revision=${revision}`), json('POST', offer));
 
 export const takeBackOffer = (policyId: string, revision: number) =>
   request(offerViewSchema, at(policyId, `offer?revision=${revision}`), { method: 'DELETE' });

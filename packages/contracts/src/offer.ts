@@ -1,9 +1,9 @@
-import { itemIds, type Signature } from '@parity/coverage';
+import { itemIds, type ItemWords, type Signature } from '@parity/coverage';
 import { z } from 'zod';
 import { yearlyPriceSchema } from './answers.js';
 import { findingSchema, itemIdSchema } from './coverage.js';
 import { offerStateSchema } from './policy.js';
-import { textSchema } from './review.js';
+import { noteLength, textSchema } from './review.js';
 import { carrierNameSchema, policyRefSchema } from './submission.js';
 
 /** One item as the client sees it. */
@@ -15,6 +15,15 @@ const offerItemSchema = z.strictObject({
   quoteFrom: z.enum(['carrier', 'agent']),
   /** The agent's reason why the client may accept this. Null when there is nothing to accept. */
   acceptedBecause: z.string().nullable(),
+  /** Everything else that the client reads about it, as it was worded when it was sent. */
+  words: z.strictObject({
+    label: z.string(),
+    explanation: z.string(),
+    result: z.string(),
+    today: z.string(),
+    offered: z.string(),
+    accepting: z.string().nullable(),
+  }) satisfies z.ZodType<ItemWords>,
 });
 export type OfferItem = z.infer<typeof offerItemSchema>;
 
@@ -37,15 +46,33 @@ export const snapshotSchema = z.strictObject({
   ),
   /** Every item, most serious first. */
   items: z.array(offerItemSchema),
-  /** What the agent answered about the business. A choice is given by its label. */
+  /** What the agent answered about the business: the question, the answer, and the answer in words. */
   answers: z.array(
     z.strictObject({
       id: z.string(),
       text: z.string(),
-      type: z.enum(['yes_no', 'money', 'count', 'choice']),
-      answer: z.union([z.boolean(), z.number(), z.string()]),
+      value: z.union([z.boolean(), z.number(), z.string()]),
+      answer: z.string(),
     }),
   ),
+  /** What the agent writes to the client. */
+  message: z.string().nullable(),
+  /** The last offer that this client sent back, and how each item they refused stands in this one. */
+  previous: z
+    .strictObject({
+      carrierName: z.string(),
+      sentBackAt: z.iso.datetime(),
+      note: z.string().nullable(),
+      items: z.array(
+        z.strictObject({
+          itemId: itemIdSchema,
+          label: z.string(),
+          was: z.string(),
+          now: z.string(),
+        }),
+      ),
+    })
+    .nullable(),
   /** The sentence that the client agrees to. */
   statement: z.string(),
   sentAt: z.iso.datetime(),
@@ -58,6 +85,8 @@ const progress = {
   signature: z
     .strictObject({
       name: z.string(),
+      /** Of the snapshot that was signed. */
+      fingerprint: z.string(),
       acknowledged: z.array(itemIdSchema),
       at: z.iso.datetime(),
     })
@@ -90,7 +119,11 @@ export type OfferView = z.infer<typeof offerViewSchema>;
 export type Offer = NonNullable<OfferView['offer']>;
 
 /** `POST /policies/:id/offer` */
-export const sendRequestSchema = z.strictObject({ carrierId: z.string().max(100) });
+export const sendRequestSchema = z.strictObject({
+  carrierId: z.string().max(100),
+  /** For example an answer to what the client wrote about the last offer. */
+  message: textSchema(noteLength).nullable().default(null),
+});
 export type SendRequest = z.infer<typeof sendRequestSchema>;
 
 /** The only reply with the secret part of the link. Only its hash is stored. */
@@ -121,7 +154,6 @@ export const signRequestSchema = z.strictObject({
 }) satisfies z.ZodType<Signature>;
 export type SignRequest = z.infer<typeof signRequestSchema>;
 
-export const noteLength = 500;
 /** `POST /client-offer/refusal` */
 export const refuseRequestSchema = z
   .strictObject({ items: acknowledgedSchema, note: textSchema(noteLength).nullable() })

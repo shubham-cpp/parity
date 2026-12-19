@@ -1,5 +1,9 @@
 import {
   catalogue,
+  currentText,
+  describe,
+  isLowerBetter,
+  quoteText,
   type CoverageItem,
   type ItemId,
   type Materiality,
@@ -7,8 +11,9 @@ import {
 } from '@parity/coverage';
 import type { Failure, Origin } from '@parity/contracts';
 import { isConflict, isUnanswered, messageOf } from '../api';
-import { describe, isLowerBetter } from '../wording';
 
+export { currentText, describe, quoteText };
+export { notIncludedLabel, resultLabel, resultLabels } from '@parity/coverage';
 export * from '../wording';
 
 /** Why there is no value to accept, and what to look for. */
@@ -67,14 +72,6 @@ export function hasCoverage(itemId: ItemId, valueOf: (itemId: ItemId) => Value):
   const item: CoverageItem = catalogue[itemId];
   return item.termOf?.some((cover) => valueOf(cover).status === 'stated') ?? false;
 }
-
-/** The client's own value in a comparison. The agent may have looked for it in vain. */
-export const currentText = (itemId: ItemId, value: Value) =>
-  value.status === 'unknown' ? 'The current policy does not say' : describe(itemId, value);
-
-/** A value in a quote. The carrier may have left it out. */
-export const quoteText = (itemId: ItemId, value: Value) =>
-  value.status === 'unknown' ? 'Not stated' : describe(itemId, value);
 
 /** Both values in one sentence. */
 export function changeText(itemId: ItemId, current: Value, quote: Value): string {

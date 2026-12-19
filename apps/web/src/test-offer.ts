@@ -1,5 +1,5 @@
 import type { ClientOffer, Offer, OfferItem, OfferView, Snapshot } from '@parity/contracts';
-import type { Finding } from '@parity/coverage';
+import { wordsOf, type Finding } from '@parity/coverage';
 
 /* An offer as the API sends it, for the tests of both sides. */
 
@@ -7,11 +7,14 @@ const stated = (value: number) => ({ status: 'stated', value }) as const;
 const notIncluded = { status: 'not_included' } as const;
 
 export function offerItem(
-  finding: Pick<Finding, 'itemId' | 'result' | 'current' | 'quote'>,
+  facts: Pick<Finding, 'itemId' | 'result' | 'current' | 'quote'>,
   acceptedBecause: string | null = null,
 ): OfferItem {
+  const reason = `Reason about ${facts.itemId}.`;
+  const finding: Finding = { materiality: 'medium', reason, ...facts };
   return {
-    finding: { materiality: 'medium', reason: `Reason about ${finding.itemId}.`, ...finding },
+    finding,
+    words: wordsOf(finding),
     currentFrom: 'policy',
     quoteFrom: 'carrier',
     acceptedBecause,
@@ -26,7 +29,7 @@ export const items = {
       current: stated(2_500_000),
       quote: notIncluded,
     },
-    'Nothing is kept below ground.',
+    'Your inventory stands well above the floor, so a backup would damage little.',
   ),
   deductible: offerItem(
     {
@@ -70,7 +73,9 @@ export const snapshot: Snapshot = {
   breakdown: [{ label: 'Base price', amountCents: 290_100 }],
   endorsements: [],
   items: [items.water, items.deductible, items.cyber, items.spoilage],
-  answers: [{ id: 'employees', text: 'How many people?', type: 'count', answer: 8 }],
+  answers: [{ id: 'employees', text: 'How many people?', value: 8, answer: '8' }],
+  message: null,
+  previous: null,
   statement: 'I have read what changes.',
   sentAt: '2026-12-19T12:00:00.000Z',
 };
@@ -79,6 +84,7 @@ const at = '2026-12-19T13:00:00.000Z';
 export const answers = {
   signature: {
     name: 'Maria Lopez',
+    fingerprint: 'f'.repeat(64),
     acknowledged: ['property_deductible', 'water_backup'] as const,
     at,
   },

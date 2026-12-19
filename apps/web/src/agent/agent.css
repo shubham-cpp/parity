@@ -1523,3 +1523,12 @@ html:has(.save-failed) {
   border: 1px solid var(--ink);
   background: var(--surface);
 }
+
+.answer-client {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.answer-client label {
+  font-weight: 600;
+}

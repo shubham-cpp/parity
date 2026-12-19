@@ -16,7 +16,7 @@ import {
   quoteText,
   restoreText,
   resultLabel,
-  resultText,
+  resultTone,
 } from './wording';
 
 interface Props {
@@ -50,7 +50,7 @@ export function FindingCard(props: Props) {
     <li id={itemId} className={isOpen ? 'finding finding-open' : 'finding'}>
       <div className="finding-head">
         <h3 tabIndex={-1}>{labelOf(itemId)}</h3>
-        <StatusLabel tone={resultText[result].tone}>{resultLabel(itemId, result)}</StatusLabel>
+        <StatusLabel tone={resultTone[result]}>{resultLabel(itemId, result)}</StatusLabel>
         <span className={`matters matters-${materiality}`}>{materialityText[materiality]}</span>
       </div>
 

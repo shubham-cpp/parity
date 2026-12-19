@@ -1,8 +1,8 @@
-import type { AgentBlock, ReviewItem, ReviewView } from '@parity/contracts';
+import { noteLength, type AgentBlock, type ReviewItem, type ReviewView } from '@parity/contracts';
 import { labelOf, type ItemId } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button } from 'antd';
+import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { decide, getReview, messageOf, sendOffer, sessionEnded, type Decision } from '../api';
@@ -23,7 +23,8 @@ import {
   dollars,
   hasCoverage,
   plural,
-  resultText,
+  resultLabels,
+  unchangedText,
 } from './wording';
 
 const reviewKey = (policyId: string, carrierId: string) => ['review', policyId, carrierId];
@@ -276,7 +277,7 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
                       <span>
                         {result === 'same'
                           ? `${describe(itemId, quote)}, as today`
-                          : `${resultText[result].label}: ${changeText(itemId, current, quote)}. ${reason}`}
+                          : `${resultLabels[result]}: ${changeText(itemId, current, quote)}. ${reason}`}
                       </span>
                     </li>
                   ))}
@@ -301,17 +302,6 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
   );
 }
 
-function unchangedText(items: readonly ReviewItem[]): string {
-  const same = items.filter(({ finding }) => finding.result === 'same').length;
-  const rest = items.length - same;
-  return [
-    same > 0 && `${plural(same, 'item')} without a difference`,
-    rest > 0 && `${plural(rest, 'item')} that ${rest === 1 ? 'does' : 'do'} not apply`,
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
-
 /** Why an item is open, in a few words. */
 function blockText({ items }: Quoted, block: AgentBlock & { itemId: ItemId }): string {
   if (block.rule === 'value_unclear') return 'needs a value';
@@ -328,11 +318,13 @@ interface ReadyProps {
 
 /** What the client will have to accept, and sending it to them. */
 function Ready({ view, quoted, isBusy }: ReadyProps) {
-  const { policyId, carrier, revision, sent } = view;
+  const { policyId, carrier, revision, sent, returned } = view;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [message, setMessage] = useState('');
   const send = useMutation({
-    mutationFn: () => sendOffer(policyId, revision, carrier.id),
+    mutationFn: () =>
+      sendOffer(policyId, revision, { carrierId: carrier.id, message: message.trim() || null }),
     onSuccess: async ({ token, offer }) => {
       if (offer) rememberLink(policyId, { sentAt: offer.snapshot.sentAt, token });
       // The policy page has to load the new revision.
@@ -366,6 +358,25 @@ function Ready({ view, quoted, isBusy }: ReadyProps) {
       )}
       {sent === null && (
         <>
+          {returned && (
+            <div className="answer-client">
+              <label htmlFor="message">Answer to the client (optional)</label>
+              <Input.TextArea
+                id="message"
+                rows={3}
+                maxLength={noteLength}
+                value={message}
+                aria-describedby="message-help"
+                onChange={(event) => {
+                  setMessage(event.target.value);
+                }}
+              />
+              <p id="message-help" className="section-note">
+                They sent this quote back. The new offer shows them that, and what you write here.
+                The same offer can only go out again with an answer.
+              </p>
+            </div>
+          )}
           <Button
             type="primary"
             loading={send.isPending}
@@ -392,7 +403,7 @@ function Ready({ view, quoted, isBusy }: ReadyProps) {
   );
 }
 
-/** What the client said about the last offer of this quote, until a new one is sent. */
+/** What the client said when they last sent this quote back. */
 function Returned({
   returned: { items, note },
 }: {

@@ -16,7 +16,11 @@ async function readyReview(page: Page) {
   await button(page, 'See the quotes').click();
   await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
   await button(page, 'Add: Spoilage increased to $50,000').click();
-  await accept(page, 'Water backup', 'Nothing is kept below ground.');
+  await accept(
+    page,
+    'Water backup',
+    'Your inventory stands well above the floor, so a backup would damage little.',
+  );
   await button(page, 'Add: Property deductible lowered to $1,000').click();
   return policy;
 }
@@ -55,6 +59,20 @@ const widths = async (page: Page) => {
   if (before) await page.setViewportSize(before);
 };
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
+/** On paper there is the confirmation, and nothing around it. */
+async function checkPrint(page: Page) {
+  await page.emulateMedia({ media: 'print' });
+  const around = await page.evaluate(() =>
+    [...document.querySelectorAll('body *')]
+      .filter((each) => !each.closest('.record') && !each.querySelector('.record'))
+      .filter((each) => each.checkVisibility({ visibilityProperty: true }))
+      .map((each) => each.outerHTML.slice(0, 80)),
+  );
+  expect(around).toEqual([]);
+  await expect(page.getByRole('article')).toBeVisible();
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await page.emulateMedia({ media: null });
+}
 const progress = (page: Page) => page.getByRole('region', { name: 'Progress' });
 
 test('the bakery goes from a ready review to a bound policy, on two devices', async ({
@@ -77,10 +95,12 @@ test('the bakery goes from a ready review to a bound policy, on two devices', as
   await expect(client.getByText('$2,901 a year').first()).toBeVisible();
   const water = card(client, 'Water backup');
   await expect(water).toContainText('Today$25,000New policyNot covered');
-  await expect(water).toContainText('Your agent’s reasonNothing is kept below ground.');
+  await expect(water).toContainText(
+    'Your agent’s reasonYour inventory stands well above the floor, so a backup would damage little.',
+  );
   await widths(client);
   // The agent hears of it without doing anything.
-  await expect(title(page)).toHaveText('The client opened the offer', { timeout: 10_000 });
+  await expect(title(page)).toHaveText('The link was opened', { timeout: 10_000 });
 
   // Each thing that is missing gets the focus, and nothing is sent.
   const sign = client.getByRole('button', { name: 'Sign', exact: true });
@@ -128,22 +148,20 @@ test('the bakery goes from a ready review to a bound policy, on two devices', as
   const record = page.getByRole('article', { name: 'Policy confirmation' });
   await expect(record).toContainText(/DEMO-\d{8}/);
   await expect(record).toContainText('$2,901 a year');
-  await expect(record).toContainText('$25,000 before, not covered now');
+  await expect(record).toContainText('Before: $25,000. Now: Not covered.');
+  await expect(record).toContainText('Spoilage increased to $50,000');
   await expect(record).toContainText('Maria Lopez');
   await expect(button(page, 'Take the offer back')).toHaveCount(0);
   await widths(page);
+  await checkPrint(page);
 
   await button(client, 'Check if it is complete').click();
-  await expect(title(client)).toHaveText('Your policy with Northgale is in place');
+  await expect(title(client)).toHaveText('Your new policy with Northgale is set up');
   const number = await record.getByText(/DEMO-\d{8}/).textContent();
   await expect(client.getByText(number ?? '')).toBeVisible();
   await widths(client);
 
-  // On paper there is the confirmation, and nothing around it.
-  await client.emulateMedia({ media: 'print' });
-  await expect(client.getByRole('article')).toBeVisible();
-  await expect(title(client)).toBeHidden();
-  await expect(client.getByRole('button')).toHaveCount(0);
+  await checkPrint(client);
 
   // The secret went nowhere but into a header, and nothing came from another host.
   const secret = link.split('#')[1] ?? '';
@@ -190,6 +208,11 @@ test('the client sends it back, the agent changes it, and only the new link can 
   await expect(title(client)).toHaveText('This link does not work');
   await widths(client);
 
+  // The same offer does not go out again just like that.
+  await button(page, 'Send to the client').click();
+  await expect(page.getByRole('alert')).toContainText('The client sent back exactly this offer');
+  await checkPage(page);
+
   // Northgale cannot cover this, so the agent offers the quote that does.
   await page.getByRole('link', { name: 'All quotes' }).click();
   await page.getByRole('link', { name: 'Open Brindlemoor’s quote' }).click();
@@ -197,12 +220,97 @@ test('the client sends it back, the agent changes it, and only the new link can 
   expect(link).not.toBe(old);
   await client.goto(link);
   await expect(title(client)).toHaveText('You would pay $238 more a year');
+  const last = client.getByRole('region', { name: 'You sent the last offer back' });
+  await expect(last).toContainText('We had a flood from the drain in 2023.');
+  await expect(last).toContainText('Then: Not coveredNow: $25,000, the same as today');
   await expect(client.getByRole('radio')).toHaveCount(0);
+  // The answers are one tap away from the box that confirms them.
+  await button(client, /^Check the \d+ answers$/).click();
+  await expect(client.getByText('How many people work', { exact: false })).toBeVisible();
+  await widths(client);
   await client.getByRole('textbox', { name: 'Your full name' }).fill('Maria Lopez');
   await client.getByRole('checkbox').check();
   await client.getByRole('button', { name: 'Sign', exact: true }).click();
   await expect(title(client)).toHaveText('You signed');
   await expect(title(page)).toHaveText('The client signed', { timeout: 10_000 });
+});
+
+test('the client’s page fits a narrow screen, large text and a long address in a reason', async ({
+  page,
+  browser,
+}) => {
+  const policy = await readyReview(page);
+  const address = `https://example.com/${'a-very-long-address'.repeat(5)}`;
+  await page.goto(`${policy}/quotes/northgale`);
+  await button(page, 'Withdraw: Water backup').click();
+  await accept(page, 'Water backup', `See ${address}`);
+  await button(page, 'Withdraw: Water backup').waitFor();
+  const client = await phone(browser);
+  await client.goto(await send(page));
+  const everywhere = async () => {
+    await client.evaluate(() => {
+      for (const details of document.querySelectorAll('details')) details.open = true;
+    });
+    for (const [width, size] of [
+      [360, '200%'],
+      [180, '100%'],
+    ] as const) {
+      await client.setViewportSize({ width, height: 740 });
+      await client.evaluate((fontSize) => {
+        document.documentElement.style.fontSize = fontSize;
+      }, size);
+      await checkPage(client);
+    }
+    await client.setViewportSize({ width: 360, height: 740 });
+  };
+  await expect(client.getByText(address)).toBeVisible();
+  await everywhere();
+  await client.getByRole('radio', { name: 'I don’t accept this' }).check();
+  await client.getByRole('textbox').fill(address);
+  await everywhere();
+  await client.getByRole('radio', { name: 'I accept this' }).check();
+  await client.getByRole('textbox', { name: 'Your full name' }).fill('Maria Lopez');
+  await client.getByRole('checkbox').check();
+  await client.getByRole('button', { name: 'Sign', exact: true }).click();
+  await expect(title(client)).toHaveText('You signed');
+  await everywhere();
+});
+
+test('the secret leaves the address, and a reload loses nothing', async ({ page, browser }) => {
+  await readyReview(page);
+  const first = await send(page);
+  const client = await phone(browser);
+  await client.goto(first);
+  await expect(title(client)).toContainText('You would pay');
+  expect(new URL(client.url()).hash).toBe('');
+  await client.getByRole('radio', { name: 'I accept this' }).check();
+  await client.getByRole('textbox', { name: 'Your full name' }).fill('Maria Lopez');
+  await client.reload();
+  await expect(client.getByRole('radio', { name: 'I accept this' })).toBeChecked();
+  await expect(client.getByRole('textbox')).toHaveValue('Maria Lopez');
+
+  // Another link in the same tab, while the first one no longer works.
+  await button(page, 'Take the offer back').click();
+  await button(page, 'Take it back').click();
+  await expect(title(page)).toHaveText('Northgale’s quote');
+  const second = await send(page);
+  await client.reload();
+  await expect(title(client)).toHaveText('This link does not work');
+  await client.goto(second);
+  await expect(title(client)).toContainText('You would pay');
+  expect(new URL(client.url()).hash).toBe('');
+  await client.reload();
+  await expect(title(client)).toContainText('You would pay');
+});
+
+test('the client’s page says so when its script does not load', async ({ page }) => {
+  await page.route(/\/assets\/.*\.js/, (route) => route.abort());
+  await page.goto('/offer#anything');
+  await expect(page.getByText('Loading your offer…')).toBeVisible();
+  const text = page.getByText(/did not load/);
+  await expect(text).toBeHidden();
+  await expect(text).toBeVisible({ timeout: 15_000 });
+  await checkPage(page);
 });
 
 test('lost replies lose nothing: not the ticks, the name, the signature or the policy', async ({

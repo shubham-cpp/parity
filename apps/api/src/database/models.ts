@@ -46,8 +46,8 @@ export interface StoredPolicy {
   reviews: Record<string, Decisions>;
   /** What is out with the client. While it is there, nothing above can change. */
   offer?: StoredOffer;
-  /** What the client said when the last offer came back, for the agent to work on. */
-  returned?: { carrierId: string; items: ItemId[]; note: string | null };
+  /** Every offer that the client sent back and the agent then took back, oldest first. */
+  refusals?: Refusal[];
   /** Goes up by one with every change to `confirmed` and what follows it, except a first opening. */
   revision: number;
   expiresAt: Date;
@@ -63,6 +63,19 @@ export interface StoredOffer {
   signature?: Signature & { at: Date; acknowledged: ItemId[] };
   sentBack?: { items: ItemId[]; note: string | null; at: Date };
   bound?: { policyNumber: string; at: Date };
+}
+
+/** What is kept of an offer that the client sent back. */
+export interface Refusal {
+  carrier: Snapshot['carrier'];
+  /** What the client does not want to give up, in the words of that offer. */
+  items: { itemId: ItemId; label: string; was: string }[];
+  note: string | null;
+  at: Date;
+  /** Of everything in that offer that the client could agree to. See `contentOf`. */
+  content: string;
+  /** What the agent wrote in that offer. */
+  message: string | null;
 }
 
 /**
@@ -115,7 +128,7 @@ export const models = MongooseModule.forFeature([
         currentPremiumCents: { type: Number, default: null },
         reviews: { type: Mixed, required },
         offer: Mixed,
-        returned: Mixed,
+        refusals: Mixed,
         revision: { type: Number, required },
         expiresAt,
       },

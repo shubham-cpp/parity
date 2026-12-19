@@ -1,5 +1,5 @@
 import type { Offer, OfferView } from '@parity/contracts';
-import { labelOf } from '@parity/coverage';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -8,6 +8,7 @@ import { bindOffer, getOffer, isUnanswered, messageOf, sessionEnded, takeBackOff
 import { OfferRecord } from '../OfferRecord';
 import { PageLoading, PageMessage } from '../PageStates';
 import { PageTitle } from '../PageTitle';
+import { useFocusReturn } from './focus-return';
 import { LoadProblem } from './LoadProblem';
 import { linkOf } from './offer-link';
 import { alwaysFresh } from './queries';
@@ -18,8 +19,13 @@ import { afterReload, dateTime, dollars, listOf } from './wording';
 /** How often to ask whether the client did something. */
 const ASK_AGAIN_MS = 5_000;
 
+/** What the agent tried last and did not hear a yes to. */
+type Failure = { step: 'take back' | 'bind'; error: Error } | null;
+
 export function OfferPage() {
   const { id = '' } = useParams();
+  /** Kept here, because the offer that it is about can be gone afterwards. */
+  const [failure, setFailure] = useState<Failure>(null);
   const query = useQuery({
     queryKey: ['offer', id],
     queryFn: (context) => getOffer(id, context),
@@ -34,8 +40,16 @@ export function OfferPage() {
   }
   const { data } = query;
   if (!data.offer) {
+    const isTakenBackAnyway = failure?.step === 'take back' && isUnanswered(failure.error);
     return (
       <PageMessage title="No offer is out with this client">
+        {failure && (
+          <p>
+            {isTakenBackAnyway
+              ? 'The connection was lost for a moment, but the offer was taken back.'
+              : afterReload(failure.error)}
+          </p>
+        )}
         <p>
           When a quote is ready, you can send it from its review.{' '}
           <Link to={`/policies/${id}/quotes`}>See the quotes</Link>.
@@ -43,12 +57,20 @@ export function OfferPage() {
       </PageMessage>
     );
   }
-  return <OfferOut view={data} offer={data.offer} isReloadFailed={query.isRefetchError} />;
+  return (
+    <OfferOut
+      view={data}
+      offer={data.offer}
+      staleSince={query.isRefetchError ? query.dataUpdatedAt : null}
+      failure={failure}
+      onFailure={setFailure}
+    />
+  );
 }
 
 const titles: Record<Offer['state'], string> = {
   sent: 'Sent to the client',
-  opened: 'The client opened the offer',
+  opened: 'The link was opened', // nobody knows by whom: the agent can open it too
   signed: 'The client signed',
   sent_back: 'The client sent it back',
   bound: 'The policy is bound',
@@ -57,10 +79,13 @@ const titles: Record<Offer['state'], string> = {
 interface Props {
   view: OfferView;
   offer: Offer;
-  isReloadFailed: boolean;
+  /** When this was loaded, if loading it again has failed since. */
+  staleSince: number | null;
+  failure: Failure;
+  onFailure: (failure: Failure) => void;
 }
 
-function OfferOut({ view, offer, isReloadFailed }: Props) {
+function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
   const { policyId, title, revision, sent } = view;
   const { snapshot, state, signature, bound } = offer;
   const { carrier } = snapshot;
@@ -69,7 +94,16 @@ function OfferOut({ view, offer, isReloadFailed }: Props) {
   const key = ['offer', policyId];
 
   // Whatever the server refused or did without us hearing of it, the page then shows what is stored.
-  const onError = () => queryClient.invalidateQueries({ queryKey: key });
+  const follow = (step: NonNullable<Failure>['step']) => ({
+    onMutate: () => {
+      onFailure(null);
+    },
+    onSuccess,
+    onError: async (error: Error) => {
+      await queryClient.invalidateQueries({ queryKey: key });
+      onFailure({ step, error });
+    },
+  });
   const onSuccess = async (updated: OfferView) => {
     await queryClient.cancelQueries({ queryKey: key });
     // The policy page has to load the new revision.
@@ -79,16 +113,14 @@ function OfferOut({ view, offer, isReloadFailed }: Props) {
   };
   const takeBack = useMutation({
     mutationFn: () => takeBackOffer(policyId, revision),
-    onSuccess,
-    onError,
+    ...follow('take back'),
   });
-  const bind = useMutation({ mutationFn: () => bindOffer(policyId, revision), onSuccess, onError });
+  const bind = useMutation({ mutationFn: () => bindOffer(policyId, revision), ...follow('bind') });
   const isBusy = takeBack.isPending || bind.isPending;
   // `isPending` is known only after the next render, which is too late for a second quick click.
   const isIdle = () => queryClient.isMutating() === 0;
-  const failure = bind.error ?? takeBack.error;
-  const error = failure && !bound && (isReloadFailed ? messageOf : afterReload)(failure);
-  const isBoundAnyway = bound && isUnanswered(bind.error);
+  const error = failure && !bound && (staleSince === null ? afterReload : messageOf)(failure.error);
+  const isBoundAnyway = bound && failure?.step === 'bind' && isUnanswered(failure.error);
 
   // What the agent was on goes away when the state changes, so the focus goes to what is new.
   const shown = useRef(state);
@@ -133,11 +165,24 @@ function OfferOut({ view, offer, isReloadFailed }: Props) {
           {error}
         </p>
       )}
+      <div role="status">
+        {staleSince !== null && (
+          <p className="field-error offer-page-error">
+            The newest state could not be loaded. This is how it was at{' '}
+            {dateTime.format(staleSince)}.{' '}
+            {isWaiting ? 'The page tries again by itself.' : 'Load the page again.'}
+          </p>
+        )}
+      </div>
 
       <div className="offer-page">
         <div className="offer-page-main">
           {isWaiting && <SharePanel link={link} />}
-          {offer.sentBack && <SentBack sentBack={offer.sentBack}>{takeBackButton}</SentBack>}
+          {offer.sentBack && (
+            <SentBack snapshot={snapshot} sentBack={offer.sentBack}>
+              {takeBackButton}
+            </SentBack>
+          )}
           {!bound && !offer.sentBack && (
             <BindPanel
               offer={offer}
@@ -180,7 +225,7 @@ function Progress({ offer }: { offer: Offer }) {
   const { snapshot, state, openedAt, signature, sentBack, bound } = offer;
   const steps = [
     { label: 'Sent', at: snapshot.sentAt },
-    { label: openedAt ? 'Opened' : 'Not opened yet', at: openedAt },
+    { label: openedAt ? 'Link opened' : 'Link not opened yet', at: openedAt },
     sentBack
       ? { label: 'Sent back', at: sentBack.at }
       : signature
@@ -208,20 +253,22 @@ function Progress({ offer }: { offer: Offer }) {
 }
 
 interface SentBackProps {
+  snapshot: Offer['snapshot'];
   sentBack: NonNullable<Offer['sentBack']>;
   /** What the agent can do about it. */
   children: ReactNode;
 }
 
-function SentBack({ sentBack: { items, note }, children }: SentBackProps) {
+function SentBack({ snapshot, sentBack: { items, note }, children }: SentBackProps) {
+  const refused = snapshot.items.filter(({ finding }) => items.includes(finding.itemId));
   return (
     <section className="returned" aria-labelledby="sent-back">
       <h2 id="sent-back" className="section-title">
         What the client says
       </h2>
-      {items.length > 0 && (
+      {refused.length > 0 && (
         <p>
-          They do not accept: <strong>{listOf(items.map(labelOf))}</strong>.
+          They do not accept: <strong>{listOf(refused.map(({ words }) => words.label))}</strong>.
         </p>
       )}
       {note !== null && <blockquote className="typed-text">{note}</blockquote>}
@@ -295,12 +342,7 @@ interface TakeBackProps {
 /** Says what is lost before it does it. */
 function TakeBack({ state, isPending, isBusy, onTakeBack }: TakeBackProps) {
   const [isAsking, setIsAsking] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
-  const wasAsking = useRef(false);
-  useEffect(() => {
-    if (!isAsking && wasAsking.current) opener.current?.focus();
-    wasAsking.current = isAsking;
-  }, [isAsking]);
+  const opener = useFocusReturn(isAsking);
   if (!isAsking) {
     return (
       <Button

@@ -1,24 +1,37 @@
 import { createHash } from 'node:crypto';
-import type { Carrier, Form } from '@parity/carriers';
-import type { Snapshot } from '@parity/contracts';
-import { isAccepted, type Review } from '@parity/coverage';
+import type { Carrier, Form, Question } from '@parity/carriers';
+import type { OfferItem, Snapshot } from '@parity/contracts';
+import { dollars, isAccepted, wordsOf, type Review } from '@parity/coverage';
 import { decisionsOf, evaluate, type Client } from '../comparison/evaluate.js';
-import type { StoredPolicy } from '../database/models.js';
+import type { Refusal, StoredPolicy } from '../database/models.js';
 
-/** The one sentence that the client agrees to when signing. */
-export const statement =
-  'I have read what changes, I accept the items I checked, and I want to replace my current policy with this one.';
+/** What the client agrees to when signing. It only speaks of accepting when something is to accept. */
+function statementOf({ items, answers }: Pick<Snapshot, 'items' | 'answers'>): string {
+  const hasAsked = items.some(({ acceptedBecause }) => acceptedBecause !== null);
+  const count = answers.length;
+  const facts = [
+    hasAsked
+      ? 'I have read what changes, I accept each item that I marked as accepted'
+      : 'I have read this offer',
+    count === 1 && 'the 1 answer about my business is correct',
+    count > 1 && `the ${count} answers about my business are correct`,
+  ].filter(Boolean);
+  return `${facts.join(', and ')}. I want to replace my current policy with this one.`;
+}
+
+/** The parts of a snapshot that are not worked out from the case as it is now. */
+export type Sent = Pick<Snapshot, 'sentAt' | 'message' | 'previous'>;
 
 /**
  * What the stored case says now: as the client would see it, and as `canBind` checks it. Sending
- * stores it. Binding makes it again and compares, with the statement and the time of the one that was
- * sent, because those are the only parts that are not worked out. Null when there is no quote.
+ * stores it. Binding makes it again and compares, with the parts in `Sent` of the one that was sent.
+ * Null when there is no quote.
  */
 export function describeNow(
   policy: StoredPolicy,
   client: Client,
   carrier: Carrier,
-  sent: Pick<Snapshot, 'statement' | 'sentAt'>,
+  sent: Sent,
 ): { snapshot: Snapshot; review: Review } | null {
   const evaluated = evaluate(carrier, client, decisionsOf(policy, carrier));
   if (evaluated.status !== 'quoted') return null;
@@ -26,6 +39,19 @@ export function describeNow(
   const { premiumCents, breakdown } = quoted;
   const { accepted } = decisions;
 
+  const items = findings.map((finding): OfferItem => {
+    const { itemId } = finding;
+    const acceptance = accepted[itemId];
+    return {
+      finding,
+      currentFrom: policy.confirmed[itemId]?.how === 'corrected' ? 'agent' : 'policy',
+      quoteFrom: itemId in quoted.supplied ? 'agent' : 'carrier',
+      acceptedBecause: isAccepted(finding, acceptance) ? (acceptance?.reason ?? null) : null,
+      words: wordsOf(finding),
+    };
+  });
+  const answers = answersOf(client.form);
+  const { sentAt, message, previous } = sent;
   const snapshot: Snapshot = {
     policyId: policy._id.toString(),
     policySha256: policy.sha256,
@@ -35,18 +61,12 @@ export function describeNow(
     currentPremiumCents: client.currentPremiumCents,
     breakdown: breakdown.map(({ label, amountCents }) => ({ label, amountCents })),
     endorsements: endorsements.map(({ id, label, priceCents }) => ({ id, label, priceCents })),
-    items: findings.map((finding) => {
-      const { itemId } = finding;
-      const acceptance = accepted[itemId];
-      return {
-        finding,
-        currentFrom: policy.confirmed[itemId]?.how === 'corrected' ? 'agent' : 'policy',
-        quoteFrom: itemId in quoted.supplied ? 'agent' : 'carrier',
-        acceptedBecause: isAccepted(finding, acceptance) ? (acceptance?.reason ?? null) : null,
-      };
-    }),
-    answers: answersOf(client.form),
-    ...sent,
+    items,
+    answers,
+    statement: statementOf({ items, answers }),
+    sentAt,
+    message,
+    previous,
   };
   const review = { premiumCents, findings, accepted, fingerprint: fingerprint(snapshot) };
   return { snapshot, review };
@@ -58,14 +78,44 @@ export function describeNow(
  */
 function answersOf({ questions, answers }: Form): Snapshot['answers'] {
   return questions.flatMap(({ question }) => {
-    const { id, text, type } = question;
-    const answer = answers[id];
-    if (answer === undefined) return [];
-    const label =
-      question.type === 'choice' && question.options.find(({ value }) => value === answer)?.label;
-    return [{ id, text, type, answer: label || answer }];
+    const { id, text } = question;
+    const value = answers[id];
+    if (value === undefined) return [];
+    return [{ id, text, value, answer: wordsOfAnswer(question, value) }];
   });
 }
+
+function wordsOfAnswer(question: Question, value: boolean | number | string): string {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (question.type === 'choice') {
+    return question.options.find((option) => option.value === value)?.label ?? String(value);
+  }
+  return question.type === 'money' ? dollars(Number(value)) : value.toLocaleString('en-US');
+}
+
+/** The last offer that came back, beside the one that would go out now. */
+export function previousOf(refusal: Refusal | undefined, items: OfferItem[]): Snapshot['previous'] {
+  if (!refusal) return null;
+  return {
+    carrierName: refusal.carrier.name,
+    sentBackAt: refusal.at.toISOString(),
+    note: refusal.note,
+    items: refusal.items.map((refused) => {
+      const item = items.find(({ finding }) => finding.itemId === refused.itemId);
+      return { ...refused, now: item ? nowText(item) : '' };
+    }),
+  };
+}
+
+function nowText({ finding: { result }, acceptedBecause, words: { offered } }: OfferItem): string {
+  if (acceptedBecause !== null) return `${offered}, and you are asked about it again`;
+  if (result === 'same') return `${offered}, the same as today`;
+  return result === 'improved' || result === 'gained' ? `${offered}, better than today` : offered;
+}
+
+/** Stands for what the client could agree to: everything but the time and what is said around it. */
+export const contentOf = (snapshot: Snapshot): string =>
+  fingerprint({ ...snapshot, sentAt: '', message: null, previous: null });
 
 /**
  * Stands for everything in a snapshot. The client signs it, and binding needs the same one again, so

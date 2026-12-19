@@ -75,7 +75,7 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   await button(page, 'Ask the client to accept this: Water backup').click();
   const reason = page.getByRole('textbox', { name: 'Why is this acceptable for the client?' });
   await expect(reason).toBeFocused();
-  await reason.fill('Nothing is kept below ground.');
+  await reason.fill('Your inventory stands well above the floor, so a backup would damage little.');
   await checkPage(page);
   await page.getByRole('button', { name: 'Ask the client to accept', exact: true }).click();
   const deductible = page.getByRole('heading', { name: 'Property deductible' });
@@ -150,7 +150,9 @@ test('a corrected policy value opens an accepted loss again, also for an old win
   const old = await context.newPage();
   await old.goto(`${policy}/quotes/northgale`);
   await button(old, 'Ask the client to accept this: Water backup').click();
-  await old.getByRole('textbox').fill('Nothing is kept below ground.');
+  await old
+    .getByRole('textbox')
+    .fill('Your inventory stands well above the floor, so a backup would damage little.');
 
   await page.goto(`${policy}#spoilage`);
   await button(page, 'Change').click();
@@ -165,7 +167,9 @@ test('a corrected policy value opens an accepted loss again, also for an old win
   // The old window still shows the accepted loss. Its decision is refused, and it catches up.
   await old.getByRole('button', { name: 'Ask the client to accept', exact: true }).click();
   await expect(old.getByText(/^Not saved, because something about this client/)).toBeVisible();
-  await expect(old.getByRole('textbox')).toHaveValue('Nothing is kept below ground.');
+  await expect(old.getByRole('textbox')).toHaveValue(
+    'Your inventory stands well above the floor, so a backup would damage little.',
+  );
   await expect(button(old, 'Withdraw: Spoilage')).toHaveCount(0);
   await expect(card(old, 'Spoilage').first()).toContainText('$75,000');
 });

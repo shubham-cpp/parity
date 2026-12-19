@@ -5,6 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Disclaimer } from '../Disclaimer';
 import { OfferPage } from './OfferPage';
+import { takeSecret } from './secret';
 
 /*
  * The client's page. It has its own entry, so that nothing made for the agent is loaded on a phone with
@@ -14,9 +15,8 @@ import { OfferPage } from './OfferPage';
 const root = document.getElementById('root');
 if (!root) throw new Error('offer.html has no #root element');
 
-// The secret is after the # of the address, which a browser never sends to any server.
-const token = location.hash.slice(1);
-// Another link opened in the same tab changes nothing else.
+const token = takeSecret();
+// Another link opened in the same tab changes nothing but the part after the #.
 window.addEventListener('hashchange', () => {
   location.reload();
 });

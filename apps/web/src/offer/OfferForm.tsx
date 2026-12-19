@@ -1,29 +1,30 @@
 import type { ClientOffer, OfferItem } from '@parity/contracts';
-import { explanations, labelOf, type ItemId } from '@parity/coverage';
-import { useRef, useState } from 'react';
+import type { ItemId } from '@parity/coverage';
+import { useEffect, useRef, useState } from 'react';
 import { isUnanswered, messageOf, RequestError } from '../request';
 import {
-  describe,
   dollars,
   isWorse,
   listOf,
   offerPrice,
   plural,
-  resultLabel,
-  resultText,
+  resultTone,
+  unchangedText,
 } from '../wording';
 import { openOffer, refuseOffer, signOffer } from './client-offer';
+import type { LostAnswer } from './Lost';
+import { Previous } from './Previous';
+import { enteredFor, rememberEntered, type Choice } from './remembered';
+import { startText } from './start-text';
 
 /** As in the contracts, which this page does not load. A test compares them. */
 export const limits = { name: 100, note: 500 };
 
-type Choice = 'accept' | 'keep';
-
 interface Props {
   token: string;
   offer: ClientOffer;
-  /** Signed or sent back, here or in another window. */
-  onAnswered: (offer: ClientOffer) => void;
+  /** Signed or sent back. `lost` is what was answered here, if another window was first. */
+  onAnswered: (offer: ClientOffer, lost: LostAnswer | null) => void;
   /** The link stopped working. */
   onGone: (error: RequestError) => void;
 }
@@ -31,18 +32,23 @@ interface Props {
 /** What changes, and the client's answer to it: a signature, or sending it back. */
 export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
   const { snapshot, fingerprint } = offer;
-  const { items, carrier } = snapshot;
+  const { items, carrier, answers } = snapshot;
+  const answersList = useRef<HTMLDetailsElement>(null);
   const asked = items.filter(({ acceptedBecause }) => acceptedBecause !== null);
   const better = items.filter(
     ({ finding: { result } }) => result === 'improved' || result === 'gained',
   );
   const rest = items.filter((item) => !asked.includes(item) && !better.includes(item));
 
-  const [choices, setChoices] = useState<Partial<Record<ItemId, Choice>>>({});
-  const [name, setName] = useState('');
+  const [entered] = useState(() => enteredFor(fingerprint));
+  const [choices, setChoices] = useState(entered.choices);
+  const [name, setName] = useState(entered.name);
   const [agreed, setAgreed] = useState(false);
-  const [note, setNote] = useState('');
-  const [wantsToSendBack, setWantsToSendBack] = useState(false);
+  const [note, setNote] = useState(entered.note);
+  const [wantsToSendBack, setWantsToSendBack] = useState(entered.wantsToSendBack);
+  useEffect(() => {
+    rememberEntered(fingerprint, { choices, name, note, wantsToSendBack });
+  }, [fingerprint, choices, name, note, wantsToSendBack]);
   /** Set by the first try, so that nothing is marked as wrong before. */
   const [isChecked, setIsChecked] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -52,19 +58,27 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
   const idsOf = (choice: Choice | undefined) =>
     asked.map(({ finding }) => finding.itemId).filter((itemId) => choices[itemId] === choice);
   const kept = idsOf('keep');
+  const keptLabels = asked
+    .filter(({ finding }) => kept.includes(finding.itemId))
+    .map(({ words }) => words.label);
   const isSendingBack = wantsToSendBack || kept.length > 0;
 
-  async function answer(send: () => Promise<ClientOffer>) {
+  /** `lost` says what is lost when another answer turns out to be stored already. */
+  async function answer(
+    send: () => Promise<ClientOffer>,
+    isSame: (now: ClientOffer) => boolean,
+    lost: LostAnswer,
+  ) {
     if (isBusy.current) return; // a second tap
     isBusy.current = true;
     setIsSending(true);
     setError('');
     try {
-      onAnswered(await send());
+      onAnswered(await send(), null);
     } catch (cause) {
       const now = await stored(cause);
       if (now instanceof RequestError) onGone(now);
-      else if (now) onAnswered(now);
+      else if (now) onAnswered(now, isSame(now) ? null : lost);
       else {
         setError(
           isUnanswered(cause)
@@ -102,7 +116,13 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
       return;
     }
     const acknowledged = idsOf('accept');
-    void answer(() => signOffer(token, { name, fingerprint, acknowledged, agreed: true }));
+    const signer = name.trim();
+    void answer(
+      () => signOffer(token, { name, fingerprint, acknowledged, agreed: true }),
+      ({ signature }) =>
+        signature?.name === signer && isSameSet(signature.acknowledged, acknowledged),
+      { kind: 'signature', name: signer },
+    );
   }
 
   function sendBack(event: React.SubmitEvent<HTMLFormElement>) {
@@ -112,13 +132,19 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
       document.getElementById('note')?.focus();
       return;
     }
-    void answer(() => refuseOffer(token, { items: kept, note: note.trim() || null }));
+    const written = note.trim() || null;
+    void answer(
+      () => refuseOffer(token, { items: kept, note: written }),
+      ({ sentBack }) => sentBack?.note === written && isSameSet(sentBack.items, kept),
+      { kind: 'refusal', labels: keptLabels, note: written },
+    );
   }
 
   return (
     <>
       <title>{`${carrier.name} for ${snapshot.business} | Parity`}</title>
       <Summary offer={offer} asked={asked} />
+      <Previous snapshot={snapshot} />
 
       {asked.length > 0 && (
         <section aria-labelledby="asked" className="offer-section">
@@ -144,14 +170,13 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
         <section aria-labelledby="better" className="offer-section">
           <h2 id="better">What gets better</h2>
           <ul className="offer-list">
-            {better.map(({ finding: { itemId, current, quote } }) => (
+            {better.map(({ finding: { itemId }, words }) => (
               <li key={itemId}>
-                <strong>{labelOf(itemId)}</strong>
+                <strong>{words.label}</strong>
                 <span>
-                  {current.status === 'unknown' ? 'Not stated' : describe(itemId, current)} today,{' '}
-                  <b>{describe(itemId, quote)}</b> in the new policy
+                  Today: {words.today}. New policy: <b>{words.offered}</b>.
                 </span>
-                <small>{explanations[itemId]}</small>
+                <small>{words.explanation}</small>
               </li>
             ))}
           </ul>
@@ -162,17 +187,13 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
         <h2 id="more">The rest of the offer</h2>
         {rest.length > 0 && (
           <details className="offer-fold">
-            <summary>{restText(rest)}</summary>
+            <summary>{unchangedText(rest)}</summary>
             <ul className="offer-list">
-              {rest.map(({ finding: { itemId, result, quote } }) => (
+              {rest.map(({ finding: { itemId, result }, words }) => (
                 <li key={itemId}>
-                  <strong>{labelOf(itemId)}</strong>
-                  <span>
-                    {result === 'same'
-                      ? `${describe(itemId, quote)}, as today`
-                      : resultText[result].label}
-                  </span>
-                  <small>{explanations[itemId]}</small>
+                  <strong>{words.label}</strong>
+                  <span>{result === 'same' ? `${words.offered}, as today` : words.result}</span>
+                  <small>{words.explanation}</small>
                 </li>
               ))}
             </ul>
@@ -189,32 +210,28 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
             ))}
           </dl>
         </details>
-        <details className="offer-fold">
-          <summary>
-            {plural(snapshot.answers.length, 'answer')} your agent gave about your business
-          </summary>
-          <p>
-            The price and the coverage depend on these. If one is wrong, send the offer back and say
-            which.
-          </p>
-          <dl className="offer-facts">
-            {snapshot.answers.map(({ id, text, type, answer }) => (
-              <div key={id}>
-                <dt>{text}</dt>
-                <dd>
-                  {typeof answer === 'boolean'
-                    ? answer
-                      ? 'Yes'
-                      : 'No'
-                    : type === 'money'
-                      ? dollars(Number(answer))
-                      : answer.toLocaleString('en-US')}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </details>
       </section>
+
+      {answers.length > 0 && (
+        <section aria-labelledby="answers" className="offer-section">
+          <h2 id="answers">{plural(answers.length, 'answer')} about your business</h2>
+          <p>
+            Your agent gave these to {carrier.name}. The price and the coverage depend on them, and
+            you confirm them when you sign. If one is wrong, send the offer back and say which.
+          </p>
+          <details ref={answersList} className="offer-fold">
+            <summary>Read the questions and answers</summary>
+            <dl className="offer-facts">
+              {answers.map(({ id, text, answer }) => (
+                <div key={id}>
+                  <dt>{text}</dt>
+                  <dd>{answer}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        </section>
+      )}
 
       {/* Sending it back must be as easy to find as signing. */}
       {isSendingBack ? (
@@ -224,7 +241,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
           </h2>
           <p>
             {kept.length > 0
-              ? `You do not accept: ${listOf(kept.map(labelOf))}.`
+              ? `You do not accept: ${listOf(keptLabels)}.`
               : 'Nothing gets signed, and your current policy stays as it is.'}{' '}
             Your agent can change the offer and send you a new link.
           </p>
@@ -294,6 +311,23 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
               {isChecked && !name.trim() && 'Enter your full name.'}
             </p>
           </div>
+          {answers.length > 0 && (
+            <p>
+              You confirm the answers about your business too.{' '}
+              <button
+                type="button"
+                className="offer-link"
+                onClick={() => {
+                  const list = answersList.current;
+                  if (!list) return;
+                  list.open = true;
+                  list.querySelector('summary')?.focus();
+                }}
+              >
+                Check the {plural(answers.length, 'answer')}
+              </button>
+            </p>
+          )}
           <div className="offer-field">
             <label className="offer-check">
               <input
@@ -340,8 +374,15 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
   );
 }
 
-const isGone = (error: unknown): error is RequestError =>
-  error instanceof RequestError && error.status === 404;
+/**
+ * The link does not work. The server words it differently when there were too many wrong links, but to
+ * the client it is the same, and waiting would not help.
+ */
+export const isGone = (error: unknown): error is RequestError =>
+  error instanceof RequestError && (error.status === 404 || error.code === 'TOO_MANY_TRIES');
+
+const isSameSet = (a: readonly ItemId[], b: readonly ItemId[]) =>
+  a.length === b.length && a.every((itemId) => b.includes(itemId));
 
 /** The other form is there after the next render. */
 const focusSoon = (id: string) => {
@@ -372,6 +413,9 @@ function Summary({ offer: { snapshot }, asked }: { offer: ClientOffer; asked: Of
         {unclear > 0 &&
           `For ${plural(unclear, 'item')}, your current policy does not say what you have today. `}
         Read what changes, then sign it or send it back.
+      </p>
+      <p className="offer-start">
+        <strong>When does the new policy start?</strong> {startText}
       </p>
       <dl className="offer-prices">
         {currentPremiumCents !== null && (
@@ -405,32 +449,30 @@ interface AskedProps {
 
 /** One thing that the client gives up, and whether they accept that. */
 function AskedItem({ item, carrierName, choice, isMissing, onChoose }: AskedProps) {
-  const { finding, currentFrom, quoteFrom, acceptedBecause } = item;
-  const { itemId, result, current, quote, reason } = finding;
-  const label = labelOf(itemId);
+  const { finding, currentFrom, quoteFrom, acceptedBecause, words } = item;
+  const { itemId, result, current, reason } = finding;
+  const { label } = words;
   return (
     <li className="offer-item">
       <div className="offer-item-head">
         <h3>{label}</h3>
-        <span className={`offer-result offer-result-${resultText[result].tone}`}>
-          {resultLabel(itemId, result)}
-        </span>
+        <span className={`offer-result offer-result-${resultTone[result]}`}>{words.result}</span>
       </div>
-      <p className="offer-what">{explanations[itemId]}</p>
+      <p className="offer-what">{words.explanation}</p>
       <dl className="offer-values">
         <div>
           <dt>Today</dt>
           <dd>
-            {current.status === 'unknown'
-              ? 'Your current policy does not say'
-              : describe(itemId, current)}
-            {currentFrom === 'agent' && <small>Entered by your agent</small>}
+            {words.today}
+            {currentFrom === 'agent' && current.status !== 'unknown' && (
+              <small>Entered by your agent</small>
+            )}
           </dd>
         </div>
         <div>
           <dt>New policy</dt>
           <dd>
-            {describe(itemId, quote)}
+            {words.offered}
             {quoteFrom === 'agent' && <small>Your agent asked {carrierName}</small>}
           </dd>
         </div>
@@ -445,6 +487,7 @@ function AskedItem({ item, carrierName, choice, isMissing, onChoose }: AskedProp
           <dd>{acceptedBecause}</dd>
         </div>
       </dl>
+      {words.accepting && <p className="offer-accepting">{words.accepting}</p>}
       <fieldset className="offer-choice" aria-describedby={`error-${itemId}`}>
         <legend className="visually-hidden">Do you accept this? {label}</legend>
         {(['accept', 'keep'] as const).map((value) => (
@@ -467,15 +510,4 @@ function AskedItem({ item, carrierName, choice, isMissing, onChoose }: AskedProp
       </p>
     </li>
   );
-}
-
-function restText(items: readonly OfferItem[]): string {
-  const same = items.filter(({ finding }) => finding.result === 'same').length;
-  const others = items.length - same;
-  return [
-    same > 0 && `${plural(same, 'item')} stay${same === 1 ? 's' : ''} the same`,
-    others > 0 && `${plural(others, 'item')} ${others === 1 ? 'does' : 'do'} not apply to you`,
-  ]
-    .filter(Boolean)
-    .join(', ');
 }

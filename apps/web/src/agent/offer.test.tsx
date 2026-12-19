@@ -84,7 +84,7 @@ it('asks for news while the client has something to do, and only while it is loo
   });
   state.view = offerView();
   await wait(6_000);
-  expect(title()).toBe('The client opened the offer');
+  expect(title()).toBe('The link was opened'); // perhaps by the agent, in another window
   state.view = signed();
   await wait(6_000);
   expect(title()).toBe('The client signed');
@@ -181,6 +181,64 @@ it('says what is lost before it takes an offer back', async () => {
   expect(changes).toEqual(['DELETE /api/v1/policies/p1/offer?revision=21']);
 });
 
+it('keeps saying why when the offer is gone', async () => {
+  const { state } = server(signed());
+  await open();
+  state.change = () => {
+    state.view = { ...offerView(), sent: null, offer: null };
+    return Response.json(
+      { error: { code: 'CASE_CHANGED', message: 'Changed.', requestId: 'r' } },
+      { status: 409 },
+    );
+  };
+  fireEvent.click(button('Pay and bind (demo)'));
+  await screen.findByRole('heading', { name: 'No offer is out with this client' });
+  screen.getByText(/something about this client was changed meanwhile/);
+});
+
+it('says that the offer was taken back when only the reply got lost', async () => {
+  const { state } = server(signed());
+  await open();
+  state.change = () => {
+    state.view = { ...offerView(), sent: null, offer: null };
+    return 'lost';
+  };
+  fireEvent.click(button('Take the offer back'));
+  fireEvent.click(button('Take it back'));
+  await screen.findByRole('heading', { name: 'No offer is out with this client' });
+  screen.getByText(/but the offer was taken back/);
+});
+
+it('says so when it cannot ask for news, until it can again', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  server(offerView());
+  await open();
+  const working = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation(() => Promise.reject(new TypeError('no connection')));
+  await wait(20_000);
+  screen.getByText(/could not be loaded/);
+  screen.getByText(/tries again by itself/);
+  expect(title()).toBe('The link was opened');
+  if (working) fetchMock.mockImplementation(working);
+  await wait(6_000);
+  expect(screen.queryByText(/could not be loaded/)).toBeNull();
+});
+
+it('keeps the link when the browser stores nothing', () => {
+  vi.stubGlobal('sessionStorage', {
+    getItem: () => null,
+    setItem: () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    },
+    removeItem: () => undefined,
+    clear: () => undefined,
+  });
+  expect(() => {
+    rememberLink('p9', { sentAt: snapshot.sentAt, token: 'kept' });
+  }).not.toThrow();
+  expect(linkOf('p9', snapshot.sentAt)).toBe(`${location.origin}/offer#kept`);
+});
+
 it('shows what the client does not accept', async () => {
   server(offerView(sentBackByClient));
   await open();
@@ -258,6 +316,33 @@ it('is locked as soon as an offer is out, even if nobody heard of it', async () 
   }
   const links = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
   expect(links).toContain('/policies/p1/offer');
+});
+
+it('can write the client an answer after a refusal, and only then', async () => {
+  const { state } = server(review({ returned: { items: [], note: 'Too expensive.' } }));
+  await openReview();
+  const field = screen.getByRole('textbox', { name: /Answer to the client/ });
+  state.change = () =>
+    Response.json(
+      { error: { code: 'UNCHANGED_SINCE_REFUSAL', message: 'The same offer.', requestId: 'r' } },
+      { status: 409 },
+    );
+  fireEvent.click(button('Send to the client'));
+  await screen.findByText('The same offer.');
+  fireEvent.change(field, { target: { value: ' As agreed on the phone. ' } });
+  fireEvent.click(button('Send to the client'));
+  await screen.findByText('The same offer.');
+  const bodies = fetchMock.mock.calls.flatMap(([, init]) =>
+    init?.method === 'POST' ? [JSON.parse(init.body as string) as unknown] : [],
+  );
+  expect(bodies).toEqual([
+    { carrierId: 'northgale', message: null },
+    { carrierId: 'northgale', message: 'As agreed on the phone.' },
+  ]);
+  cleanup();
+  state.view = review();
+  await openReview();
+  expect(screen.queryByRole('textbox')).toBeNull();
 });
 
 it('keeps in sight why the client sent the last offer back', async () => {

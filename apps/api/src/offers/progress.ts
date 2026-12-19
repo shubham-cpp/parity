@@ -12,6 +12,7 @@ export function progressOf(
     signature: signature
       ? {
           name: signature.name,
+          fingerprint: signature.fingerprint,
           acknowledged: signature.acknowledged,
           at: signature.at.toISOString(),
         }

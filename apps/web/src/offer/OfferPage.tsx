@@ -2,10 +2,12 @@ import './offer.css';
 import type { ClientOffer } from '@parity/contracts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { dateTime } from '../wording';
-import { isUnanswered, messageOf, RequestError } from '../request';
+import { isUnanswered, messageOf } from '../request';
 import { Answered } from './Answered';
 import { openOffer } from './client-offer';
-import { OfferForm } from './OfferForm';
+import type { LostAnswer } from './Lost';
+import { isGone, OfferForm } from './OfferForm';
+import { forgetEntered, forgetSigned, rememberSigned, wasSigned } from './remembered';
 
 type Page =
   | { name: 'loading' }
@@ -21,6 +23,7 @@ const pageOf = (offer: ClientOffer): Page => ({
 export function OfferPage({ token }: { token: string }) {
   const [page, setPage] = useState<Page>({ name: 'loading' });
   const [isLoading, setIsLoading] = useState(false);
+  const [lost, setLost] = useState<LostAnswer | null>(null);
   /** The heading takes the focus when the client's own action changed the page. */
   const moved = useRef(false);
 
@@ -40,6 +43,13 @@ export function OfferPage({ token }: { token: string }) {
     show(await load());
     setIsLoading(false);
   };
+  useEffect(() => {
+    if (page.name !== 'answered') return;
+    const { state, expiresAt } = page.offer;
+    forgetEntered();
+    if (state === 'signed') rememberSigned(token, expiresAt);
+    else forgetSigned();
+  }, [page, token]);
   // Together with the new page, so that the focus is never nowhere.
   useLayoutEffect(() => {
     if (!moved.current) return;
@@ -56,7 +66,14 @@ export function OfferPage({ token }: { token: string }) {
     );
   }
   if (page.name === 'failed') {
-    return <Problem error={page.error} isLoading={isLoading} onRetry={() => void reload()} />;
+    return (
+      <Problem
+        error={page.error}
+        wasSigned={wasSigned(token)}
+        isLoading={isLoading}
+        onRetry={() => void reload()}
+      />
+    );
   }
   const { offer } = page;
   return (
@@ -65,7 +82,8 @@ export function OfferPage({ token }: { token: string }) {
         <OfferForm
           token={token}
           offer={offer}
-          onAnswered={(answered) => {
+          onAnswered={(answered, lost) => {
+            setLost(lost);
             show(pageOf(answered));
           }}
           onGone={(error) => {
@@ -73,7 +91,7 @@ export function OfferPage({ token }: { token: string }) {
           }}
         />
       ) : (
-        <Answered offer={offer} isLoading={isLoading} onReload={() => void reload()} />
+        <Answered offer={offer} lost={lost} isLoading={isLoading} onReload={() => void reload()} />
       )}
       <p className="offer-demo">
         This is a demo. The offer and your answer are deleted on{' '}
@@ -83,28 +101,36 @@ export function OfferPage({ token }: { token: string }) {
   );
 }
 
+const goneText =
+  'It may be incomplete, withdrawn or expired. Open the link from your agent again, or ask them for a new one.';
+const withdrawnText =
+  'Your agent took it back after it was signed. Nothing is signed now, and your current policy stays as it is. Your agent can tell you why and send you a new link.';
+const failedText = (error: unknown) =>
+  isUnanswered(error) ? 'There was no connection. Nothing is lost.' : messageOf(error);
+
 interface ProblemProps {
   error: unknown;
+  /** This tab showed the offer as signed before. */
+  wasSigned: boolean;
   isLoading: boolean;
   onRetry: () => void;
 }
 
-function Problem({ error, isLoading, onRetry }: ProblemProps) {
+function Problem({ error, wasSigned, isLoading, onRetry }: ProblemProps) {
   // Trying again cannot help a link that does not work.
-  const isFinal = error instanceof RequestError && error.status === 404;
+  const isFinal = isGone(error);
+  const title = !isFinal
+    ? 'Your offer did not load'
+    : wasSigned
+      ? 'This offer was withdrawn'
+      : 'This link does not work';
   return (
     <section className="offer-problem">
-      <title>{isFinal ? 'This link does not work | Parity' : 'Not loaded | Parity'}</title>
+      <title>{`${title} | Parity`}</title>
       <h1 className="page-title" tabIndex={-1}>
-        {isFinal ? 'This link does not work' : 'Your offer did not load'}
+        {title}
       </h1>
-      <p role="alert">
-        {isFinal
-          ? 'It may be incomplete, withdrawn or expired. Please ask your agent for a new one.'
-          : isUnanswered(error)
-            ? 'There was no connection. Nothing is lost.'
-            : messageOf(error)}
-      </p>
+      <p role="alert">{isFinal ? (wasSigned ? withdrawnText : goneText) : failedText(error)}</p>
       {!isFinal && (
         <button type="button" className="button" aria-disabled={isLoading} onClick={onRetry}>
           {isLoading ? 'Loading…' : 'Try again'}

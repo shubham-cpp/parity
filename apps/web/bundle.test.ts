@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { carriers } from '@parity/carriers';
-import { itemIds, labelOf } from '@parity/coverage';
+import { catalogue, explanations, itemIds, labelOf } from '@parity/coverage';
 import { expect, it } from 'vitest';
 
 const assets = new URL('./dist/assets/', import.meta.url);
@@ -39,6 +39,12 @@ it('loads nothing for the client that was made for the agent', () => {
   expect(all).not.toMatch(/import\(/); // and all of them
   for (const agents of ['ant-btn', 'ZodError', 'Pay and bind (demo)', 'See the quotes']) {
     expect(all).not.toContain(agents);
+  }
+  // What an item is comes with the offer, as it was worded when it was sent.
+  for (const itemId of itemIds) {
+    const explanation = explanations[itemId];
+    // Some are the same in the catalogue, whose order the page needs.
+    if (catalogue[itemId].explanation !== explanation) expect(all).not.toContain(explanation);
   }
   const size = code.reduce((sum, text) => sum + gzipSync(text).length, 0);
   // Almost all of it is React.

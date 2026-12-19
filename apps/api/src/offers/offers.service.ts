@@ -2,16 +2,16 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Carrier } from '@parity/carriers';
-import type { Offer, OfferView, SentView } from '@parity/contracts';
+import type { Offer, OfferView, SendRequest, SentView } from '@parity/contracts';
 import { canBind } from '@parity/coverage';
 import type { Model } from 'mongoose';
 import { caseChanged, Cases, locked, ownedBy, refOf } from '../cases/cases.js';
 import { carrierIn, CARRIERS } from '../comparison/carriers.js';
-import type { StoredOffer, StoredPolicy, Workspace } from '../database/models.js';
+import type { Refusal, StoredOffer, StoredPolicy, Workspace } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 import { hash } from '../session/workspaces.js';
 import { progressOf } from './progress.js';
-import { describeNow, fingerprint, statement } from './snapshot.js';
+import { contentOf, describeNow, fingerprint, previousOf } from './snapshot.js';
 
 /** One case, as the agent's page showed it. */
 interface Shown {
@@ -40,7 +40,7 @@ export class OffersService {
   }
 
   /** Stores what the client will see, and returns the secret of the link this one time. */
-  async send(shown: Shown, carrierId: string): Promise<SentView> {
+  async send(shown: Shown, { carrierId, message }: SendRequest): Promise<SentView> {
     const { workspace, policyId, revision } = shown;
     const carrier = carrierIn(this.carriers, carrierId);
     const policy = await this.cases.find(workspace, policyId);
@@ -48,8 +48,9 @@ export class OffersService {
     if (policy.revision !== revision) throw caseChanged();
     const client = this.cases.clientOf(policy);
     const now = describeNow(policy, client, carrier, {
-      statement,
       sentAt: new Date().toISOString(),
+      message,
+      previous: null,
     });
     const decision = now && canBind(now.review);
     const isReady =
@@ -66,9 +67,21 @@ export class OffersService {
         `The quote from ${carrier.name} still has something to resolve, so it cannot be sent.`,
       );
     }
+    const { refusals = [] } = policy;
+    if (isRefused(refusals, contentOf(now.snapshot), message)) {
+      throw new ApiException(
+        409,
+        'UNCHANGED_SINCE_REFUSAL',
+        'The client sent back exactly this offer, so it was not sent again. Restore what they want to keep, change the quote or a reason, or write them an answer. Then send it.',
+      );
+    }
+    const previous = previousOf(refusals.at(-1), now.snapshot.items);
     const token = randomBytes(32).toString('base64url');
-    const offer: StoredOffer = { tokenHash: hash(token), snapshot: now.snapshot };
-    const stored = await this.update(shown, { $set: { offer }, $unset: { returned: 1 } });
+    const offer: StoredOffer = {
+      tokenHash: hash(token),
+      snapshot: { ...now.snapshot, previous },
+    };
+    const stored = await this.update(shown, { $set: { offer } });
     if (!stored) throw caseChanged();
     return { ...this.viewOf(stored), token };
   }
@@ -82,15 +95,10 @@ export class OffersService {
     if (offer.bound) throw locked(offer);
     // The client may have signed since. The agent has to see that before throwing it away.
     if (policy.revision !== revision) throw caseChanged();
-    const { carrier } = offer.snapshot;
-    const { sentBack } = offer;
+    const refusal = refusalOf(offer);
     const stored = await this.update(shown, {
       $unset: { offer: 1 },
-      ...(sentBack && {
-        $set: {
-          returned: { carrierId: carrier.id, items: sentBack.items, note: sentBack.note },
-        },
-      }),
+      ...(refusal && { $push: { refusals: refusal } }),
     });
     if (!stored) throw caseChanged();
     return this.viewOf(stored);
@@ -120,12 +128,12 @@ export class OffersService {
   /** Works only on the state that the agent saw. Null when something else came first. */
   private update(
     { workspace, policyId, revision }: Shown,
-    { $set, $unset }: { $set?: object; $unset?: object },
+    { $set, ...others }: { $set?: object; $unset?: object; $push?: object },
   ) {
     return this.policies
       .findOneAndUpdate(
         { ...ownedBy(workspace, policyId), revision },
-        { $set: { ...$set, revision: revision + 1 }, ...($unset && { $unset }) },
+        { $set: { ...$set, revision: revision + 1 }, ...others },
         { returnDocument: 'after' },
       )
       .lean<StoredPolicy>();
@@ -145,13 +153,15 @@ export class OffersService {
     return blocks;
   }
 
-  /** A carrier that fails must not hide the offer. It only cannot be bound then. */
+  /** A case or a carrier that fails must not hide the offer. It only cannot be bound then. */
   private tryDescribe(policy: StoredPolicy, carrier: Carrier, sent: StoredOffer['snapshot']) {
     try {
-      const { statement, sentAt } = sent;
-      return describeNow(policy, this.cases.clientOf(policy), carrier, { statement, sentAt });
+      return describeNow(policy, this.cases.clientOf(policy), carrier, sent);
     } catch (error) {
-      this.logger.error(`Quoting ${carrier.id} failed`, error instanceof Error ? error.stack : '');
+      this.logger.error(
+        `An offer of ${carrier.id} could not be worked out again`,
+        error instanceof Error ? error.stack : '',
+      );
       return null;
     }
   }
@@ -170,6 +180,31 @@ export class OffersService {
         : null,
     };
   }
+}
+
+/** What stays of an offer that is taken back, if the client had sent it back. */
+function refusalOf({ snapshot, sentBack }: StoredOffer): Refusal | null {
+  if (!sentBack) return null;
+  return {
+    carrier: snapshot.carrier,
+    items: snapshot.items
+      .filter(({ finding }) => sentBack.items.includes(finding.itemId))
+      .map(({ finding: { itemId }, words: { label, offered } }) => ({
+        itemId,
+        label,
+        was: offered,
+      })),
+    note: sentBack.note,
+    at: sentBack.at,
+    content: contentOf(snapshot),
+    message: snapshot.message,
+  };
+}
+
+/** Whether the client would be asked the same thing again, with nothing new said about it. */
+function isRefused(refusals: Refusal[], content: string, message: string | null): boolean {
+  const same = refusals.filter((refusal) => refusal.content === content);
+  return same.some((refusal) => message === null || refusal.message === message);
 }
 
 const blockMessages: Record<Offer['blocks'][number], string> = {
