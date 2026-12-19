@@ -280,6 +280,44 @@ Deductible $1,000 per occurrence`;
   });
 });
 
+describe('a shop lease that says which insurance the tenant must buy', () => {
+  const lease = `Shop lease between Cobble Row Holdings and Juniper Street Bakery
+14. Insurance
+14.1 The Tenant shall carry Commercial General Liability of at least $1,000,000 each occurrence.
+14.2 Business income insurance must last for 12 months.
+14.3 The Tenant shall carry equipment breakdown and water backup insurance.`;
+  const limits = `General aggregate $2,000,000
+Damage to rented premises $300,000
+Medical expenses $10,000`;
+  /** What two models returned for such a text: it names cover and amounts, but promises none. */
+  const claims: ClaimRow[] = [
+    ['each_occurrence', '1000000', '$1,000,000 each occurrence'],
+    ['business_income', '12', 'Business income insurance must last for 12 months.'],
+    ['equipment_breakdown', 'included', 'equipment breakdown and water backup insurance'],
+    ['general_aggregate', '2000000', 'General aggregate $2,000,000', 2],
+    ['damage_to_rented_premises', '300000', 'Damage to rented premises $300,000', 2],
+    ['medical_expenses', '10000', 'Medical expenses $10,000', 2],
+  ];
+  const outcomes = (heading: string) =>
+    claims.map((claim) => outcomeOf(checkRow(claim, [lease, `${heading}\n${limits}`])));
+
+  it('gets nothing checked, even when the model returns all of it', () => {
+    expect(outcomes('Exhibit C. Insurance the Tenant must carry')).toEqual([
+      'look',
+      'look',
+      'failed',
+      'look',
+      'look',
+      'look',
+    ]);
+  });
+
+  // A known gap: the check reads lines and does not judge what kind of document they are in.
+  it('cannot tell a bare list under the heading "Insurance" from a policy', () => {
+    expect(outcomes('Insurance').slice(3)).toEqual(['checked', 'checked', 'checked']);
+  });
+});
+
 it('tries every place where the quote stands', () => {
   const found = check('spoilage', stated('50', 'Spoilage $50'), 'Spoilage $50,000\nSpoilage $50');
   expect(found).toMatchObject({ flag: 'mentioned_elsewhere', source: { start: 17, end: 29 } });
