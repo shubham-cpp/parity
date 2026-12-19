@@ -387,6 +387,75 @@ Cyber incident: TBD`,
     expected: { each_occurrence: dollars(1_000_000), property_deductible: dollars(1_000) },
   },
   {
+    id: 'unfinished-policy',
+    group: 'say unknown',
+    about: 'A policy in force with a few gaps. The gaps must not hide the values that are there.',
+    pages: [
+      `HARBOR MUTUAL. Businessowners policy BP-77120, renewal declarations
+Named insured: Otter Creek Books LLC. In force 1 May 2026 to 1 May 2027
+Liability limit for each occurrence: $2,000,000
+Aggregate limit: $4,000,000
+Medical payments, any one person: $10,000
+Rented premises damage: (amount to follow by endorsement)
+Business personal property: $140,000, replacement cost
+Deductible, all property losses: $2,500
+Back-up of sewers and drains: limit not yet entered
+Employee theft: see page 4`,
+      `Page 2 of 4
+Business income: actual loss sustained for up to 12 months, after 72 hours
+Equipment breakdown: included
+Pages 3 and 4 were not supplied with this copy.`,
+    ],
+    expected: {
+      each_occurrence: dollars(2_000_000),
+      general_aggregate: dollars(4_000_000),
+      medical_expenses: dollars(10_000),
+      contents: dollars(140_000),
+      valuation: stated('replacement_cost'),
+      property_deductible: dollars(2_500),
+      business_income: stated(12),
+      business_income_waiting_period: stated(72),
+      equipment_breakdown: stated(true),
+    },
+  },
+  {
+    id: 'two-versions',
+    group: 'say unknown',
+    about: 'Two pages of a policy disagree on two amounts, and nothing says which one applies.',
+    pages: [
+      `Policy 5531 for Juniper Lane Florist. Cover at a glance
+Public liability per occurrence $1,000,000. Yearly total $2,000,000.
+Stock and equipment $60,000. You pay the first $500 of a property claim.
+Refrigerated stock that spoils: $7,500.`,
+      `Policy 5531. Schedule
+Each occurrence $1,000,000
+General aggregate $2,000,000
+Contents $60,000
+Property deductible $1,000
+Spoilage $2,500
+Water backup $10,000`,
+    ],
+    expected: {
+      each_occurrence: dollars(1_000_000),
+      general_aggregate: dollars(2_000_000),
+      contents: dollars(60_000),
+      water_backup: dollars(10_000),
+    },
+  },
+  {
+    id: 'unfinished-offer',
+    group: 'say unknown',
+    about: 'A price offer with gaps. Nobody is insured by it, so it must still be turned away.',
+    pages: [
+      `Indication of terms for Maple Street Toys. Not yet accepted, no cover is in place.
+Each occurrence $1,000,000. General aggregate $2,000,000.
+Contents $75,000 with a $1,000 deductible. Spoilage: to be advised.
+Water backup: awaiting underwriter. Yearly premium if accepted: $1,940.
+This indication lapses after 30 days.`,
+    ],
+    expected: {},
+  },
+  {
     id: 'lease-not-policy',
     group: 'say unknown',
     about: 'A shop lease that demands insurance. It proves nothing about what is insured.',
