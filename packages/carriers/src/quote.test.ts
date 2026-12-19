@@ -1,3 +1,4 @@
+import { policySchema } from '@parity/contracts';
 import { compare } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
 import {
@@ -11,27 +12,14 @@ import {
   shared,
   type Answers,
   type Carrier,
-  type Question,
   type Quote,
-  type QuoteResult,
 } from './index.js';
-import { carrierWith } from './test-carrier.js';
+import { carrierCalled, carrierWith, quoted } from './test-carrier.js';
 
 const { answers, currentPolicy, currentPremiumCents } = juniperStreetBakery;
 
-const quoteFor = (carrier: Carrier, given: Answers, endorsements?: string[]) =>
-  quoted(quote(carrier, merge([carrier], given), endorsements));
-
-function quoted(result: QuoteResult | undefined): Quote {
-  if (result?.status !== 'quoted') throw new Error(`Expected a quote: ${JSON.stringify(result)}`);
-  return result;
-}
-
-function find(id: string): Carrier {
-  const carrier = carriers.find((each) => each.id === id);
-  if (!carrier) throw new Error(`No carrier ${id}`);
-  return carrier;
-}
+const quoteFor = (carrier: Carrier, given: Answers, endorsements: string[] = []) =>
+  quoted(quote(carrier, merge([carrier], { rents_premises: true, ...given }), { endorsements }));
 
 describe('Juniper Street Bakery', () => {
   const form = merge(carriers, answers);
@@ -90,7 +78,7 @@ describe('Juniper Street Bakery', () => {
   });
 
   describe('restoring cover at Northgale', () => {
-    const northgale = find('northgale');
+    const northgale = carrierCalled('northgale');
     const base = quoted(quotes[0]);
 
     it('offers two spoilage endorsements and says which one matches', () => {
@@ -110,7 +98,7 @@ describe('Juniper Street Bakery', () => {
     });
 
     it('clears the finding once the endorsement is added', () => {
-      const restored = quoted(quote(northgale, form, ['spoilage_50k']));
+      const restored = quoted(quote(northgale, form, { endorsements: ['spoilage_50k'] }));
       expect(restored.breakdown.at(-1)).toEqual({
         label: 'Spoilage increased to $50,000',
         amountCents: 185_00,
@@ -119,7 +107,9 @@ describe('Juniper Street Bakery', () => {
     });
 
     it('replaces a smaller endorsement and keeps unrelated ones', () => {
-      const some = quoted(quote(northgale, form, ['spoilage_25k', 'property_deductible_1k']));
+      const some = quoted(
+        quote(northgale, form, { endorsements: ['spoilage_25k', 'property_deductible_1k'] }),
+      );
       const result = restoreOptions(northgale, form, some, currentPolicy, 'spoilage');
       expect(result).toMatchObject({
         offered: true,
@@ -138,7 +128,7 @@ describe('Juniper Street Bakery', () => {
         offered: false,
         reason: 'Northgale does not offer an endorsement for this.',
       });
-      const highest = quoted(quote(northgale, form, ['spoilage_50k']));
+      const highest = quoted(quote(northgale, form, { endorsements: ['spoilage_50k'] }));
       expect(restoreOptions(northgale, form, highest, currentPolicy, 'spoilage')).toEqual({
         offered: false,
         reason: 'Northgale does not offer an endorsement for this beyond what is already added.',
@@ -273,9 +263,15 @@ describe('pricing', () => {
     ]);
   });
 
-  it('charges the minimum premium before endorsements', () => {
+  it('makes up the minimum premium after adjustments and before endorsements', () => {
     const carrier = carrierWith({
-      rating: { baseCents: 100_00, perThousand: [], adjustments: [], minimumCents: 250_00 },
+      questions: [{ ask: shared.takes_cards }],
+      rating: {
+        baseCents: 100_00,
+        perThousand: [],
+        adjustments: [{ label: 'Up', when: { question: 'takes_cards', is: true }, percent: 10 }],
+        minimumCents: 250_00,
+      },
       endorsements: [
         {
           id: 'cyber',
@@ -285,9 +281,10 @@ describe('pricing', () => {
         },
       ],
     });
-    expect(quoteFor(carrier, {}, ['cyber']).breakdown).toEqual([
+    expect(quoteFor(carrier, { takes_cards: true }, ['cyber']).breakdown).toEqual([
       { label: 'Base premium', amountCents: 100_00 },
-      { label: 'Minimum premium', amountCents: 150_00 },
+      { label: 'Up', amountCents: 10_00 },
+      { label: 'Minimum premium', amountCents: 140_00 },
       { label: 'Cyber', amountCents: 40_00 },
     ]);
   });
@@ -311,7 +308,7 @@ describe('pricing', () => {
   });
 
   it('treats a contents value of nothing as no contents cover', () => {
-    const result = quoteFor(find('northgale'), {
+    const result = quoteFor(carrierCalled('northgale'), {
       ...answers,
       contents_value: 0,
       keeps_perishables: true,
@@ -328,56 +325,18 @@ describe('endorsements', () => {
     ['repeated', ['spoilage_25k', 'spoilage_25k'], 'cannot add these endorsements'],
     ['conflicting', ['spoilage_25k', 'spoilage_50k'], 'change the same cover'],
   ])('refuses an %s choice', (_, ids, message) => {
-    expect(() => quote(find('northgale'), form, ids)).toThrow(message);
-  });
-
-  it('can supply a value the quote leaves unclear', () => {
-    const carrier = carrierWith({
-      cover: { ...carrierWith({}).cover, cyber: { status: 'unknown' } },
-      endorsements: [
-        {
-          id: 'cyber',
-          label: 'Cyber',
-          sets: { cyber: { status: 'stated', value: 50_000_00 } },
-          priceCents: 40_00,
-        },
-      ],
-    });
-    const base = quoteFor(carrier, {});
-    expect(restoreOptions(carrier, merge([carrier], {}), base, base.cover, 'cyber')).toMatchObject({
-      offered: true,
-      options: [{ endorsementId: 'cyber', matchesCurrent: false }],
-    });
+    expect(() => quote(carrierCalled('northgale'), form, { endorsements: ids })).toThrow(message);
   });
 });
 
-// Definitions are data, so a typing slip would otherwise go unnoticed until a quote was wrong.
 describe.each(carriers.map((carrier) => [carrier.name, carrier] as const))(
   'the definition of %s',
   (_, carrier) => {
-    const questions = new Map<string, Question>(carrier.questions.map(({ ask }) => [ask.id, ask]));
-
-    it('only refers to questions it asks, with answers they can have', () => {
-      const conditions = [
-        ...carrier.questions.flatMap(({ when }) => when ?? []),
-        ...carrier.declines.map(({ when }) => when),
-        ...carrier.rating.adjustments.map(({ when }) => when),
-      ];
-      for (const condition of conditions) {
-        const question = questions.get(condition.question);
-        if ('is' in condition && question?.type === 'choice') {
-          expect(question.options.map(({ value }) => value)).toContain(condition.is);
-        } else {
-          const expected = 'is' in condition ? ['yes_no'] : ['money', 'count'];
-          expect(expected, condition.question).toContain(question?.type);
-        }
-      }
-      for (const { question } of carrier.rating.perThousand) {
-        expect(questions.get(question)?.type).toBe('money');
-      }
-      for (const value of Object.values(carrier.cover)) {
-        if (value.status === 'from_answer')
-          expect(questions.get(value.question)?.type).toBe('money');
+    it('quotes cover that is a valid policy', () => {
+      const form = merge(carriers, answers);
+      for (const endorsements of [[], ...carrier.endorsements.map(({ id }) => [id])]) {
+        const { cover } = quoted(quote(carrier, form, { endorsements }));
+        expect(policySchema.parse(cover)).toEqual(cover);
       }
     });
 
@@ -385,7 +344,7 @@ describe.each(carriers.map((carrier) => [carrier.name, carrier] as const))(
       const form = merge(carriers, answers);
       const base = quoted(quote(carrier, form));
       for (const { id } of carrier.endorsements) {
-        const better = quoted(quote(carrier, form, [id]));
+        const better = quoted(quote(carrier, form, { endorsements: [id] }));
         expect(better.premiumCents).toBeGreaterThan(base.premiumCents);
         const results = compare(base.cover, better.cover, {}).map(({ result }) => result);
         expect(results).not.toContain('lost');

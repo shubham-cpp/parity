@@ -1,10 +1,11 @@
-import type { ItemId, Policy, Value } from '@parity/coverage';
+import type { catalogue, ItemId, Policy, Value } from '@parity/coverage';
 import type { Condition, Question } from './questions.js';
 
 /** Everything Parity knows about a carrier. It is plain data: no functions, no special cases. */
 export interface Carrier {
   id: string;
   name: string;
+  /** A condition refers to a question listed above it. Every carrier also asks `rents_premises`. */
   questions: readonly { ask: Question; when?: Condition }[];
   /** Any condition met here means the carrier will not quote. */
   declines: readonly { when: Condition; reason: string }[];
@@ -14,9 +15,13 @@ export interface Carrier {
   rating: Rating;
 }
 
-/** A limit the client chooses by answering a money question. An answer of 0 means no cover. */
-type FromAnswer<I extends ItemId> =
-  Value<I> extends Value<'contents'> ? { status: 'from_answer'; question: string } : never;
+/** A limit in money that the client chooses by answering a question. An answer of 0 means no cover. */
+type FromAnswer<I extends ItemId> = (typeof catalogue)[I] extends {
+  type: 'money';
+  better: 'higher';
+}
+  ? { status: 'from_answer'; question: string }
+  : never;
 
 export interface Endorsement {
   id: string;

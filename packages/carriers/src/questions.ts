@@ -25,9 +25,8 @@ export type Condition =
   | { question: string; atLeast: number }
   | { question: string; below: number };
 
-/** A question that has no answer, or is not being asked, never meets a condition. */
-export function meets(condition: Condition, answers: Answers): boolean {
-  const answer = answers[condition.question];
+/** A missing answer never meets a condition. */
+export function meets(condition: Condition, answer: Answer | undefined): boolean {
   if ('is' in condition) return answer === condition.is;
   if (typeof answer !== 'number') return false;
   return 'atLeast' in condition ? answer >= condition.atLeast : answer < condition.below;
@@ -46,8 +45,7 @@ export function isAnswerTo(question: Question, answer: Answer | undefined): answ
 }
 
 /** The simpler answer, worked out from the detailed one. */
-export function derive({ question, bands }: Derivation, answers: Answers): Answer | undefined {
-  const detail = answers[question];
+export function derive({ bands }: Derivation, detail: Answer | undefined): Answer | undefined {
   if (typeof detail !== 'number') return undefined;
   return bands.findLast(({ from }) => detail >= from)?.answer;
 }

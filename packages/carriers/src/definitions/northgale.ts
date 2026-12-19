@@ -11,7 +11,6 @@ export const northgale: Carrier = {
     { ask: shared.annual_sales },
     { ask: shared.contents_value },
     { ask: shared.claims_last_3_years },
-    { ask: shared.rents_premises },
     { ask: shared.takes_cards },
     { ask: shared.sells_alcohol },
     { ask: shared.keeps_perishables },

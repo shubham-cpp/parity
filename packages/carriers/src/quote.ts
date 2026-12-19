@@ -1,7 +1,7 @@
 import { compareItem, itemIds, type ItemId, type Policy, type Value } from '@parity/coverage';
 import type { Carrier, Endorsement } from './carrier.js';
-import { relevantQuestions, type Form } from './merge.js';
-import { meets, type Answers } from './questions.js';
+import { askedFor, neededQuestions, type Form } from './merge.js';
+import { meets, type Answers, type Condition } from './questions.js';
 
 export interface Quote {
   status: 'quoted';
@@ -14,29 +14,43 @@ export interface Quote {
   endorsements: string[];
 }
 
+/** What the agent decides about a quote. */
+export interface Choices {
+  endorsements?: readonly string[];
+}
+
 export type QuoteResult =
   | Quote
   | { status: 'declined'; carrierId: string; reasons: string[] }
-  /** Some answers are missing, so the carrier can neither quote nor decline yet. */
+  /** Some answers are missing, so the carrier can neither quote nor decline yet. Ids on the form. */
   | { status: 'incomplete'; carrierId: string; missing: string[] };
 
-/** A carrier's own decision, from its definition and the merged form only. */
-export function quote(
-  carrier: Carrier,
-  { answers }: Form,
-  endorsementIds: readonly string[] = [],
-): QuoteResult {
-  const carrierId = carrier.id;
-  const missing = relevantQuestions(carrier, answers)
-    .map(({ id }) => id)
-    .filter((id) => answers[id] === undefined);
-  if (missing.length > 0) return { status: 'incomplete', carrierId, missing };
+/** Holds for every carrier, whatever its definition says. */
+const ownersDeclined = {
+  when: { question: 'rents_premises', is: false } satisfies Condition,
+  reason:
+    'Parity only compares insurance for businesses that rent all their premises, because it does not check cover for buildings.',
+};
 
-  const reasons = carrier.declines.filter(({ when }) => meets(when, answers));
+/** A carrier's own decision, from its definition and the answers it needs itself. */
+export function quote(carrier: Carrier, form: Form, choices: Choices = {}): QuoteResult {
+  const carrierId = carrier.id;
+  const needed = neededQuestions(carrier, (id) => form.answers[id]);
+  const unanswered = needed.filter(({ id }) => form.answers[id] === undefined);
+  if (unanswered.length > 0) {
+    const missing = new Set(unanswered.map((question) => askedFor(form, question).id));
+    return { status: 'incomplete', carrierId, missing: [...missing] };
+  }
+
+  // Answers that only other carriers asked for are left out, so they cannot affect this one.
+  const answers = Object.fromEntries(needed.map(({ id }) => [id, form.answers[id]]));
+  const reasons = [ownersDeclined, ...carrier.declines].filter(({ when }) =>
+    meets(when, answers[when.question]),
+  );
   if (reasons.length > 0) {
     return { status: 'declined', carrierId, reasons: reasons.map(({ reason }) => reason) };
   }
-  return price(carrier, answers, endorsementIds);
+  return price(carrier, answers, choices);
 }
 
 /** Every carrier's result. Each is worked out alone, so one decline cannot affect another. */
@@ -44,9 +58,9 @@ export function quoteAll(carriers: readonly Carrier[], form: Form): QuoteResult[
   return carriers.map((carrier) => quote(carrier, form));
 }
 
-function price(carrier: Carrier, answers: Answers, endorsementIds: readonly string[]): Quote {
+function price(carrier: Carrier, answers: Answers, { endorsements: ids = [] }: Choices): Quote {
   const { baseCents, perThousand, adjustments, minimumCents } = carrier.rating;
-  const endorsements = findEndorsements(carrier, endorsementIds);
+  const endorsements = findEndorsements(carrier, ids);
 
   const rates = [
     { label: 'Base premium', amountCents: baseCents },
@@ -59,7 +73,7 @@ function price(carrier: Carrier, answers: Answers, endorsementIds: readonly stri
   const breakdown = [
     ...rates,
     ...adjustments
-      .filter(({ when }) => meets(when, answers))
+      .filter(({ when }) => meets(when, answers[when.question]))
       .map(({ label, percent }) => ({
         label,
         amountCents: wholeDollars((subtotal * percent) / 100),
@@ -150,11 +164,9 @@ export function restoreOptions(
       const kept = findEndorsements(carrier, quoted.endorsements).filter(
         (other) => !overlaps(other, endorsement),
       );
-      const repriced = price(
-        carrier,
-        form.answers,
-        [...kept, endorsement].map(({ id }) => id),
-      );
+      const repriced = price(carrier, form.answers, {
+        endorsements: [...kept, endorsement].map(({ id }) => id),
+      });
       const { result } = compareItem(itemId, current, repriced.cover);
       return {
         endorsementId: endorsement.id,

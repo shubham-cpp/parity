@@ -316,6 +316,9 @@ importers:
         specifier: workspace:*
         version: link:../coverage
     devDependencies:
+      '@parity/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       vite:
         specifier: 8.4.4
         version: 8.4.4(@types/node@24.19.5)

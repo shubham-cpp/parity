@@ -6,6 +6,7 @@ import {
   juniperStreetBakery,
   merge,
   quoteAll,
+  register,
   shared,
   type Carrier,
 } from './index.js';
@@ -54,7 +55,7 @@ const fourth: Carrier = {
   },
 };
 
-const four = [...carriers, fourth];
+const four = register([...carriers, fourth]);
 const { answers, currentPolicy } = juniperStreetBakery;
 
 it('adds its own question, and shares the ones others already ask', () => {

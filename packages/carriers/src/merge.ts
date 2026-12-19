@@ -5,8 +5,10 @@ import {
   meets,
   type Answer,
   type Answers,
+  type Condition,
   type Question,
 } from './questions.js';
+import { shared } from './shared-questions.js';
 
 export interface Form {
   questions: FormQuestion[];
@@ -23,71 +25,86 @@ export interface FormQuestion {
   neededBy: string[];
 }
 
+type AnswerTo = (id: string) => Answer | undefined;
+
+/** What a carrier may ask. `quote` declines owners for every carrier, so every carrier asks this. */
+export const questionsOf = (carrier: Carrier): readonly { ask: Question; when?: Condition }[] => [
+  { ask: shared.rents_premises },
+  ...carrier.questions,
+];
+
+/**
+ * The questions one carrier needs now. A follow-up counts only when this carrier also needs the
+ * question it follows, so what another carrier asks can never bring it up.
+ */
+export function neededQuestions(carrier: Carrier, answerTo: AnswerTo): Question[] {
+  const questions = questionsOf(carrier);
+  const isNeeded = (id: string): boolean => {
+    const entry = questions.find(({ ask }) => ask.id === id);
+    if (!entry?.when) return entry !== undefined;
+    return isNeeded(entry.when.question) && meets(entry.when, answerTo(entry.when.question));
+  };
+  return questions.map(({ ask }) => ask).filter(({ id }) => isNeeded(id));
+}
+
 /** One form for all carriers: each question once, and only the ones that apply so far. */
 export function merge(carriers: readonly Carrier[], given: Answers): Form {
-  // An answer can make another question apply, so repeat until nothing changes. Each pass settles at
-  // least one more question, so a form that needs more passes than questions has circular conditions.
-  const passes = 2 + carriers.flatMap(({ questions }) => questions).length;
-  let answers: Answers = {};
-  for (let pass = 0; pass < passes; pass++) {
-    const questions = questionsFor(carriers, answers);
-    const next = answersFor(carriers, questions, given);
-    if (isSame(answers, next)) return { questions, answers };
-    answers = next;
-  }
-  throw new Error('These carriers have questions whose conditions depend on each other');
-}
+  const all = carriers.flatMap(questionsOf);
+  const find = (id: string | undefined) => all.find(({ ask }) => ask.id === id)?.ask;
 
-/** The questions one carrier needs, given the answers so far. */
-export function relevantQuestions(carrier: Carrier, answers: Answers): Question[] {
-  return carrier.questions
-    .filter(({ when }) => !when || meets(when, answers))
-    .map(({ ask }) => ask);
-}
+  /** The more detailed question to ask instead of this one, if a carrier needs it now. */
+  const detailOf = (question: Question): Question | undefined => {
+    const detail = find(question.derivedFrom?.question);
+    // "How much stock?" cannot replace "Any stock?" when it is only asked after a yes to that.
+    if (!detail || dependsOn(detail.id, question.id)) return undefined;
+    const isNeeded = carriers.some((carrier) =>
+      neededQuestions(carrier, answerTo).some(({ id }) => id === detail.id),
+    );
+    return isNeeded ? detail : undefined;
+  };
 
-function questionsFor(carriers: readonly Carrier[], answers: Answers): FormQuestion[] {
-  const needs = carriers.flatMap((carrier) =>
-    relevantQuestions(carrier, answers).map((question) => ({ question, carrierId: carrier.id })),
-  );
-  const needed = new Map<string, Question>();
-  for (const { question } of needs) {
-    const other = needed.get(question.id);
-    if (other && JSON.stringify(other) !== JSON.stringify(question)) {
-      throw new Error(`Two carriers define the question "${question.id}" differently`);
+  /** Whether answering `id` can involve `target`. */
+  const dependsOn = (id: string, target: string): boolean => {
+    const reached = new Set([id]);
+    // A set also visits what is added during the loop.
+    for (const next of reached) {
+      for (const { ask, when } of all) {
+        if (ask.id !== next) continue;
+        if (when) reached.add(when.question);
+        if (ask.derivedFrom) reached.add(ask.derivedFrom.question);
+      }
     }
-    needed.set(question.id, question);
-  }
+    return reached.has(target);
+  };
+
+  const answerTo: AnswerTo = (id) => {
+    const question = find(id);
+    if (!question) return undefined;
+    if (question.derivedFrom && detailOf(question)) {
+      return derive(question.derivedFrom, answerTo(question.derivedFrom.question));
+    }
+    return isAnswerTo(question, given[id]) ? given[id] : undefined;
+  };
 
   const asked = new Map<string, FormQuestion>();
-  for (const { question, carrierId } of needs) {
-    // If another carrier needs the detailed version, ask that one instead.
-    const ask = needed.get(question.derivedFrom?.question ?? '') ?? question;
-    const entry = asked.get(ask.id) ?? { question: ask, neededBy: [] };
-    if (!entry.neededBy.includes(carrierId)) entry.neededBy.push(carrierId);
-    asked.set(ask.id, entry);
-  }
-  return [...asked.values()];
-}
-
-function answersFor(
-  carriers: readonly Carrier[],
-  questions: readonly FormQuestion[],
-  given: Answers,
-): Answers {
   const answers: Record<string, Answer> = {};
-  for (const { question } of questions) {
-    const answer = given[question.id];
-    if (isAnswerTo(question, answer)) answers[question.id] = answer;
+  for (const carrier of carriers) {
+    for (const question of neededQuestions(carrier, answerTo)) {
+      const ask = detailOf(question) ?? question;
+      const entry = asked.get(ask.id) ?? { question: ask, neededBy: [] };
+      if (!entry.neededBy.includes(carrier.id)) entry.neededBy.push(carrier.id);
+      asked.set(ask.id, entry);
+      for (const { id } of [question, ask]) {
+        const answer = answerTo(id);
+        if (answer !== undefined) answers[id] = answer;
+      }
+    }
   }
-  const asked = new Set(questions.map(({ question }) => question.id));
-  for (const { ask } of carriers.flatMap((carrier) => carrier.questions)) {
-    if (asked.has(ask.id) || !ask.derivedFrom) continue;
-    const answer = derive(ask.derivedFrom, answers);
-    if (answer !== undefined) answers[ask.id] = answer;
-  }
-  return answers;
+  return { questions: [...asked.values()], answers };
 }
 
-const isSame = (a: Answers, b: Answers) =>
-  Object.keys(a).length === Object.keys(b).length &&
-  Object.entries(a).every(([id, answer]) => b[id] === answer);
+/** The question on the form that answers this one: itself, or the detailed one asked instead. */
+export function askedFor({ questions }: Form, question: Question): Question {
+  const on = (id: string | undefined) => questions.find((each) => each.question.id === id);
+  return (on(question.id) ?? on(question.derivedFrom?.question))?.question ?? question;
+}

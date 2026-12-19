@@ -60,7 +60,11 @@ export const shared = {
     type: 'count',
   },
   employees: { id: 'employees', text: 'How many people work for the business?', type: 'count' },
-  rents_premises: { id: 'rents_premises', text: 'Are the premises rented?', type: 'yes_no' },
+  rents_premises: {
+    id: 'rents_premises',
+    text: 'Does the business rent all of its premises?',
+    type: 'yes_no',
+  },
   takes_cards: { id: 'takes_cards', text: 'Does the business take card payments?', type: 'yes_no' },
   sells_alcohol: { id: 'sells_alcohol', text: 'Is alcohol sold or served?', type: 'yes_no' },
   keeps_perishables: {

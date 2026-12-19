@@ -15,8 +15,13 @@ import {
 } from './index.js';
 import { carrierWith } from './test-carrier.js';
 
+/** Who needs each question, without the one that every carrier asks. */
 const asked = (form: Form) =>
-  Object.fromEntries(form.questions.map(({ question, neededBy }) => [question.id, neededBy]));
+  Object.fromEntries(
+    form.questions
+      .filter(({ question }) => question.id !== 'rents_premises')
+      .map(({ question, neededBy }) => [question.id, neededBy]),
+  );
 
 const simple = carrierWith({ id: 'simple', questions: [{ ask: shared.staff_drive }] });
 const detailed = carrierWith({ id: 'detailed', questions: [{ ask: shared.staff_trips_per_week }] });
@@ -35,8 +40,8 @@ describe('merge', () => {
     const form = merge(carriers, juniperStreetBakery.answers);
     const ids = form.questions.map(({ question }) => question.id);
     expect(new Set(ids).size).toBe(ids.length);
-    // Ten for each of Northgale and Ferrowick, eleven for Brindlemoor (no fryers, so no follow-up).
-    expect(form.questions.flatMap(({ neededBy }) => neededBy)).toHaveLength(10 + 10 + 11);
+    // Northgale, Brindlemoor (no fryers, so no follow-up) and Ferrowick, with the question all ask.
+    expect(form.questions.flatMap(({ neededBy }) => neededBy)).toHaveLength(10 + 12 + 11);
     expect(ids).toHaveLength(17);
     expect(asked(form)).toMatchObject({
       contents_value: ['northgale', 'brindlemoor', 'ferrowick'],
@@ -46,13 +51,6 @@ describe('merge', () => {
     expect(form.questions.every(({ question }) => form.answers[question.id] !== undefined)).toBe(
       true,
     );
-  });
-
-  it('refuses two different questions with one id', () => {
-    const other = { ...shared.employees, text: 'Something else?' };
-    const a = carrierWith({ id: 'a', questions: [{ ask: shared.employees }] });
-    const b = carrierWith({ id: 'b', questions: [{ ask: other }] });
-    expect(() => merge([a, b], {})).toThrow('"employees" differently');
   });
 });
 
@@ -76,10 +74,9 @@ describe('merge: conditional questions', () => {
   it('follows a chain, and drops the rest of it when the first answer changes', () => {
     const chain = carrierWith({
       questions: [
-        // Listed backwards, because order must not matter.
-        { ask: shared.refrigeration_contract, when: { question: 'fire_suppression', is: true } },
-        { ask: shared.fire_suppression, when: { question: 'deep_frying', is: true } },
         { ask: shared.deep_frying },
+        { ask: shared.fire_suppression, when: { question: 'deep_frying', is: true } },
+        { ask: shared.refrigeration_contract, when: { question: 'fire_suppression', is: true } },
       ],
     });
     const answers = { deep_frying: true, fire_suppression: true, refrigeration_contract: true };
@@ -87,16 +84,6 @@ describe('merge: conditional questions', () => {
     const changed = merge([chain], { ...answers, deep_frying: false });
     expect(Object.keys(asked(changed))).toEqual(['deep_frying']);
     expect(changed.answers).toEqual({ deep_frying: false });
-  });
-
-  it('reports circular conditions instead of looping', () => {
-    const circular = carrierWith({
-      questions: [
-        { ask: shared.staff_drive },
-        { ask: shared.staff_trips_per_week, when: { question: 'staff_drive', is: true } },
-      ],
-    });
-    expect(() => merge([circular], { staff_drive: true })).toThrow('depend on each other');
   });
 });
 
@@ -112,6 +99,14 @@ describe('merge: the same fact at two levels of detail', () => {
     expect(asked(merge(both, {}))).toEqual({ staff_trips_per_week: neededBy });
   });
 
+  it('lists a carrier once when it asks both versions itself', () => {
+    const both = carrierWith({
+      id: 'both',
+      questions: [{ ask: shared.staff_drive }, { ask: shared.staff_trips_per_week }],
+    });
+    expect(asked(merge([both], {}))).toEqual({ staff_trips_per_week: ['both'] });
+  });
+
   it.each([
     [0, false],
     [1, true],
@@ -119,6 +114,22 @@ describe('merge: the same fact at two levels of detail', () => {
   ])('works out from %i trips that staff driving is %s', (trips, drives) => {
     const { answers } = merge([simple, detailed], { staff_trips_per_week: trips });
     expect(answers).toEqual({ staff_trips_per_week: trips, staff_drive: drives });
+  });
+
+  it('recognises the same question in two copies of its definition', () => {
+    // The first carrier has the detailed question but does not need it; the second does.
+    const copy = structuredClone(shared.staff_trips_per_week);
+    const asksLater = carrierWith({
+      id: 'later',
+      questions: [
+        { ask: shared.takes_cards },
+        { ask: copy, when: { question: 'takes_cards', is: true } },
+      ],
+    });
+    expect(asked(merge([simple, asksLater, detailed], { takes_cards: false }))).toEqual({
+      staff_trips_per_week: ['simple', 'detailed'],
+      takes_cards: ['later'],
+    });
   });
 
   it('ignores an old simple answer once the detailed question is asked', () => {
@@ -161,7 +172,7 @@ describe('meets', () => {
     [{ question: 'q', below: 1 }, undefined, false],
     [{ question: 'q', below: 1 }, false, false],
   ])('%o with the answer %s: %s', (condition, answer, expected) => {
-    expect(meets(condition, answer === undefined ? {} : { q: answer })).toBe(expected);
+    expect(meets(condition, answer)).toBe(expected);
   });
 });
 
@@ -203,10 +214,12 @@ describe('businessFrom', () => {
 
   it('leaves out what was not answered', () => {
     expect(businessFrom({})).toEqual({});
-    expect(businessFrom({ business_type: 'office', employees: 0 })).toEqual({
-      sellsFood: false,
-      hasEmployees: false,
-    });
+    expect(businessFrom({ employees: 0 })).toEqual({ hasEmployees: false });
+  });
+
+  it('does not guess whether a shop sells food', () => {
+    expect(businessFrom({ business_type: 'shop' })).toEqual({});
+    expect(businessFrom({ business_type: 'cafe' })).toEqual({ sellsFood: true });
   });
 
   it('uses a detailed answer when no carrier asks the simple question', () => {
