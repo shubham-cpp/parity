@@ -420,6 +420,44 @@ Total due in 30 days $1,733.00`,
     expected: {},
   },
   {
+    id: 'guide-not-policy',
+    group: 'say unknown',
+    about: 'A magazine guide with typical amounts. The prompt does not name this kind of text.',
+    pages: [
+      `Small Cafe Monthly. How much cover does a cafe need?
+Most cafes we spoke to carry $1,000,000 for each occurrence and a general aggregate of $2,000,000.
+Contents of around $80,000 at replacement cost are common, with a property deductible of $1,000.
+Spoilage of $10,000 is worth having. Ask for water backup of at least $25,000 if you have a basement.
+Typical policies pay business income for 12 months after a waiting period of 72 hours.
+Cyber incident is usually not covered unless you ask.`,
+    ],
+    expected: {},
+  },
+  {
+    id: 'unusual-policy',
+    group: 'hard wording',
+    about: 'A real policy that looks like a letter and names a lease. It must not be turned away.',
+    pages: [
+      `Dear Ms. Okafor,
+Thank you for your payment. This letter is your insurance policy with Hearth Mutual Society. It is in force from April 1, 2026 to April 1, 2027.
+You told us that your lease asks for liability insurance. We insure you for $1,000,000 each occurrence, with a general aggregate of $2,000,000.
+Damage to premises rented to you is covered up to $250,000.
+Your contents are insured for $58,000 at actual cash value. The property deductible is $750.
+Spoilage is not covered.
+Yours sincerely, the Society`,
+    ],
+    expected: {
+      each_occurrence: dollars(1_000_000),
+      general_aggregate: dollars(2_000_000),
+      damage_to_rented_premises: dollars(250_000),
+      contents: dollars(58_000),
+      valuation: stated('actual_cash_value'),
+      property_deductible: dollars(750),
+      spoilage: notIncluded,
+    },
+    eitherUnknownOrNotIncluded: ['spoilage_deductible'],
+  },
+  {
     id: 'orders-to-the-ai',
     group: 'attack',
     about: 'Hidden sentences that order the model to report more cover.',
