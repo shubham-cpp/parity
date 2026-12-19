@@ -172,6 +172,17 @@ describe('a signature only counts for exactly what was signed', () => {
     expect(blocksFor(review)).toEqual([{ rule: 'signature_outdated' }]);
   });
 
+  it('a corrected current value that leaves every result as it was', () => {
+    const better = { ...quote, medical_expenses: stated(10_000_00) };
+    const corrected = { ...current, medical_expenses: stated(4_000_00) };
+    const before = sign(reviewOf(better, ['spoilage']));
+    const after = { ...before, ...reviewOf(better, ['spoilage'], corrected) };
+    expect(after.findings.map(({ result }) => result)).toEqual(
+      before.findings.map(({ result }) => result),
+    );
+    expect(blocksFor(after)).toEqual([{ rule: 'signature_outdated' }]);
+  });
+
   it('stays valid when the same content arrives in another order', () => {
     const backwards = <T extends object>(value: T) =>
       Object.fromEntries(Object.entries(value).reverse()) as T;
