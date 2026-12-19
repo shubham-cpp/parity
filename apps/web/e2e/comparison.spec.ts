@@ -32,7 +32,10 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
 }) => {
   const policy = await confirmedPolicy(page, 'juniper-street-bakery');
   await page.goto(policy);
-  await page.getByRole('link', { name: 'Answer the questions' }).click();
+  const next = page.getByRole('link', { name: 'Answer the questions' });
+  await next.hover();
+  await checkPage(page);
+  await next.click();
   await expect(
     page.getByRole('heading', { level: 1, name: 'One form for 3 carriers' }),
   ).toBeFocused();

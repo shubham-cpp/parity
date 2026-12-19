@@ -108,6 +108,7 @@ h1 {
 
 .cta:hover {
   background: var(--ink);
+  color: var(--surface); /* Ant Design's link colour would win otherwise, and be too dark here. */
 }
 
 .cta-note {
