@@ -1,0 +1,76 @@
+import { compare, itemIds, type Policy } from '@parity/coverage';
+import { describe, expect, it } from 'vitest';
+import { answersSchema, findingSchema, policySchema } from './index.js';
+
+const unknown = { status: 'unknown' };
+const blank = Object.fromEntries(itemIds.map((itemId) => [itemId, unknown]));
+const accepts = (itemId: string, value: unknown) =>
+  policySchema.safeParse({ ...blank, [itemId]: value }).success;
+
+describe('policySchema', () => {
+  it.each([
+    ['spoilage', 50_000_00],
+    ['property_deductible', 0],
+    ['business_income', 12],
+    ['valuation', 'replacement_cost'],
+    ['equipment_breakdown', true],
+  ])('accepts a stated %s of %s', (itemId, value) => {
+    expect(accepts(itemId, { status: 'stated', value })).toBe(true);
+  });
+
+  it.each([
+    ['spoilage', 0], // that is `not_included`
+    ['spoilage', -1],
+    ['spoilage', 10.5],
+    ['spoilage', '50000'],
+    ['property_deductible', -1],
+    ['business_income', 0],
+    ['valuation', 'market_value'],
+    ['valuation', 1],
+    ['equipment_breakdown', false], // that is `not_included`
+  ])('rejects a stated %s of %s', (itemId, value) => {
+    expect(accepts(itemId, { status: 'stated', value })).toBe(false);
+  });
+
+  it('keeps unknown and not included apart, and lets neither carry a value', () => {
+    expect(policySchema.parse({ ...blank, cyber: { status: 'not_included' } }).cyber).toEqual({
+      status: 'not_included',
+    });
+    expect(accepts('cyber', { status: 'unknown', value: 1 })).toBe(false);
+    expect(accepts('cyber', { status: 'stated' })).toBe(false);
+  });
+
+  it('rejects a policy with an item missing or an item it does not know', () => {
+    const { cyber: _, ...rest } = blank;
+    expect(policySchema.safeParse(rest).success).toBe(false);
+    expect(accepts('earthquake', unknown)).toBe(false);
+  });
+});
+
+describe('findingSchema', () => {
+  const policy = policySchema.parse(blank) satisfies Policy;
+  const findings = compare(policy, policy, {});
+
+  it('accepts what compare returns, unchanged', () => {
+    for (const finding of findings) expect(findingSchema.parse(finding)).toEqual(finding);
+  });
+
+  it('rejects a value that belongs to another item', () => {
+    const quote = { status: 'stated', value: 'replacement_cost' };
+    const finding = { ...findings[0], itemId: 'spoilage', quote };
+    expect(findingSchema.safeParse(finding).success).toBe(false);
+  });
+});
+
+describe('answersSchema', () => {
+  it.each<[unknown, boolean]>([
+    [{ takes_cards: true, annual_sales: 620_000_00, business_type: 'bakery' }, true],
+    [{}, true],
+    [{ annual_sales: 10.5 }, false],
+    [{ annual_sales: -1 }, false],
+    [{ annual_sales: null }, false],
+    [[], false],
+  ])('%j: %s', (answers, expected) => {
+    expect(answersSchema.safeParse(answers).success).toBe(expected);
+  });
+});

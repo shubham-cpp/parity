@@ -1,0 +1,57 @@
+import {
+  catalogue,
+  itemIds,
+  materialities,
+  results,
+  type CoverageItem,
+  type Finding,
+  type ItemId,
+  type Policy,
+  type Value,
+} from '@parity/coverage';
+import { z } from 'zod';
+
+function statedSchema(item: CoverageItem): z.ZodType {
+  switch (item.type) {
+    case 'money':
+      // A limit of nothing is `not_included`. A deductible of nothing is a real, stated value.
+      return item.better === 'lower' ? z.int().nonnegative() : z.int().positive();
+    case 'months':
+      return z.int().positive();
+    case 'choice':
+      return z.enum(item.worstToBest.map(({ value }) => value));
+    case 'included':
+      return z.literal(true);
+  }
+}
+
+// The catalogue decides both the type and the schema; the cast is where the two are joined.
+const valueSchema = <I extends ItemId>(itemId: I) =>
+  z.discriminatedUnion('status', [
+    z.strictObject({ status: z.literal('stated'), value: statedSchema(catalogue[itemId]) }),
+    z.strictObject({ status: z.literal('not_included') }),
+    z.strictObject({ status: z.literal('unknown') }),
+  ]) as unknown as z.ZodType<Value<I>>;
+
+/** A value for every catalogue item. A missing item is an error, not `not_included`. */
+export const policySchema = z.strictObject(
+  Object.fromEntries(itemIds.map((itemId) => [itemId, valueSchema(itemId)])) as unknown as {
+    [I in ItemId]: z.ZodType<Value<I>>;
+  },
+) satisfies z.ZodType<Policy>;
+
+const findingSchemas = itemIds.map((itemId) =>
+  z.object({
+    itemId: z.literal(itemId),
+    result: z.enum(results),
+    materiality: z.enum(materialities),
+    reason: z.string(),
+    current: valueSchema(itemId),
+    quote: valueSchema(itemId),
+  }),
+);
+
+export const findingSchema = z.discriminatedUnion(
+  'itemId',
+  findingSchemas as [(typeof findingSchemas)[number], ...typeof findingSchemas],
+) satisfies z.ZodType<Finding>;

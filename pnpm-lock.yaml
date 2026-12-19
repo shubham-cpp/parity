@@ -333,6 +333,15 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(jsdom@31.3.0(@noble/hashes@1.8.2))(vite@8.4.4(@types/node@24.19.5))
 
+  packages/coverage:
+    devDependencies:
+      vite:
+        specifier: 8.4.4
+        version: 8.4.4(@types/node@24.19.5)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@24.19.5)(jsdom@31.3.0(@noble/hashes@1.8.2))(vite@8.4.4(@types/node@24.19.5))
+
   packages/ui:
     dependencies:
       '@ant-design/icons':
