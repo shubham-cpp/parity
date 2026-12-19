@@ -1,7 +1,7 @@
 import { healthSchema } from '@parity/contracts';
 import request from 'supertest';
 import { describe, expect, it, type TestContext } from 'vitest';
-import { createApp } from '../src/app.js';
+import { startTestApi } from './api.js';
 import { TestMongod } from './mongod.js';
 
 const up = { status: 'ok', database: 'up' };
@@ -14,9 +14,8 @@ async function createMongod({ onTestFinished }: TestContext) {
 }
 
 async function startApi(mongod: TestMongod, { onTestFinished }: TestContext) {
-  const app = await createApp({ PORT: 0, MONGODB_URI: mongod.uri });
+  const app = await startTestApi(mongod.uri);
   onTestFinished(() => app.close());
-  await app.listen(0, '127.0.0.1');
 
   return async function expectHealth(status: number, body: object) {
     const startedAt = Date.now();

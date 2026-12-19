@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+  /** Set by Vercel, which leaves the Swagger page's assets out of its build. */
+  VERCEL: z.string().optional(),
   MONGODB_URI: z
     .string('is required')
     .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),

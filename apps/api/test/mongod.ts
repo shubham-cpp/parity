@@ -1,9 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
 
 export async function freePort(): Promise<number> {
   const server = createServer().listen(0, '127.0.0.1');
@@ -24,7 +23,10 @@ export class TestMongod {
   ) {}
 
   static async create(): Promise<TestMongod> {
-    return new TestMongod(await freePort(), await mkdtemp(join(tmpdir(), 'parity-mongod-')));
+    // Not the system's temporary folder: that is often a small RAM disk, and mongod needs space.
+    const parent = resolve(import.meta.dirname, '../.data');
+    await mkdir(parent, { recursive: true });
+    return new TestMongod(await freePort(), await mkdtemp(`${parent}/test-`));
   }
 
   get uri(): string {
@@ -35,13 +37,13 @@ export class TestMongod {
     const args = ['--dbpath', this.dataDir, '--port', String(this.port), '--bind_ip', '127.0.0.1'];
     const child = spawn('mongod', args, { stdio: ['ignore', 'pipe', 'inherit'] });
     this.process = child;
-    await new Promise<void>((resolve, reject) => {
+    await new Promise<void>((ready, reject) => {
       child.once('error', reject);
-      child.once('exit', (code) => {
-        reject(new Error(`mongod exited early with code ${code ?? 'none'}`));
+      child.once('exit', (code, signal) => {
+        reject(new Error(`mongod exited early (${code ?? signal ?? 'unknown'})`));
       });
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-        if (chunk.includes('Waiting for connections')) resolve();
+        if (chunk.includes('Waiting for connections')) ready();
       });
     });
   }
@@ -58,7 +60,8 @@ export class TestMongod {
   async stop(): Promise<void> {
     const child = this.process;
     this.process = undefined;
-    if (child?.exitCode === null) {
+    // A process killed by a signal has a signalCode and no exitCode.
+    if (child?.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM');
       await once(child, 'exit');
     }

@@ -5,8 +5,9 @@ import { apiErrorSchema } from '@parity/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { configureApp, createApp } from '../src/app.js';
+import { configureApp } from '../src/configure-app.js';
 import { ZodPipe } from '../src/http/zod.pipe.js';
+import { startTestApi } from './api.js';
 import { freePort } from './mongod.js';
 
 const bodySchema = z.object({ address: z.object({ zip: z.string() }) });
@@ -32,7 +33,7 @@ describe('requests and errors', () => {
 
   beforeAll(async () => {
     app = await NestFactory.create<NestExpressApplication>(ProbeModule);
-    configureApp(app);
+    configureApp(app, { PORT: 0, MONGODB_URI: 'mongodb://unused' });
     await app.init();
   });
 
@@ -87,12 +88,8 @@ describe('requests and errors', () => {
 
 describe('API documentation', () => {
   it('describes the health endpoint', async () => {
-    const app = await createApp({
-      PORT: 0,
-      MONGODB_URI: `mongodb://127.0.0.1:${await freePort()}/none`,
-    });
+    const app = await startTestApi(`mongodb://127.0.0.1:${await freePort()}/none`);
     try {
-      await app.init();
       const response = await request(app.getHttpServer()).get('/api/v1/docs-json');
       expect(response.status).toBe(200);
       const { paths } = response.body as { paths: Record<string, unknown> };

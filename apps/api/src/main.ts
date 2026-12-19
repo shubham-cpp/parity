@@ -1,9 +1,14 @@
-import { createApp } from './app.js';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { AppModule } from './app.module.js';
+import { configureApp } from './configure-app.js';
 import { loadEnv } from './env.js';
 
+// Vercel looks for a file named main, app, index or server that imports Nest. Keep this the only one.
 async function bootstrap() {
   const env = loadEnv(process.env);
-  const app = await createApp(env);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.register(env));
+  configureApp(app, env);
   app.enableShutdownHooks();
   await app.listen(env.PORT);
 }
