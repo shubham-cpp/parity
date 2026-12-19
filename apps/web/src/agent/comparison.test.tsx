@@ -240,21 +240,29 @@ describe('the form', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
     expect(calls(), 'the second waits for the first').toBe(before + 1);
 
-    const seen: boolean[] = [];
-    const watcher = new MutationObserver(() => {
-      seen.push(screen.queryByRole('radiogroup', { name: suppression }) !== null);
-    });
-    watcher.observe(document.body, { childList: true, subtree: true, characterData: true });
+    // The second reply is held back, so that the page has time to show the late first one.
+    let finishSecond = () => {};
+    fetchMock.mockImplementationOnce(
+      (_, init) =>
+        new Promise((resolve) => {
+          finishSecond = () => {
+            resolve(save(init as RequestInit));
+          };
+        }),
+    );
     finishFirst();
     await waitFor(() => {
-      expect(saved).toEqual([
-        { answers: { deep_frying: true } },
-        { answers: { deep_frying: false, employees: 8 } },
-      ]);
+      expect(calls()).toBe(before + 2);
     });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('radiogroup', { name: suppression })).toBeNull();
+
+    finishSecond();
     await screen.findByText('Saved');
-    watcher.disconnect();
-    expect(seen, 'the late reply must not bring its question').not.toContain(true);
+    expect(saved).toEqual([
+      { answers: { deep_frying: true } },
+      { answers: { deep_frying: false, employees: 8 } },
+    ]);
     expect((count as HTMLInputElement).value).toBe('8');
   });
 
@@ -291,13 +299,25 @@ describe('the form', () => {
   });
 
   it('saves the last words before it shows the quotes', async () => {
-    const { saved } = formServer(carriers);
+    const { saved, save } = formServer(carriers);
     const router = open('/policies/p1/questions');
     const pays = await screen.findByRole('textbox', {
       name: 'What does the client pay now for a year?',
     });
     fireEvent.change(pays, { target: { value: '$3,476' } });
+    let finish = () => {};
+    fetchMock.mockImplementationOnce(
+      (_, init) =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve(save(init as RequestInit));
+          };
+        }),
+    );
     await act(() => router.navigate('/policies/p1/quotes'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(fetchMock.mock.lastCall?.[1]?.method, 'the quotes wait').toBe('PATCH');
+    finish();
     await screen.findByRole('heading', { name: 'Dogwood' });
     expect(saved).toEqual([{ currentPremiumCents: 3_476_00 }]);
     const order = fetchMock.mock.calls.map(([url, init]) => init?.method ?? url);
