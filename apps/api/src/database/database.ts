@@ -1,36 +1,53 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { ConnectionStates, type Connection } from 'mongoose';
+import { attachDatabasePool } from '@vercel/functions';
+import { ConnectionStates, type Connection, type ConnectOptions, type mongo } from 'mongoose';
 import { ENV, type Env } from '../env.js';
-import { connectOptions } from './database.module.js';
 
-const CHECK_TIMEOUT_MS = 5_000;
+/** One small pool per process. Vercel reuses the process, and so the pool, between requests. */
+export const connectOptions = {
+  maxPoolSize: 5,
+  // Vercel keeps a function running this long after a request, to close its idle connections.
+  maxIdleTimeMS: 5_000,
+  serverSelectionTimeoutMS: 3_000,
+  connectTimeoutMS: 3_000,
+} satisfies ConnectOptions;
+
+const READY_TIMEOUT_MS = 5_000;
+
+const logger = new Logger('Database');
+
+/** Nobody awaits the first attempt, and an unhandled rejection would end the process. */
+export function onFirstConnection(connection: Connection): void {
+  closeIdleBeforeSuspend(connection);
+  connection.asPromise().catch((error: unknown) => {
+    logger.warn(`Database connection failed: ${messageOf(error)}`);
+  });
+}
 
 @Injectable()
 export class Database {
-  private readonly logger = new Logger(Database.name);
-
   constructor(
     @InjectConnection() private readonly connection: Connection,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  /** Asks MongoDB for a reply. Always settles within `CHECK_TIMEOUT_MS`. */
-  async isUp(): Promise<boolean> {
+  /**
+   * Await this before using a model. It resolves once MongoDB replies, after reconnecting if
+   * needed, and otherwise fails the request with a 503 within `READY_TIMEOUT_MS`.
+   */
+  async ready(): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(new Error(`No reply within ${CHECK_TIMEOUT_MS} ms`));
-      }, CHECK_TIMEOUT_MS);
+        reject(new Error(`No reply within ${READY_TIMEOUT_MS} ms`));
+      }, READY_TIMEOUT_MS);
     });
     try {
       await Promise.race([this.ping(), timeout]);
-      return true;
     } catch (error) {
-      this.logger.warn(
-        `Database check failed: ${error instanceof Error ? error.message : 'unknown'}`,
-      );
-      return false;
+      logger.warn(`Database is not ready: ${messageOf(error)}`);
+      throw new ServiceUnavailableException();
     } finally {
       clearTimeout(timer);
     }
@@ -44,8 +61,21 @@ export class Database {
       connection.openUri(this.env.MONGODB_URI, connectOptions).catch(() => {
         // Reported by asPromise() below.
       });
+      closeIdleBeforeSuspend(connection);
     }
     await connection.asPromise();
     await connection.db?.command({ ping: 1 });
   }
+}
+
+/** Call after every open, because each one makes a new client. Does nothing outside Vercel. */
+function closeIdleBeforeSuspend(connection: Connection): void {
+  // There is no client when the connection string is malformed.
+  const client = connection.getClient() as mongo.MongoClient | undefined;
+  if (client) attachDatabasePool(client);
+}
+
+/** Only the message: the full error can hold connection details. */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : 'unknown error';
 }

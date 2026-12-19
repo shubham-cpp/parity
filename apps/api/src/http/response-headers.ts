@@ -8,5 +8,6 @@ export function responseHeaders(_request: Request, response: Response, next: Nex
   response.setHeader(REQUEST_ID_HEADER, randomUUID());
   // The web project proxies this API, and Vercel's CDN caches proxied responses that allow it.
   response.setHeader('Cache-Control', 'no-store');
+  response.setHeader('X-Content-Type-Options', 'nosniff');
   next();
 }

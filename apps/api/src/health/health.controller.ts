@@ -14,10 +14,12 @@ export class HealthController {
   @ApiOkResponse({ schema: openApiSchema(healthSchema) })
   @ApiServiceUnavailableResponse({ schema: openApiSchema(healthSchema) })
   async check(@Res({ passthrough: true }) response: Response): Promise<Health> {
-    if (await this.database.isUp()) {
+    try {
+      await this.database.ready();
       return { status: 'ok', database: 'up' };
+    } catch {
+      response.status(HttpStatus.SERVICE_UNAVAILABLE);
+      return { status: 'unavailable', database: 'down' };
     }
-    response.status(HttpStatus.SERVICE_UNAVAILABLE);
-    return { status: 'unavailable', database: 'down' };
   }
 }

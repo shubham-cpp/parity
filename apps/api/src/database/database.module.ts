@@ -1,30 +1,24 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import type { ConnectOptions } from 'mongoose';
-import { ENV, type Env } from '../env.js';
-import { Database } from './database.js';
+import type { Env } from '../env.js';
+import { connectOptions, Database, onFirstConnection } from './database.js';
 
-/** One small pool per process. Vercel reuses the process, and so the pool, between requests. */
-export const connectOptions: ConnectOptions = {
-  maxPoolSize: 5,
-  maxIdleTimeMS: 60_000,
-  serverSelectionTimeoutMS: 3_000,
-  connectTimeoutMS: 3_000,
-};
-
+/** Global, so any feature can inject `Database` and register its own models. */
 @Module({})
 export class DatabaseModule {
   static register(env: Env): DynamicModule {
     return {
       module: DatabaseModule,
+      global: true,
       imports: [
         MongooseModule.forRoot(env.MONGODB_URI, {
           ...connectOptions,
           // Start serving even when the database is down, so health can report it.
           lazyConnection: true,
+          onConnectionCreate: onFirstConnection,
         }),
       ],
-      providers: [{ provide: ENV, useValue: env }, Database],
+      providers: [Database],
       exports: [Database],
     };
   }

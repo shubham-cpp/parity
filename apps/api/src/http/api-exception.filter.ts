@@ -19,7 +19,10 @@ export class ApiExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
     const requestId = String(response.getHeader(REQUEST_ID_HEADER));
-    const status = statusOf(exception);
+    // Nest has already turned Express's own errors (malformed JSON or address, body too large) into
+    // HttpExceptions. Any other error is ours or an upstream service's, whatever `status` it carries.
+    const status: number =
+      exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     const isServerError = status >= 500;
 
     if (isServerError) {
@@ -36,10 +39,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const body: ApiError = {
       error: {
         code: HttpStatus[status] ?? 'ERROR',
-        message:
-          !isServerError && exception instanceof Error
-            ? exception.message
-            : 'Something went wrong on our side',
+        message: messageFor(status, exception),
         requestId,
         ...(exception instanceof InvalidRequestException && { issues: exception.issues }),
       },
@@ -48,16 +48,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
   }
 }
 
-function statusOf(exception: unknown): number {
-  if (exception instanceof HttpException) {
-    return exception.getStatus();
-  }
-  // Express body parsing fails with plain errors that carry a 4xx status.
-  if (exception instanceof Error && 'status' in exception) {
-    const { status } = exception;
-    if (typeof status === 'number' && status >= 400 && status < 500) {
-      return status;
-    }
-  }
-  return HttpStatus.INTERNAL_SERVER_ERROR;
+function messageFor(status: number, exception: unknown): string {
+  if (status < 500 && exception instanceof HttpException) return exception.message;
+  return status === 503
+    ? 'The service is not available right now. Please try again shortly.'
+    : 'Something went wrong on our side';
 }

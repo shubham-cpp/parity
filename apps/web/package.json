@@ -8,7 +8,6 @@
   },
   "scripts": {
     "build": "vite build",
-    "dev": "vite",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
