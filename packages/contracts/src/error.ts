@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-/** The body of every failed API request. `requestId` matches the `X-Request-Id` header. */
+/**
+ * The body of a failed request under `/api/v1`. Only the health check differs: its 503 carries a
+ * `Health` body. `requestId` matches the `X-Request-Id` header.
+ */
 export const apiErrorSchema = z.object({
   error: z.object({
     code: z.string(),
