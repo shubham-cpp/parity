@@ -1,7 +1,7 @@
 import { Controller, Get, Inject, Module } from '@nestjs/common';
-import { getModelToken, InjectModel, MongooseModule } from '@nestjs/mongoose';
+import { getConnectionToken, getModelToken, InjectModel, MongooseModule } from '@nestjs/mongoose';
 import { apiErrorSchema } from '@parity/contracts';
-import { Schema, type Model } from 'mongoose';
+import { Schema, type Connection, type Model } from 'mongoose';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { Database } from '../src/database/database.js';
@@ -88,15 +88,20 @@ it('waits for a slow first connection and for slow indexes, one after the other'
 }) => {
   const mongod = await TestMongod.create();
   onTestFinished(() => mongod.destroy());
+  await mongod.start();
   const app = await startTestApi(mongod.uri, {}, [NotesModule]);
   onTestFinished(() => app.close());
   vi.spyOn(app.get<Model<unknown>>(getModelToken('Note')), 'createIndexes').mockImplementation(
     () => new Promise((resolve) => setTimeout(resolve, 4_500)),
   );
-  // The database answers only after 1.5 seconds, so both together take longer than either may.
-  const starting = new Promise((resolve) => setTimeout(resolve, 1_500)).then(() => mongod.start());
+  // Delayed here, not by starting MongoDB late: a busy computer can take seconds to start it.
+  const connection = app.get<Connection>(getConnectionToken());
+  const connected = connection.asPromise();
+  vi.spyOn(connection, 'asPromise').mockImplementation(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    return connected;
+  });
   const response = await request(app.getHttpServer()).get('/api/v1/notes');
-  await starting;
   expect(response.status).toBe(200);
 }, 20_000);
 
