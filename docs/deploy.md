@@ -38,7 +38,7 @@ Import the repository in Vercel and set:
 Everything else comes from `apps/api/vercel.json` and `apps/api/tsconfig.json`. Vercel compiles the API itself and
 ignores options that a `tsconfig.json` inherits, so that file repeats the ones it needs. Check
 `https://<api-project>.vercel.app/api/v1/health`: it should answer
-`{"status":"ok","database":"up"}`.
+`{"status":"ok","database":"up"}`. After step 5 this works only through the web project's address.
 
 Optional variables:
 
@@ -90,11 +90,11 @@ document itself is at `/api/v1/docs-json`.
 
 Import the same repository again and set:
 
-| Setting               | Value                                                                       |
-| --------------------- | --------------------------------------------------------------------------- |
-| Root Directory        | `apps/web`                                                                  |
-| Environment variables | `API_ORIGIN`, e.g. `https://<api-project>.vercel.app`, and the Corepack one |
-| Optional              | `SOURCE_URL`, the `https` address of the public code                        |
+| Setting               | Value                                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Root Directory        | `apps/web`                                                                                                        |
+| Environment variables | `API_ORIGIN`, e.g. `https://<api-project>.vercel.app`, `ORIGIN_SECRET` (secret, see step 5), and the Corepack one |
+| Optional              | `SOURCE_URL`, the `https` address of the public code                                                              |
 
 `apps/web/vercel.ts` reads `API_ORIGIN` when the project builds, so redeploy after changing it. The
 build stops if it is missing. Use the API's production address: preview addresses are behind Vercel's
@@ -117,6 +117,43 @@ browser tests run under the same policy and fail if the page breaks it.
 - The first deployment of a new project goes to production, so add the variables before deploying.
 - A project name that is taken gets a suffix in its address. Copy the API's real address from its project page before
   setting `API_ORIGIN`.
+
+## 5. Protection against abuse and cost
+
+**On the Hobby plan without a payment card there is nothing to charge.** When a project goes over a monthly
+allowance, Vercel pauses it instead, usually for 30 days. So the risk is a demo that is offline, and these
+settings make that unlikely.
+
+| Project | Where in Vercel                  | Setting                                                                           |
+| ------- | -------------------------------- | --------------------------------------------------------------------------------- |
+| Web     | Firewall → Rules                 | Path starts with `/`: at most 200 requests in 60 seconds per IP address, then 429 |
+| Web     | Firewall → Bot Management        | AI Crawlers: Deny                                                                 |
+| API     | Firewall → Rules                 | Header `x-origin-secret` does not equal the secret: Deny                          |
+| API     | Settings → Functions → Advanced  | Max duration 90 seconds instead of 300. Reading a policy may take 75              |
+| Both    | Settings → Deployment Protection | Standard Protection (the default): only the production address is public          |
+
+Firewall changes are live only after Review Changes → Publish. Refused requests do not count towards the allowance.
+
+**The secret.** Without it, anyone could call the API project directly and go around the limit on the web project.
+Make it with `openssl rand -hex 32`, set it as `ORIGIN_SECRET` on the web project for Production and Preview,
+deploy, and only then publish the rule on the API project. `vercel.ts` adds it to each forwarded call and
+replaces whatever a visitor sends under that name. To change it, switch the rule to Log first, so that the
+site keeps working until the new value is deployed.
+
+**The limit.** The main path on two devices takes about 130 requests. The browser tests make more than 200 a minute, so
+a full run against the live site is refused. Run a few tests at a time.
+
+**The allowances per month** (Hobby, December 2026): 1 million requests, 1 million function calls, 100 GB sent to visitors, 4
+hours of active processor time and 360 GB-hours of memory. They are shared by all projects of the account. The Usage
+page shows them.
+
+**During an attack:** Firewall → Rules → Enable Attack Mode, on the web project. Every visitor then gets a short browser check.
+Never add a system bypass rule: it switches off Vercel's own protection.
+
+**Before moving to Pro,** which charges for use above the plan: under Billing → Spend Management, set an amount and switch
+on "Pause production deployments". Without that switch the amount only sends a message.
+
+**Not covered:** one person can still use up the 240 new demos an hour, and others then have to wait for the next hour.
 
 To reproduce a Vercel build locally, link the project and run `pnpm dlx vercel build`.
 

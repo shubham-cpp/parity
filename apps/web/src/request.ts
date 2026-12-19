@@ -36,7 +36,10 @@ export async function send(
       ...init,
       signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     });
-    body = await response.json();
+    // The host's own limit answers in plain text, before the request reaches the API.
+    const limited =
+      response.status === 429 && !response.headers.get('Content-Type')?.includes('json');
+    body = limited ? undefined : await response.json();
   } catch {
     throw new RequestError(0, 'Parity could not be reached. Check your connection and try again.');
   }
@@ -45,7 +48,10 @@ export async function send(
   const { error } = (body ?? {}) as { error?: Partial<ApiError['error']> };
   throw new RequestError(
     response.status,
-    error?.message ?? 'Parity is not available right now.',
+    error?.message ??
+      (response.status === 429
+        ? 'Too many requests in a short time. Wait a minute and try again.'
+        : 'Parity is not available right now.'),
     error?.code,
   );
 }
