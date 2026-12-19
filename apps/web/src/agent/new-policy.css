@@ -1,0 +1,71 @@
+/* Choosing a policy */
+
+.samples {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--ink);
+}
+
+.samples li {
+  display: grid;
+  gap: 0.5rem 1.5rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.samples h3 {
+  font-size: 1.0625rem;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+
+.sample-insurer,
+.sample-about {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.sample-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.samples .sample-error {
+  margin-top: 0;
+}
+
+@media (min-width: 48rem) {
+  .samples li {
+    grid-template-columns: 14rem 1fr auto;
+    align-items: center;
+  }
+
+  .sample-error {
+    grid-column: 1 / -1;
+  }
+}
+
+.upload {
+  max-width: 46rem;
+  padding-block: clamp(2rem, 5vw, 3rem);
+}
+
+/* Stays in view, however far down the list the agent chose a policy. */
+.reading:not(:empty) {
+  position: sticky;
+  bottom: 1rem;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.75rem 1.25rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.upload p:not(.field-error) {
+  margin-block: 0.5rem 1.25rem;
+  color: var(--muted);
+}

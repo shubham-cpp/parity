@@ -1,4 +1,10 @@
 import './agent.css';
+import './new-policy.css';
+import './policy.css';
+import './questions.css';
+import './quotes.css';
+import './review.css';
+import './offer-page.css';
 import { App } from 'antd';
 import { Outlet } from 'react-router';
 

@@ -14,8 +14,8 @@ with how much thinking? A run takes about a minute and costs about a cent.
 It needs `OPENROUTER_API_KEY` in `.env.local`. It sends exactly the request that the app sends; only the
 effort can differ.
 
-Every run is kept as one file in `packages/evals/results`, with the untouched answers, times, tokens,
-cost and retries. Each command also writes `packages/evals/report/index.html`: one page with the pass
+Every run is saved as one file in `packages/evals/results`, with the untouched answers, times, tokens,
+cost and retries. The repo keeps the runs that the table below comes from. Each command also writes `packages/evals/report/index.html`: one page with the pass
 marks, charts of mistakes, time, cost and thinking, and every case and mistake. It opens without a server.
 
 ## What is tested
@@ -63,6 +63,6 @@ Mistral. It accepts medium, which thinks about as much as low.
 - We wrote the cases, so a pass does not predict the score on real policies.
 - If the prompt is changed to pass a case, that case no longer shows how the model does on new text. Add
   a fresh one.
-- A changed case or prompt makes its older answers "out of date". They are kept, but left out. Run that
-  case again with `--only`.
+- A changed case or prompt makes its older answers "out of date", and the comparison leaves them
+  out. Run that case again with `--only`, and delete a run once nothing in it counts any more.
 - The pages are text. Reading the PDF itself is our code, not the model.

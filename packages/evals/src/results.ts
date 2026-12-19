@@ -29,7 +29,7 @@ export type SavedRun = z.infer<typeof runSchema>;
 
 const folder = new URL('../results/', import.meta.url);
 
-/** One file for each run, so that nothing recorded is ever lost. */
+/** One file for each run, so that no run replaces another. */
 export function saveRun(run: SavedRun): void {
   const name = `${run.model}_${run.ranAt}`.replace(/[^\w.-]+/g, '-');
   writeFileSync(new URL(`${name}.json`, folder), `${JSON.stringify(run, null, 2)}\n`);

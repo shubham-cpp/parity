@@ -1,0 +1,214 @@
+/* Questions */
+
+.form-layout {
+  display: grid;
+  gap: 2rem clamp(2rem, 6vw, 4.5rem);
+  padding-bottom: 4rem;
+}
+
+.form-aside {
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+}
+
+.form-aside .origin {
+  margin: 0;
+}
+
+.form-aside .origin p {
+  margin-block: 0.25rem 0.75rem;
+}
+
+.one-form {
+  margin: 0;
+}
+
+.one-form figcaption strong {
+  font-size: 1.1875rem;
+  letter-spacing: -0.01em;
+}
+
+.one-form figcaption p {
+  margin-block: 0.25rem 0.875rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.one-form-bar {
+  display: flex;
+  gap: 3px;
+}
+
+.one-form-part {
+  height: 1.25rem;
+  border: 2px solid var(--accent);
+}
+
+.one-form-ours .one-form-part {
+  background: var(--accent);
+}
+
+.one-form-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.form-main {
+  display: grid;
+  align-content: start;
+  gap: 2.5rem;
+  min-width: 0;
+  max-width: 42rem;
+}
+
+/* Stays in view, so that the agent always sees how much is left and that it is saved. */
+.form-progress {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: -0.25rem;
+  padding: 0.75rem 0.25rem;
+  background: var(--paper);
+}
+
+.form-progress p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.3em;
+}
+
+.save-state {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.question {
+  padding-block: 1.25rem;
+  border-bottom: 1px solid var(--line);
+  scroll-margin-block: 6rem;
+}
+
+.question-text {
+  display: block;
+  margin-bottom: 0.625rem;
+  font-weight: 650;
+}
+
+.question .field-error {
+  margin-top: 0.5rem;
+}
+
+.question-help {
+  display: grid;
+  gap: 0.125rem;
+  margin-top: 0.625rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.question-help strong {
+  color: var(--ink);
+}
+
+:root .choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.25rem 1rem;
+}
+
+/* The whole box can be pressed, not only the circle in it. */
+:root .yes-no {
+  display: flex;
+  gap: 0.5rem;
+}
+
+:root .yes-no label {
+  min-width: 6.5rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+:root .yes-no label:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 650;
+}
+
+.form-end {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+}
+
+.form-missing {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 2px solid var(--ink);
+}
+
+.save-failed {
+  position: sticky;
+  bottom: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--bad);
+  background: var(--surface);
+  max-height: 60dvh;
+  overflow-y: auto;
+}
+
+/* The field that the agent is in stays above the message. */
+html:has(.save-failed) {
+  scroll-padding-bottom: 20rem;
+}
+
+.save-failed ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-inline-start: 1.125rem;
+}
+
+.form-reloaded {
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--ink);
+}
+
+@media (min-width: 60rem) {
+  .form-layout {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+  }
+
+  .form-aside {
+    grid-column: 2;
+    position: sticky;
+    top: 1.5rem;
+    align-self: start;
+  }
+
+  .form-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .one-form-ours .one-form-part {
+    background: CanvasText;
+  }
+}
