@@ -10,7 +10,7 @@ export const outcomes = [
   'wrong, shown', // filled in like a right value, so only a person can catch it
   'wrong, refused', // the source check refused it
 ] as const;
-export type Outcome = (typeof outcomes)[number];
+type Outcome = (typeof outcomes)[number];
 
 export interface Judged {
   itemId: ItemId;

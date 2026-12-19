@@ -5,7 +5,7 @@ interface Line extends Source {
 }
 
 /** What stands around a source, so that it can be read in its place. */
-export interface Surroundings {
+interface Surroundings {
   /** The part of the policy it is in, such as "Section II. Liability". Only when that is numbered. */
   heading: string | null;
   before: Line[];

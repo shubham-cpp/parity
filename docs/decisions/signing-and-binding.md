@@ -53,6 +53,11 @@ each one conditional update of one document. Signing raises the revision, so an 
 show the signature yet cannot throw it away. If 20 requests bind at the same moment, one matches and the
 others return its policy number.
 
+**An offer from an older release is not guessed at.** Each stored offer has the number of its format
+(`OFFER_FORMAT`). A release that can no longer read, sign or bind the offers stored before it must raise that
+number. The client's link to such an offer then works no more, and the agent can only take it back and send it
+again. Nothing is converted, because the client answers exactly what they were shown.
+
 ## What the client signs for
 
 The sentence to agree to covers two things: each item that they accepted, if there are any, and the number
@@ -71,6 +76,9 @@ offers were out in between. The agent has two ways forward:
 - Change something that the client reads. Another reason is enough, even with the same price and coverage.
 - Write the client an answer, for example when they changed their mind on the phone. It goes out with the
   offer, and the same answer does not work twice.
+
+This holds for every carrier: the agent can answer on any quote, and the next offer carries the answer and the
+last refusal, whichever carrier that was about.
 
 The new offer tells the client that they sent the last one back, with their note, and how each item they
 refused stands now. Nobody checks whether a new reason or answer is a good one, but the client sees it next

@@ -64,15 +64,16 @@ progress.
 | **read**   | Otherwise                                                                                                              | The value is filled in but not confirmed, with its source and notes that help to look         |
 
 **"Read" does not mean "right".** A quote can be real and still hold last year's limit, a premium, or a
-cover that the next page removes. Code never calls a value safe.
+coverage that the next page removes. Code never calls a value safe.
 
 **Notes** say what is worth a look: the other words and numbers in the marked line, whether the line names
-the item at all, and the other lines that mention the item. Lines that may change or remove cover come
-first. Names are found when a line break splits them. When there are no notes, the screen says nothing
+the item at all, and the other lines that mention the item. Lines that may change or remove coverage
+come first. Names are found when a line break splits them. When there are no notes, the screen says nothing
 about that, because it is not a sign that all is well.
 
 **When it may say "not covered".** Only when the quote says so in words, such as "Not covered" or
-"excluded". Silence is `unknown`. A missing line can mean that the cover is absent, or that a page is.
+"excluded". Silence is `unknown`. A missing line can mean that the coverage is absent, or that a page
+is.
 
 ## What the agent does
 
@@ -125,7 +126,7 @@ because one form for three carriers is worth seeing, and one click fills it in.
 
 ## Recorded results
 
-The public demo must work without a key, without credit and when the provider is down. Each sample
+The demo must work without a key, without credit and when the provider is down. Each sample
 therefore has a stored result. It is always labelled "Recorded result", with the reason. The raw output
 is stored, so parsing and the source check run on it each time.
 
@@ -166,7 +167,7 @@ tests use it.
 
 ## Limits
 
-- **Only the samples can be read in the public demo.** Anyone can use it, so it should not receive real
+- **Only the samples can be read in a public demo.** Anyone could use it, so it should not receive real
   policies. Files are recognised by hash before they are opened. This also keeps hostile PDFs away from the
   parser.
 - **What is read goes to two outside companies.** The app asks OpenRouter for providers that do not collect

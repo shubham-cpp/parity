@@ -7,13 +7,14 @@
     "node": "24.x"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
     "build": "turbo run build",
     "lint": "prettier --check . && turbo run lint",
     "format": "prettier --write .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
+    "screenshots": "turbo run screenshots",
     "eval": "turbo run build --filter=@parity/samples --output-logs=errors-only && node --env-file-if-exists=.env.local packages/samples/dist/eval.js",
     "eval:models": "turbo run build --filter=@parity/evals --output-logs=errors-only && node --env-file-if-exists=.env.local packages/evals/dist/run.js",
     "record": "turbo run build --filter=@parity/samples --output-logs=errors-only && node --env-file-if-exists=.env.local packages/samples/dist/record.js",

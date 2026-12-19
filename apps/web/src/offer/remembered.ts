@@ -6,7 +6,7 @@ import { forget, recall, remember } from '../tab-storage';
 export type Choice = 'accept' | 'keep';
 
 /** What the client entered so far. Agreeing to the statement is not part of it: that is done each time. */
-export interface Entered {
+interface Entered {
   choices: Partial<Record<ItemId, Choice>>;
   name: string;
   note: string;

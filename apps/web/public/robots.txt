@@ -1,0 +1,4 @@
+# Nothing is off limits here. The client's page asks by itself not to be indexed, and a crawler has to
+# be let in to read that.
+User-agent: *
+Disallow:

@@ -12,6 +12,16 @@ main {
   padding-top: clamp(1.5rem, 6vw, 4.5rem);
 }
 
+/* The agent's pages are for work, so the content starts higher than on the start page. */
+main:has(.page-head, .page-loading) {
+  padding-top: clamp(0.5rem, 2vw, 1.5rem);
+}
+
+/* The footer waits below the screen, so that it does not jump when the page arrives. */
+main:has(.page-loading) {
+  min-height: 100dvh;
+}
+
 /* These only take the focus by script, to say where the agent is. They cannot be used, so they get no
    ring. */
 :root :is(main, h1, h2):focus-visible {

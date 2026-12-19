@@ -1,5 +1,9 @@
 # Deployment
 
+> **This has never been run.** Parity is not deployed. No Vercel project, Atlas cluster or container image has
+> been made from these steps, and the CI workflow has not run yet. They follow the documentation of the
+> services. Tests check only what can be checked locally, such as the rules in `vercel.ts`.
+
 Two Vercel projects from this repository, and one MongoDB Atlas cluster. All fit the free plans.
 
 ```text
@@ -106,7 +110,8 @@ To reproduce a Vercel build locally, link the project and run `pnpm dlx vercel b
 
 ## Container
 
-The `Dockerfile` builds the same API as a plain image, for hosts that run containers:
+The `Dockerfile` is for hosts that run containers. It should build the same API as a plain image. Nothing
+local needs it, and the image has not been built yet; a job in the CI workflow will do that.
 
 ```sh
 docker build --tag parity-api .

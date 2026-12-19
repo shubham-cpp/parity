@@ -81,7 +81,7 @@ export const snapshot: Snapshot = {
 };
 
 const at = '2026-12-19T13:00:00.000Z';
-export const answers = {
+const answers = {
   signature: {
     name: 'Maria Lopez',
     fingerprint: 'f'.repeat(64),

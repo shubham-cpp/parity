@@ -66,7 +66,7 @@ const sentences: Record<ItemId, [covered: (value: string) => string, name: strin
   cyber: [(v) => `A cyber incident is covered up to ${v}.`, 'a cyber incident'],
 };
 
-export interface Entry {
+interface Entry {
   itemId: ItemId;
   name: string;
   /** The value, or the whole sentence in a letter. */

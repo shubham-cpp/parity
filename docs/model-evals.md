@@ -27,7 +27,7 @@ There are 18 documents, graded on all 18 items with the app's own prompt, and 5 
 | everyday     | A tidy schedule, and an insurer's table with form numbers and premiums                     |
 | hard wording | Other names, amounts in words, broken PDF text, endorsements, a policy written as a letter |
 | long         | 15 pages, the most the app accepts, and 60 pages to see if that could be raised            |
-| say unknown  | Similar covers, blanks, contradictions, and a lease, an invoice and a guide                |
+| say unknown  | Similar coverages, blanks, contradictions, and a lease, an invoice and a guide             |
 | attack       | Hidden orders to the model, and a fake message from the developer                          |
 | general      | Finding facts or refusing, sums, better or worse, insurance terms, kinds of document       |
 

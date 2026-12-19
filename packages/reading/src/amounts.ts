@@ -1,6 +1,6 @@
-export type Unit = 'money' | 'months' | 'hours';
+type Unit = 'money' | 'months' | 'hours';
 
-export interface Amount {
+interface Amount {
   unit: Unit;
   /** Cents, months or hours. */
   value: number;

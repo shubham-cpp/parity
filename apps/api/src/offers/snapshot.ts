@@ -20,7 +20,7 @@ function statementOf({ items, answers }: Pick<Snapshot, 'items' | 'answers'>): s
 }
 
 /** The parts of a snapshot that are not worked out from the case as it is now. */
-export type Sent = Pick<Snapshot, 'sentAt' | 'message' | 'previous'>;
+type Sent = Pick<Snapshot, 'sentAt' | 'message' | 'previous'>;
 
 /**
  * What the stored case says now: as the client would see it, and as `canBind` checks it. Sending

@@ -20,8 +20,8 @@ The rules that are easy to get wrong:
 - A deductible, waiting period or valuation basis is a _term_ of other coverages. If one side has none of
   them, the term is `not_applicable`, so losing spoilage coverage is one loss and not two. If a coverage
   is there but the term is missing, the term is `unclear`, and nobody can enter "not covered" for it.
-- The property deductible and valuation belong to business personal property, property away from the premises, equipment
-  breakdown and water backup. The standard form (ISO BP 00 03) applies its deductible to property loss
+- The property deductible and valuation belong to business personal property, property away from the
+  premises, equipment breakdown and water backup. The standard form (ISO BP 00 03) applies its deductible to property loss
   in general. It takes none from business income, and caps what it takes from employee dishonesty.
 - "Restored" is not a status anyone can set. Restoring coverage means adding an endorsement, quoting
   again and comparing again. If the coverage is really back, the loss is no longer in the list.
