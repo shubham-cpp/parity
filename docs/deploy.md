@@ -1,8 +1,6 @@
 # Deployment
 
-> **This has never been run.** Parity is not deployed. No Vercel project, Atlas cluster or container image has
-> been made from these steps, and the CI workflow has not run yet. They follow the documentation of the
-> services. Tests check only what can be checked locally, such as the rules in `vercel.ts`.
+The [live demo](https://parity-coverage.vercel.app) was set up with these steps on 20 December 2026.
 
 Two Vercel projects from this repository, and one MongoDB Atlas cluster. All fit the free plans.
 
@@ -82,7 +80,8 @@ needs no extra rights for this.
 
 Vercel finds the server by looking for a file named `main`, `app`, `index` or `server` that imports
 Nest. Keep `src/main.ts` the only file in `apps/api/src` with one of those names, and keep the
-`NestFactory` call inside it.
+`NestFactory` call inside it. Do not `await` the start at the top level of that file: Vercel replaces `listen` with a function
+that never reports back, so the file would never finish loading and every request would hang.
 
 The Swagger page is off on Vercel because its assets are not part of the build there. The OpenAPI
 document itself is at `/api/v1/docs-json`.
@@ -116,6 +115,8 @@ browser tests run under the same policy and fail if the page breaks it.
 - Keep "Include source files outside of the Root Directory" on; the shared packages need it.
 - Node 24 comes from `engines` in `package.json`.
 - The first deployment of a new project goes to production, so add the variables before deploying.
+- A project name that is taken gets a suffix in its address. Copy the API's real address from its project page before
+  setting `API_ORIGIN`.
 
 To reproduce a Vercel build locally, link the project and run `pnpm dlx vercel build`.
 

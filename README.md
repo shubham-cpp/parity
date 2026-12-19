@@ -10,8 +10,8 @@ Parity compares the policy a business has with the new quotes and lists every co
 disappear. The agent has to restore each one or ask the client to accept it. The client decides on their phone,
 and only what they signed can be bound.
 
-**Live demo:** not deployed yet. Until then, the [quick start](#quick-start) takes three commands. "Skip ahead to
-the three quotes" on the start page opens the screen below at once.
+**Live demo:** [parity-coverage.vercel.app](https://parity-coverage.vercel.app). "Skip ahead to the three quotes" on
+the start page opens the screen below at once.
 
 ![Three quotes for the bakery, each with what it costs and what it leaves out](docs/images/quotes.png)
 
@@ -48,8 +48,8 @@ React and Vite, NestJS, MongoDB, Zod schemas shared by both sides, TypeScript th
 - The AI was tested only on documents that we wrote. The [results](docs/decisions/ai-reading.md#recorded-results)
   say nothing about real policies.
 - The signature does not prove who typed the name, and it is not a legal signature.
-- It has never been deployed. The [deployment guide](docs/deploy.md), the container image and the CI workflow
-  have not been run.
+- The live demo runs on free plans, without monitoring or backups. The [deployment guide](docs/deploy.md) has the
+  limits.
 
 ## Quick start
 
