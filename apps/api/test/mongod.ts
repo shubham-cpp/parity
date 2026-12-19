@@ -2,31 +2,47 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { createServer, type Server } from 'node:net';
 import { resolve } from 'node:path';
 
-/** Below the range the system gives to outgoing connections, so nothing else takes it meanwhile. */
+/**
+ * A port that this process never gets again, and no other one either, such as a second run of the
+ * tests. Each port has a neighbour below it, which stays taken until this process ends and says so. All
+ * are below the range the system gives to outgoing connections.
+ */
 export async function freePort(): Promise<number> {
-  // Each test worker has its own range, so two workers cannot pick the same port.
-  const worker = Number(process.env.VITEST_POOL_ID ?? 0) % 24;
-  const port = 20_000 + worker * 500 + randomInt(500);
+  for (let tries = 0; tries < 1000; tries++) {
+    const sign = 20_000 + 2 * randomInt(6_000);
+    const server = await listen(sign);
+    if (!server) continue;
+    server.unref(); // does not keep the process alive
+    const test = await listen(sign + 1);
+    if (!test) continue; // something else has it
+    test.close();
+    await once(test, 'close');
+    return sign + 1;
+  }
+  throw new Error('No port is free');
+}
+
+async function listen(port: number): Promise<Server | null> {
   const server = createServer();
   try {
     await once(server.listen(port, '127.0.0.1'), 'listening');
+    return server;
   } catch {
-    return freePort();
+    return null;
   }
-  server.close();
-  await once(server, 'close');
-  return port;
 }
 
 /** A throwaway `mongod` from the Nix shell that tests can stop, pause and start again. */
 export class TestMongod {
   private process: ChildProcess | undefined;
+  /** Somebody knows the address, so the port has to stay. */
+  private isKnown = false;
 
   private constructor(
-    private readonly port: number,
+    private port: number,
     private readonly dataDir: string,
   ) {}
 
@@ -38,10 +54,25 @@ export class TestMongod {
   }
 
   get uri(): string {
+    this.isKnown = true;
     return `mongodb://127.0.0.1:${this.port}/parity-test`;
   }
 
+  /** If it ends early, something that asks nobody may have taken the port, so it tries others. */
   async start(): Promise<void> {
+    for (let triesLeft = 4; ; triesLeft--) {
+      try {
+        await this.run();
+        return;
+      } catch (error) {
+        if (this.isKnown || triesLeft === 0) throw error;
+        console.warn(`Trying another port than ${this.port}:`, error);
+        this.port = await freePort();
+      }
+    }
+  }
+
+  private async run(): Promise<void> {
     const args = ['--dbpath', this.dataDir, '--port', String(this.port), '--bind_ip', '127.0.0.1'];
     const child = spawn('mongod', args, { stdio: ['ignore', 'pipe', 'inherit'] });
     this.process = child;
