@@ -11,8 +11,15 @@ const ports = first
   ? { web: first, api: first + 1, mongo: first + 2 }
   : { web: 5173, api: process.env.PORT ?? 3000, mongo: 27017 };
 process.env.PORT = String(ports.api);
-process.env.API_ORIGIN ??= `http://127.0.0.1:${ports.api}`;
-process.env.MONGODB_URI ??= `mongodb://127.0.0.1:${ports.mongo}/parity`;
+const own = {
+  API_ORIGIN: `http://127.0.0.1:${ports.api}`,
+  MONGODB_URI: `mongodb://127.0.0.1:${ports.mongo}/parity`,
+};
+// A checkout with its own ports must not use what .env.local says for the usual ones.
+for (const [name, value] of Object.entries(own)) {
+  if (first) process.env[name] = value;
+  else process.env[name] ??= value;
+}
 // Plain http, so some browsers would drop a `Secure` cookie.
 process.env.INSECURE_COOKIE ??= 'true';
 // Keep the API off the network. Vite is limited the same way in its own config.
