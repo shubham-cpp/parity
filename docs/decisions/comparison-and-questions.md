@@ -82,10 +82,31 @@ changes an earlier answer, the follow-up's old answer stays out of the price.
 carrier gives the same quote alone or in a group. It quotes, declines with its reasons, or names the
 answers it is still missing. It never guesses.
 
+The web app renders whatever questions it is sent and knows none of them by name, so a new carrier needs
+no change there. Carrier definitions stay on the server: `bundle.test.ts` searches the built web app for
+them.
+
 To add a carrier, write its definition and add it to `registry.ts`. `register` checks it when the program
 starts. For example, a condition must refer to a question listed above it, and a cover must come with its
 deductible. `fourth-carrier.test.ts` does this
 with a question the others do not have.
+
+## The server stores inputs and decisions, never results
+
+Stored are the confirmed policy, the answers, what the client pays now, and per carrier the endorsements,
+supplied values and acceptances. Quotes, findings, prices and what is still open are worked out on every
+request. Nothing has to be cleared when an answer or a policy value changes, so nothing can go stale.
+
+- The agent sends the two values they saw with an acceptance. If either has changed since, the server
+  refuses it with `VALUES_CHANGED`. If one changes later, the loss is open again.
+- What is still open comes from `canBind`, without the rules about the signature.
+- Adding an endorsement takes away any other that sets the same item, so the page first shows what else it
+  would make worse. Acceptances of the items it sets are dropped.
+- Each answer and each decision is written on its own, so two tabs do not undo each other's work. For one
+  and the same answer the last write wins.
+- The form sends one save at a time, and a reply never replaces something typed after it was sent.
+- If one carrier fails, declines or lacks an answer, its own card says so and the others still quote.
+- Quotes are listed by carrier name. Listing them by price would suggest that the cheapest is the best.
 
 ## Simplifications
 

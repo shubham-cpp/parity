@@ -4,9 +4,9 @@ A coverage check before switching business insurance. Parity compares a client's
 new quotes and lists the cover that would shrink or disappear, so that nobody switches to a cheaper
 policy without knowing what it leaves out.
 
-**Status:** early build. An agent can start a demo, have a sample policy read by AI, and confirm or correct
-each value beside its source. The comparison, the carriers and the rules for binding are written and
-tested as plain TypeScript, but the API and web app do not use them yet.
+**Status:** early build. An agent can have a sample policy read by AI, confirm or correct each value
+beside its source, answer one form for three carriers, see what each quote would change, and resolve
+every loss. The owner's review, the signature and binding come next.
 
 > Personal portfolio project. Not affiliated with any insurer or insurance platform. Carriers,
 > policies, prices and payments are fictional.
@@ -66,11 +66,12 @@ packages/samples    sample policies, answer keys, recorded readings, the accurac
 packages/ui         theme and shared components
 ```
 
-The browser tests use ports 4173 to 4175. To run them in two checkouts at once, set `E2E_PORT` in one of
-them, for example `E2E_PORT=4200 pnpm test:e2e`, which takes 4200 to 4202.
+The browser tests use ports 4173 to 4175. To run them or `pnpm dev` in two checkouts at once, set
+`E2E_PORT` in one of them: `E2E_PORT=4200` takes 4200 for the web app, 4201 for the API and 4202 for
+MongoDB.
 
-[Why code decides what changed](docs/decisions/comparison-and-questions.md) explains the comparison and
-how one form serves every carrier.
+[Why code decides what changed](docs/decisions/comparison-and-questions.md) explains the comparison,
+how one form serves every carrier, and what the server stores.
 [What the AI may do and what code checks](docs/decisions/ai-reading.md) explains policy reading, sessions
 and limits.
 
