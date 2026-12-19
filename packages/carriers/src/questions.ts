@@ -1,0 +1,53 @@
+/** Yes or no, a whole number, integer cents, or the value of a choice. */
+export type Answer = boolean | number | string;
+export type Answers = Readonly<Record<string, Answer | undefined>>;
+
+export type Question = {
+  /** Carriers that need the same fact use the same id, so it is asked once. */
+  id: string;
+  text: string;
+  /** Set when a more detailed question already answers this one. */
+  derivedFrom?: Derivation;
+} & (
+  | { type: 'yes_no' | 'money' | 'count' }
+  | { type: 'choice'; options: readonly { value: string; label: string }[] }
+);
+
+interface Derivation {
+  /** The id of the more detailed question. Its answer is a number. */
+  question: string;
+  /** Ascending. The last band whose `from` is not above the detailed answer gives this answer. */
+  bands: readonly { from: number; answer: Answer }[];
+}
+
+export type Condition =
+  | { question: string; is: Answer }
+  | { question: string; atLeast: number }
+  | { question: string; below: number };
+
+/** A question that has no answer, or is not being asked, never meets a condition. */
+export function meets(condition: Condition, answers: Answers): boolean {
+  const answer = answers[condition.question];
+  if ('is' in condition) return answer === condition.is;
+  if (typeof answer !== 'number') return false;
+  return 'atLeast' in condition ? answer >= condition.atLeast : answer < condition.below;
+}
+
+export function isAnswerTo(question: Question, answer: Answer | undefined): answer is Answer {
+  switch (question.type) {
+    case 'yes_no':
+      return typeof answer === 'boolean';
+    case 'money':
+    case 'count':
+      return typeof answer === 'number' && Number.isSafeInteger(answer) && answer >= 0;
+    case 'choice':
+      return question.options.some(({ value }) => value === answer);
+  }
+}
+
+/** The simpler answer, worked out from the detailed one. */
+export function derive({ question, bands }: Derivation, answers: Answers): Answer | undefined {
+  const detail = answers[question];
+  if (typeof detail !== 'number') return undefined;
+  return bands.findLast(({ from }) => detail >= from)?.answer;
+}
