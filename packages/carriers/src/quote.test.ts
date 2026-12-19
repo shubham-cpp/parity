@@ -134,6 +134,11 @@ describe('Juniper Street Bakery', () => {
         offered: false,
         reason: 'Northgale does not offer an endorsement for this beyond what is already added.',
       });
+      // Only an endorsement for the same item counts as already added.
+      expect(restoreOptions(northgale, form, highest, currentPolicy, 'water_backup')).toEqual({
+        offered: false,
+        reason: 'Northgale does not offer an endorsement for this.',
+      });
     });
   });
 });

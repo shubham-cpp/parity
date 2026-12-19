@@ -245,7 +245,10 @@ export function restoreOptions(
       question: id,
     };
   }
-  const more = base.endorsements.length > 0 ? ' beyond what is already added' : '';
+  const hasOne = carrier.endorsements.some(
+    ({ id, sets }) => itemId in sets && base.endorsements.includes(id),
+  );
+  const more = hasOne ? ' beyond what is already added' : '';
   return {
     offered: false,
     reason: `${carrier.name} does not offer an endorsement for this${more}.`,
