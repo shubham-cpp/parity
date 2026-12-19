@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.turbo/
+.data/
+.direnv/
+.vercel/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
