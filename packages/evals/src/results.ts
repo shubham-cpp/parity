@@ -9,6 +9,8 @@ const answerSchema = z.object({
   error: z.string().optional(),
   milliseconds: z.number(),
   inputTokens: z.number(),
+  /** Not recorded in the first runs. */
+  cachedInputTokens: z.number().optional(),
   outputTokens: z.number(),
   thinkingTokens: z.number(),
   dollars: z.number(),

@@ -103,6 +103,34 @@ describe('openRouterReader', () => {
     expect((error as Error).cause).toBeUndefined();
   });
 
+  it('passes on what a request used, and nothing else', async () => {
+    const used = {
+      prompt_tokens: 2800,
+      completion_tokens: 900,
+      prompt_tokens_details: { cached_tokens: 2048 },
+      cost: 0.0004,
+      note: 'Spoilage',
+    };
+    const choices = [{ message: { content: good } }];
+    fetchMock.mockResolvedValue(Response.json({ choices, usage: used }));
+    const onUsage = vi.fn();
+    await openRouterReader('k', { onUsage }).read(pages);
+    expect(onUsage.mock.calls).toEqual([
+      [{ inputTokens: 2800, cachedInputTokens: 2048, outputTokens: 900, dollars: 0.0004 }],
+    ]);
+  });
+
+  it.for([undefined, null, {}, { prompt_tokens: 'Spoilage' }])(
+    'reads a policy as well when the usage is %j',
+    async (usage) => {
+      const choices = [{ message: { content: good } }];
+      fetchMock.mockResolvedValue(Response.json({ choices, usage }));
+      const onUsage = vi.fn();
+      expect(await openRouterReader('k', { onUsage }).read(pages)).toBe(good);
+      expect(onUsage).not.toHaveBeenCalled();
+    },
+  );
+
   it('asks again when the answer is empty or cut off', async () => {
     fetchMock.mockResolvedValueOnce(reply(null, 'length')).mockResolvedValueOnce(reply(good));
     expect((await readPolicy(openRouterReader('k'), pages)).output).toBe(good);
@@ -117,6 +145,6 @@ describe('openRouterReader', () => {
           });
         }),
     );
-    await expect(openRouterReader('k', 20).read(pages)).rejects.toThrow(/in time/);
+    await expect(openRouterReader('k', { timeoutMs: 20 }).read(pages)).rejects.toThrow(/in time/);
   });
 });

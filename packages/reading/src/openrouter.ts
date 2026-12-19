@@ -52,8 +52,34 @@ const replySchema = z.object({
 /** A request can also fail after OpenRouter has answered 200. */
 const errorSchema = z.object({ error: z.object({ code: z.number() }) });
 
+/** What one request used. Only numbers, so it is safe to log. */
+const usageSchema = z
+  .object({
+    prompt_tokens: z.number(),
+    completion_tokens: z.number(),
+    prompt_tokens_details: z.object({ cached_tokens: z.number().nullish() }).nullish(),
+    cost: z.number().nullish(),
+  })
+  .transform((usage) => ({
+    inputTokens: usage.prompt_tokens,
+    /** The part of the input that the provider still had, and charges less for. */
+    cachedInputTokens: usage.prompt_tokens_details?.cached_tokens ?? undefined,
+    outputTokens: usage.completion_tokens,
+    dollars: usage.cost ?? undefined,
+  }));
+export type Usage = z.infer<typeof usageSchema>;
+
+interface Options {
+  timeoutMs?: number;
+  /** Called for each answered request, unless the reply does not say what it used. */
+  onUsage?: (usage: Usage) => void;
+}
+
 /** Reads policies with Mistral 5 Flash. It gets no tools, so it can only answer. */
-export function openRouterReader(apiKey: string, timeoutMs = TIMEOUT_MS): PolicyReader {
+export function openRouterReader(
+  apiKey: string,
+  { timeoutMs = TIMEOUT_MS, onUsage }: Options = {},
+): PolicyReader {
   return {
     model: MODEL,
     async read(pages) {
@@ -67,6 +93,8 @@ export function openRouterReader(apiKey: string, timeoutMs = TIMEOUT_MS): Policy
           schema: outputJsonSchema,
         }),
       );
+      const usage = z.object({ usage: usageSchema }).safeParse(json).data?.usage;
+      if (usage) onUsage?.(usage);
       const error = errorSchema.safeParse(json);
       if (error.success) throw new ReaderError(`OpenRouter answered ${error.data.error.code}`);
       const choice = replySchema.safeParse(json).data?.choices[0];
