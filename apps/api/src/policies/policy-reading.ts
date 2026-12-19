@@ -71,7 +71,10 @@ export class PolicyReading {
     if (!(await limits.take(`live:${workspaceId}`, env.LIVE_READINGS_PER_WORKSPACE))) {
       return 'workspace_limit';
     }
-    if (!(await limits.take(`live:${today()}`, env.LIVE_READINGS_PER_DAY))) return 'daily_limit';
+    if (!(await limits.take(`live:${today()}`, env.LIVE_READINGS_PER_DAY))) {
+      await limits.giveBack(`live:${workspaceId}`); // nothing was read for it
+      return 'daily_limit';
+    }
     try {
       const { extracted } = await readPolicy(reader, pages);
       return { origin: { kind: 'live', model: reader.model }, extracted };

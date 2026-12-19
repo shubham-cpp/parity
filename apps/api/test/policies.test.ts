@@ -12,7 +12,7 @@ import {
 } from '@parity/contracts';
 import { itemIds, type ItemId, type Policy, type Value } from '@parity/coverage';
 import { samples } from '@parity/samples';
-import type { Connection } from 'mongoose';
+import { mongo, type Connection } from 'mongoose';
 import PDFDocument from 'pdfkit';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env.js';
@@ -370,6 +370,56 @@ describe('live and recorded results', () => {
     const limited = policies.filter(({ origin }) => origin.kind === 'recorded');
     expect(limited).toHaveLength(5);
     expect(limited[0]?.origin).toMatchObject({ because: 'workspace_limit' });
+  });
+
+  it('holds the limit of one workspace when policies that were opened before are read together', async () => {
+    const { fetch, answer } = stubSlowModel(handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(await api({ ...key, LIVE_READINGS_PER_WORKSPACE: 2 }));
+    const opened = await Promise.all(samples.slice(0, 6).map(({ id }) => visitor.openSample(id)));
+    expect(opened.map(({ state }) => state)).toEqual(opened.map(() => 'unread'));
+    const reading = Promise.all(
+      opened.map(({ id }) =>
+        visitor
+          .read(id)
+          .expect(200)
+          .then(({ body }) => readPolicySchema.parse(body)),
+      ),
+    );
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+    answer();
+    const policies = await reading;
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(policies.filter(({ origin }) => origin.kind === 'live')).toHaveLength(2);
+  });
+
+  it('does not count a reading for a workspace that came too late for the last of the day', async () => {
+    const { fetch, answer } = stubSlowModel(handWritten(BAKERY));
+    const app = await api({ ...key, LIVE_READINGS_PER_DAY: 1 });
+    const visitor = await Visitor.withDemo(app);
+    const opened = await Promise.all(samples.slice(0, 4).map(({ id }) => visitor.openSample(id)));
+    const reading = Promise.all(
+      opened.map(({ id }) =>
+        visitor
+          .read(id)
+          .expect(200)
+          .then(({ body }) => readPolicySchema.parse(body)),
+      ),
+    );
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+    answer();
+    await reading;
+    const [{ workspaceId } = { workspaceId: undefined }] = await databaseOf(app)
+      .collection('policies')
+      .find({ _id: new mongo.ObjectId(opened[0]?.id) })
+      .toArray();
+    const used = await databaseOf(app)
+      .collection('counters')
+      .findOne({ _id: `live:${String(workspaceId)}` as never });
+    expect(used?.count).toBe(1);
   });
 
   it('holds the daily limit across servers and workspaces', async () => {
