@@ -64,6 +64,12 @@ export async function addPolicy(source: string | File) {
   return request(policyViewSchema, 'policies', init);
 }
 
+/** Opens the sample bakery at the next step. The server confirms its values, and marks them so. */
+export async function addPreparedPolicy() {
+  await request(demoSchema, 'demo', { method: 'POST' });
+  return request(policyViewSchema, 'policies/prepared', { method: 'POST' });
+}
+
 /**
  * Has the AI read an opened policy, and waits for it. The reading may take two attempts of 30 seconds.
  * Vercel ends the request after 120.

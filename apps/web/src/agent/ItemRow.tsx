@@ -1,5 +1,5 @@
 import { DownOutlined } from '@ant-design/icons';
-import type { PolicyItems, Source } from '@parity/contracts';
+import type { Confirmed, PolicyItems, Source } from '@parity/contracts';
 import { labelOf, type ItemId, type Value } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { ItemPanel } from './ItemPanel';
@@ -52,14 +52,18 @@ export function ItemRow({
   );
 }
 
+const howText: Record<Confirmed['how'], string> = {
+  accepted: 'Confirmed',
+  corrected: 'Corrected',
+  prepared: 'Prepared for the demo',
+};
+
 function status({ failure, confirmed }: PolicyItems[ItemId]) {
   if (confirmed) {
     return confirmed.value.status === 'unknown' ? (
       <StatusLabel tone="unknown">Left unknown</StatusLabel>
     ) : (
-      <StatusLabel tone="good">
-        {confirmed.how === 'corrected' ? 'Corrected' : 'Confirmed'}
-      </StatusLabel>
+      <StatusLabel tone="good">{howText[confirmed.how]}</StatusLabel>
     );
   }
   if (failure === 'not_found') return <StatusLabel tone="unknown">Not found</StatusLabel>;

@@ -140,7 +140,7 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
       <div>
         <CoverStrip counts={counts} total={itemIds.length} />
         <p className="quote-different">
-          {different} of {itemIds.length} items differ from today
+          {different} of {itemIds.length} items {different === 1 ? 'differs' : 'differ'} from today
         </p>
         <ul className="quote-counts">
           {kinds.map(([kind, count]) => (

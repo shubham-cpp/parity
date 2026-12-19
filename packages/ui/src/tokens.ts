@@ -22,6 +22,7 @@ export const antTheme: ThemeConfig = {
     colorLink: colors.accent,
     colorSuccess: colors.good,
     colorError: colors.bad,
+    colorErrorBg: colors.surface, // worked out from the dark red, it would be a muddy grey
     colorText: colors.ink,
     colorTextSecondary: colors.muted,
     colorBgLayout: colors.paper,

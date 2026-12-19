@@ -33,3 +33,12 @@ export const samples: readonly Sample[] = documents.map(
     return { id, insured, insurer, about, kind, pdf, sha256: sha256(pdf), answers, recording };
   },
 );
+
+/** The sample that the demo is built around. It has example answers in `@parity/carriers`. */
+export const bakerySample = sampleOf('juniper-street-bakery');
+
+function sampleOf(wanted: string): Sample {
+  const sample = samples.find(({ id }) => id === wanted);
+  if (!sample) throw new Error(`There is no sample ${wanted}`);
+  return sample;
+}

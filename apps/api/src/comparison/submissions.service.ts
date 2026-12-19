@@ -7,14 +7,12 @@ import {
 } from '@parity/carriers';
 import type { SaveSubmission, SubmissionView } from '@parity/contracts';
 import type { Policy } from '@parity/coverage';
-import { samples } from '@parity/samples';
+import { bakerySample } from '@parity/samples';
 import { Inject, Injectable } from '@nestjs/common';
 import { Cases, refOf } from '../cases/cases.js';
 import type { StoredPolicy, Workspace } from '../database/models.js';
 import { InvalidRequestException } from '../http/zod.pipe.js';
 import { CARRIERS } from './carriers.js';
-
-const bakery = samples.find(({ id }) => id === 'juniper-street-bakery');
 
 /** The agent's answers about a client: one set for each policy, and one form for all carriers. */
 @Injectable()
@@ -53,11 +51,12 @@ export class SubmissionsService {
     return {
       ...refOf(policy),
       carriers: this.carriers.map(({ id, name }) => ({ id, name })),
+      prepared: Object.values(policy.confirmed).some(({ how }) => how === 'prepared'),
       questions: questionsIn(form, current),
       answers: policy.answers,
       printedPremiumCents: printedPremium(policy.pages),
       example:
-        policy.sha256 === bakery?.sha256
+        policy.sha256 === bakerySample.sha256
           ? {
               answers: juniperStreetBakery.answers as SubmissionView['answers'],
               currentPremiumCents: juniperStreetBakery.currentPremiumCents,

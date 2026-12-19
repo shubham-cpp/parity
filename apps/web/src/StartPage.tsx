@@ -1,6 +1,11 @@
-import { Link } from 'react-router';
+import { StatusLabel } from '@parity/ui';
+import { useMutation } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router';
+import { addPreparedPolicy, messageOf } from './api';
+import { DemoStatus } from './DemoStatus';
+import { example } from './example';
 import { PageTitle } from './PageTitle';
-import { ServiceStatus } from './ServiceStatus';
+import { dollars, differenceText } from './wording';
 
 export function StartPage() {
   return (
@@ -9,22 +14,13 @@ export function StartPage() {
         <div className="intro">
           <PageTitle>See what a cheaper policy leaves out</PageTitle>
           <p className="lede">
-            Parity is a coverage check for business insurance. It compares a client’s current policy
-            with new quotes and lists the coverage that would shrink or disappear, before anyone
-            switches.
+            A lower price can hide lost coverage, and a business may only find out when it makes a
+            claim. Parity compares its policy with each new quote and shows every loss. Nobody can
+            switch until each one is restored or accepted in writing.
           </p>
-          <Link to="/policies/new" className="cta">
-            Try the demo
-          </Link>
-          <p className="cta-note">No account needed. Everything is deleted after 24 hours.</p>
+          <Start />
         </div>
-        <figure className="gap">
-          <div className="gap-now">Coverage now</div>
-          <div className="gap-quote">
-            <span>New quote</span>
-            <span className="gap-missing">Missing</span>
-          </div>
-        </figure>
+        <Example />
       </section>
 
       <section className="panel" aria-labelledby="plan">
@@ -32,7 +28,9 @@ export function StartPage() {
         <ol className="steps">
           <li>
             <h3>Read the current policy</h3>
-            <p>Each value is shown next to the sentence it came from, for an agent to confirm.</p>
+            <p>
+              AI suggests each value and shows where it stands in the text. An agent confirms it.
+            </p>
           </li>
           <li>
             <h3>Compare it with each quote</h3>
@@ -40,7 +38,9 @@ export function StartPage() {
           </li>
           <li>
             <h3>Settle every loss</h3>
-            <p>Lost coverage is restored, or the business owner accepts it in writing.</p>
+            <p>
+              The agent restores the coverage, or the business owner accepts the loss and signs.
+            </p>
           </li>
         </ol>
         <p className="note">
@@ -48,8 +48,85 @@ export function StartPage() {
           another window. The last step binds a made-up policy.
         </p>
       </section>
-
-      <ServiceStatus />
     </>
+  );
+}
+
+function Start() {
+  const navigate = useNavigate();
+  const prepared = useMutation({
+    mutationFn: addPreparedPolicy,
+    onSuccess: ({ id }) => navigate(`/policies/${id}/questions`),
+  });
+  return (
+    <div className="start">
+      <Link to="/policies/new" className="cta">
+        Try the demo
+      </Link>
+      <div>
+        <button
+          type="button"
+          className="button"
+          aria-disabled={prepared.isPending}
+          aria-describedby="skip"
+          onClick={() => {
+            if (!prepared.isPending) prepared.mutate();
+          }}
+        >
+          {prepared.isPending
+            ? 'Opening the bakery…'
+            : 'Skip ahead: the values are already confirmed'}
+        </button>
+        <p id="skip" className="cta-note">
+          Opens a prepared bakery at step 2, the questions.
+        </p>
+        {prepared.isError && (
+          <p className="start-error" role="alert">
+            {messageOf(prepared.error)}
+          </p>
+        )}
+      </div>
+      <p className="cta-note">No account needed. Everything is deleted after 24 hours.</p>
+      <DemoStatus />
+    </div>
+  );
+}
+
+/** One real result, so that a visitor sees the problem before they start. */
+function Example() {
+  const { business, todayCents, quoteCents, items } = example;
+  return (
+    <figure className="example">
+      <figcaption>
+        <strong>{business}</strong>, a fictional client, and one of its three quotes
+      </figcaption>
+      <dl className="example-prices">
+        <div>
+          <dt>Today</dt>
+          <dd>{dollars(todayCents)} a year</dd>
+        </div>
+        <div>
+          <dt>New quote</dt>
+          <dd>{dollars(quoteCents)} a year</dd>
+        </div>
+      </dl>
+      <p className="example-difference">{differenceText(quoteCents - todayCents)}, but:</p>
+      <ul>
+        {items.map(({ itemId, label, today, offered, restoredTo }) => (
+          <li key={itemId} className={restoredTo ? undefined : 'example-lost'}>
+            <span className="example-item">{label}</span>
+            <span className="example-values">
+              {today} <span aria-hidden>→</span>
+              <span className="visually-hidden">today, in the quote</span> {offered}
+            </span>
+            <StatusLabel tone={restoredTo ? 'good' : 'bad'}>
+              {restoredTo
+                ? `Restored to ${restoredTo} by the agent`
+                : 'Lost, unless the owner accepts it'}
+            </StatusLabel>
+          </li>
+        ))}
+      </ul>
+    </figure>
   );
 }

@@ -4,7 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { ConfirmRequest, PolicyItems, PolicyView } from '@parity/contracts';
 import { itemIds } from '@parity/coverage';
 import { assertPdfFile, PdfError, type PdfProblem } from '@parity/reading';
-import { samples, sha256, type Sample } from '@parity/samples';
+import { bakerySample, samples, sha256, type Sample } from '@parity/samples';
 import { mongo, type Model } from 'mongoose';
 import { Cases, confirmedPolicy, notRead, ownedBy, sentOf } from '../cases/cases.js';
 import type { StoredPolicy, Workspace } from '../database/models.js';
@@ -12,7 +12,7 @@ import { ENV, type Env } from '../env.js';
 import { ApiException } from '../http/api.exception.js';
 import { Limits } from '../session/limits.js';
 import { PageText } from './page-text.js';
-import { PolicyReading } from './policy-reading.js';
+import { PolicyReading, type Reading } from './policy-reading.js';
 
 /** Enough for a demo, and it keeps the free database from filling up. Samples come on top. */
 const UPLOADS_PER_WORKSPACE = 10;
@@ -54,7 +54,44 @@ export class PoliciesService {
     return this.add(workspace, sample.pdf);
   }
 
-  async add(workspace: Workspace, pdf: Uint8Array): Promise<PolicyView> {
+  /**
+   * Opens the bakery with its values confirmed, for a visitor who skips that step. Only this sample can
+   * be opened so. What the agent confirmed or corrected before stays, and while an offer is out nothing
+   * changes. The values are the stored reading's, which a test compares with the answer key.
+   */
+  async addPrepared(workspace: Workspace): Promise<PolicyView> {
+    const { id } = await this.add(workspace, bakerySample.pdf, true);
+    let policy = await this.cases.find(workspace, id);
+    const reading = this.reading.prepared(policy.pages, bakerySample);
+    if (!policy.extracted) {
+      // Opened before, and still without values. A live reading that ends later changes nothing.
+      await this.policies.updateOne(
+        { ...ownedBy(workspace, id), extracted: { $exists: false } },
+        { $set: reading },
+      );
+      policy = await this.cases.find(workspace, id);
+    }
+    if (policy.offer || confirmedPolicy(policy)) return viewOf(policy);
+    const changed = await this.cases.change(
+      workspace,
+      id,
+      policy.revision,
+      ({ extracted, confirmed }) => {
+        if (!extracted) throw notRead();
+        const at = new Date().toISOString();
+        const prepared = itemIds.map((itemId) => [
+          itemId,
+          { value: reading.extracted[itemId].value, how: 'prepared', at },
+        ]);
+        return {
+          confirmed: { ...Object.fromEntries(prepared), ...confirmed } as StoredPolicy['confirmed'],
+        };
+      },
+    );
+    return viewOf(changed);
+  }
+
+  async add(workspace: Workspace, pdf: Uint8Array, prepared = false): Promise<PolicyView> {
     const hash = sha256(pdf);
     const sample = samples.find((candidate) => candidate.sha256 === hash);
     try {
@@ -70,7 +107,7 @@ export class PoliciesService {
         );
       }
       return await (sample
-        ? this.openSample(workspace, sample)
+        ? this.openSample(workspace, sample, prepared)
         : this.openUpload(workspace, pdf, hash));
     } catch (error) {
       if (error instanceof mongo.MongoServerError && error.code === 11000) {
@@ -88,10 +125,16 @@ export class PoliciesService {
     }
   }
 
-  private async openSample(workspace: Workspace, sample: Sample): Promise<PolicyView> {
+  private async openSample(
+    workspace: Workspace,
+    sample: Sample,
+    prepared: boolean,
+  ): Promise<PolicyView> {
     await this.takeReading(workspace);
     const pages = await this.pageText.ofSample(sample);
-    const reading = await this.reading.withoutLive(workspace._id.toString(), pages, sample);
+    const reading: Reading | null = prepared
+      ? this.reading.prepared(pages, sample)
+      : await this.reading.withoutLive(workspace._id.toString(), pages, sample);
     return this.store(workspace, sample.sha256, { title: sample.insured, pages, ...reading });
   }
 
@@ -177,7 +220,7 @@ export class PoliciesService {
       .lean<StoredPolicy>();
     if (policy) {
       // A reading that took too long may not touch the one that came after it.
-      const mine = { ...ownedBy(workspace, id), readingUntil };
+      const mine = { ...ownedBy(workspace, id), readingUntil, extracted: { $exists: false } };
       const sample = samples.find(({ sha256 }) => sha256 === policy.sha256);
       try {
         const reading = await this.reading.read(workspace._id.toString(), policy.pages, sample);

@@ -35,6 +35,7 @@ const because: Record<Extract<Origin, { kind: 'recorded' }>['because'], string> 
   workspace_limit: 'This demo has used all its live readings.',
   daily_limit: 'All live readings for today are used.',
   reader_failed: 'The live reading did not work this time.',
+  prepared: 'The prepared example never reads live.',
 };
 
 export function originText(origin: Origin): { title: string; text: string } {

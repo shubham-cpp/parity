@@ -13,7 +13,8 @@ import { ENV, type Env } from '../env.js';
 import { ApiException } from '../http/api.exception.js';
 import { Limits, today } from '../session/limits.js';
 
-type WhyNotLive = Extract<Origin, { kind: 'recorded' }>['because'];
+type WhyRecorded = Extract<Origin, { kind: 'recorded' }>['because'];
+type WhyNotLive = Exclude<WhyRecorded, 'prepared'>;
 
 export interface Reading {
   origin: Origin;
@@ -63,6 +64,11 @@ export class PolicyReading {
     return recorded(because, pages, sample);
   }
 
+  /** The stored result of a sample, also when a live reading could start. */
+  prepared(pages: string[], sample: Sample): Reading {
+    return recorded('prepared', pages, sample);
+  }
+
   /** A reading, or the reason why there is none. */
   private async readLive(workspaceId: string, pages: string[]): Promise<Reading | WhyNotLive> {
     const { reader, limits, env } = this;
@@ -86,7 +92,7 @@ export class PolicyReading {
   }
 }
 
-function recorded(because: WhyNotLive, pages: string[], sample?: Sample): Reading {
+function recorded(because: WhyRecorded, pages: string[], sample?: Sample): Reading {
   if (!sample) {
     throw new ApiException(
       503,

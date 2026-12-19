@@ -37,12 +37,16 @@ main:has(.page-head) {
 }
 
 /* Ant Design takes the line away, and then only the colour would tell a link from its sentence. */
-:root main p a,
+:root main p a:not(.cta),
 .blocks a {
   text-decoration: underline;
 }
 
 /* Choosing a policy */
+
+.section-title + :is(.page-loading, .ant-alert) {
+  margin-top: 1rem;
+}
 
 .samples {
   margin: 1rem 0 0;
@@ -238,6 +242,10 @@ main:has(.page-head) {
 
 .done p {
   margin-top: 0.5rem;
+}
+
+.done .cta {
+  margin-top: 0.75rem;
 }
 
 .nothing {
@@ -843,7 +851,7 @@ html:has(.save-failed) {
   font-weight: 600;
 }
 
-/* The coverage as one row of blocks. A gap in it is coverage that is gone, as on the start page. */
+/* The coverage as one row of blocks. A dashed gap is coverage that is gone, as on the start page. */
 .strip {
   display: flex;
   gap: 3px;
@@ -1318,6 +1326,7 @@ html:has(.save-failed) {
 
   .review-aside {
     grid-column: 2;
+    grid-row: 1;
     position: sticky;
     top: 1.5rem;
     align-self: start;
@@ -1366,6 +1375,7 @@ html:has(.save-failed) {
 /* An offer that is out */
 
 .locked,
+.prepared,
 .returned {
   margin-top: 1rem;
   padding: 0.75rem 1rem;
@@ -1376,7 +1386,6 @@ html:has(.save-failed) {
 .returned {
   display: grid;
   gap: 0.5rem;
-  max-width: 46rem;
   margin-block: 0 2rem;
 }
 
@@ -1531,4 +1540,54 @@ html:has(.save-failed) {
 
 .answer-client label {
   font-weight: 600;
+}
+
+/* Forced colours take away every background, and with it the bars and the dot of a chosen answer. */
+@media (forced-colors: active) {
+  :root .ant-radio-checked {
+    border: 0.3125rem solid Highlight;
+    forced-color-adjust: none;
+  }
+
+  .progress progress {
+    border: 1px solid CanvasText;
+  }
+
+  .progress ::-webkit-progress-value {
+    background: Highlight;
+  }
+
+  .progress ::-moz-progress-bar {
+    background: Highlight;
+  }
+
+  .case-steps li:not(.case-step-reached) {
+    border-color: GrayText;
+  }
+
+  .one-form-ours .one-form-part,
+  .strip span {
+    background: CanvasText;
+  }
+
+  .strip :is(.strip-lost, .strip-unclear) {
+    background: none;
+  }
+
+  .strip .strip-reduced {
+    --bad: CanvasText;
+    background-color: Canvas;
+    forced-color-adjust: none;
+  }
+
+  .strip .strip-better {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .review-bar {
+    border-top: 2px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
 }

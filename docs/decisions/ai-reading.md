@@ -110,6 +110,19 @@ confirmation was removed, and with it all the rules about layout.
 - **A false statement in the document.** The page text shown to the agent includes text that is hidden in
   the PDF, but the check does not know that it is hidden.
 
+## The prepared example
+
+Confirming 18 values takes the first minute of a demo. So the start page has a second button, after the main
+one, that opens the bakery with its values already confirmed, at the questions. It does not open at the quotes,
+because one form for three carriers is worth seeing, and one click fills it in.
+
+- **It is the bakery and nothing else.** `POST /policies/prepared` takes no file and no sample id, so it cannot
+  confirm anything in an uploaded PDF.
+- **It goes through the normal rules.** The values are those of the stored result after the source check. They are
+  saved with the same revision check as any change, and not at all while an offer is out.
+- **It never says that an agent confirmed them.** They are stored as `prepared`. The questions and every such value
+  say so, and what an agent already confirmed stays as it is. The agent can still check each one.
+
 ## Recorded results
 
 The public demo must work without a key, without credit and when the provider is down. Each sample

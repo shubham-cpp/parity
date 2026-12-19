@@ -163,6 +163,51 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
       )}
       <Lockable sent={view.sent}>
         <div className="review">
+          <div className="review-main">
+            <section aria-labelledby="differences">
+              <h2 id="differences" className="section-title">
+                {different.length === 0
+                  ? 'No item differs from today'
+                  : `${plural(different.length, 'difference')}, most serious first`}
+              </h2>
+              <ul className="findings">
+                {different.map((item) => (
+                  <FindingCard
+                    key={item.finding.itemId}
+                    item={item}
+                    policyId={policyId}
+                    carrierName={carrier.name}
+                    isOpen={open.includes(item.finding.itemId)}
+                    hasCoverage={hasCoverage(item.finding.itemId, valueOf)}
+                    pending={pending}
+                    isLocked={view.sent !== null}
+                    error={madeFor === item.finding.itemId ? error : undefined}
+                    onDecide={(made) => decideNow({ made, itemId: item.finding.itemId })}
+                  />
+                ))}
+              </ul>
+            </section>
+
+            {unchanged.length > 0 && (
+              <details className="unchanged">
+                <summary>{unchangedText(unchanged)}</summary>
+                <ul>
+                  {unchanged.map(({ finding: { itemId, result, current, quote, reason } }) => (
+                    <li key={itemId}>
+                      <strong>{labelOf(itemId)}</strong>
+                      <span>
+                        {result === 'same'
+                          ? `${describe(itemId, quote)}, as today`
+                          : `${resultLabels[result]}: ${changeText(itemId, current, quote)}. ${reason}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+
+          {/* After the list, so that on a phone an agent works down to it and never has to go back up. */}
           <aside className="review-aside" aria-label="This quote">
             <p className="quote-price">
               <strong>{dollars(quoted.premiumCents)}</strong> a year
@@ -228,7 +273,12 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
                   {quoted.blocks.map((block) =>
                     'itemId' in block ? (
                       <li key={block.itemId}>
-                        <a href={`#${block.itemId}`} onClick={jump}>
+                        <a
+                          href={`#${block.itemId}`}
+                          onClick={(event) => {
+                            jump(event);
+                          }}
+                        >
                           {labelOf(block.itemId)}
                         </a>{' '}
                         {blockText(quoted, block)}
@@ -241,61 +291,22 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
               </section>
             )}
           </aside>
-
-          <div className="review-main">
-            <section aria-labelledby="differences">
-              <h2 id="differences" className="section-title">
-                {different.length === 0
-                  ? 'No item differs from today'
-                  : `${plural(different.length, 'difference')}, most serious first`}
-              </h2>
-              <ul className="findings">
-                {different.map((item) => (
-                  <FindingCard
-                    key={item.finding.itemId}
-                    item={item}
-                    policyId={policyId}
-                    carrierName={carrier.name}
-                    isOpen={open.includes(item.finding.itemId)}
-                    hasCoverage={hasCoverage(item.finding.itemId, valueOf)}
-                    pending={pending}
-                    isLocked={view.sent !== null}
-                    error={madeFor === item.finding.itemId ? error : undefined}
-                    onDecide={(made) => decideNow({ made, itemId: item.finding.itemId })}
-                  />
-                ))}
-              </ul>
-            </section>
-
-            {unchanged.length > 0 && (
-              <details className="unchanged">
-                <summary>{unchangedText(unchanged)}</summary>
-                <ul>
-                  {unchanged.map(({ finding: { itemId, result, current, quote, reason } }) => (
-                    <li key={itemId}>
-                      <strong>{labelOf(itemId)}</strong>
-                      <span>
-                        {result === 'same'
-                          ? `${describe(itemId, quote)}, as today`
-                          : `${resultLabels[result]}: ${changeText(itemId, current, quote)}. ${reason}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
         </div>
       </Lockable>
 
-      {/* On a phone the summary is out of sight while the agent works down the list. */}
+      {/* On a phone the price and what is left are out of sight while the agent works down the list. */}
       <div className="review-bar">
         <p>
           <strong>{dollars(quoted.premiumCents)}</strong> a year
           <span>{open.length === 0 ? 'Nothing left to resolve' : `${open.length} to resolve`}</span>
         </p>
-        <a href={`#${open[0] ?? 'ready'}`} onClick={jump}>
-          {open.length === 0 ? 'Show summary' : 'Next one'}
+        <a
+          href={`#${open[0] ?? 'ready'}`}
+          onClick={(event) => {
+            jump(event, nextBelow(open));
+          }}
+        >
+          {open.length === 0 ? 'Go to the summary' : 'Next one'}
         </a>
       </div>
     </>
@@ -348,7 +359,12 @@ function Ready({ view, quoted, isBusy }: ReadyProps) {
           <ul className="blocks">
             {accepted.map(({ finding: { itemId } }) => (
               <li key={itemId}>
-                <a href={`#${itemId}`} onClick={jump}>
+                <a
+                  href={`#${itemId}`}
+                  onClick={(event) => {
+                    jump(event);
+                  }}
+                >
                   {labelOf(itemId)}
                 </a>
               </li>
@@ -423,7 +439,12 @@ function Returned({ returned, from }: { returned: ReturnedView; from: string }) 
           <ul className="blocks">
             {items.map((itemId) => (
               <li key={itemId}>
-                <a href={`#${itemId}`} onClick={jump}>
+                <a
+                  href={`#${itemId}`}
+                  onClick={(event) => {
+                    jump(event);
+                  }}
+                >
                   {labelOf(itemId)}
                 </a>
               </li>
@@ -436,10 +457,14 @@ function Returned({ returned, from }: { returned: ReturnedView; from: string }) 
   );
 }
 
+/** The first open item below the one at the top of the screen. After the last one it starts again. */
+const nextBelow = (open: readonly ItemId[]) =>
+  open.find((itemId) => (document.getElementById(itemId)?.getBoundingClientRect().top ?? 0) > 60);
+
 /** Goes to an item and gives it the focus, which a plain link to a part of the page does not. */
-function jump(event: React.MouseEvent<HTMLAnchorElement>) {
+function jump(event: React.MouseEvent<HTMLAnchorElement>, to = event.currentTarget.hash.slice(1)) {
   event.preventDefault();
-  const target = document.getElementById(event.currentTarget.hash.slice(1));
+  const target = document.getElementById(to);
   target?.scrollIntoView({ block: 'start' });
   (target?.querySelector('h3') ?? target)?.focus({ preventScroll: true });
 }

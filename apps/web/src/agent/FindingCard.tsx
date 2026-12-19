@@ -276,8 +276,10 @@ function Supply(props: Props) {
 const isSaving = (pending: Decision | undefined, kind: Decision['kind'], id: string) =>
   pending?.kind === kind && pending.id === id;
 
-/** Each decision is made about what the page shows, so there is one at a time. */
-/** Off while another decision is being saved, and while an offer is out. */
+/**
+ * Off while another decision is being saved, because each one is made about what the page shows, and
+ * while an offer is out.
+ */
 const isOff = ({ pending, isLocked }: Props, kind: Decision['kind'], id: string) =>
   isLocked || (pending !== undefined && !isSaving(pending, kind, id));
 

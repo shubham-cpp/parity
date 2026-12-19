@@ -71,14 +71,17 @@ export const originSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('recorded'),
     /** Why there was no live reading. */
-    because: z.enum(['no_key', 'workspace_limit', 'daily_limit', 'reader_failed']),
+    because: z.enum(['no_key', 'workspace_limit', 'daily_limit', 'reader_failed', 'prepared']),
     model: z.string(),
   }),
 ]);
 export type Origin = z.infer<typeof originSchema>;
 
-/** Whether the agent accepted the value as it was read, or gave another one. */
-const confirmations = ['accepted', 'corrected'] as const;
+/**
+ * Whether the agent accepted the value as it was read, or gave another one. `prepared` means that nobody
+ * did: the demo took the value as it was read, for a visitor who skipped this step.
+ */
+const confirmations = ['accepted', 'corrected', 'prepared'] as const;
 
 export interface Confirmed<I extends ItemId = ItemId> {
   value: Value<I>;
@@ -168,7 +171,7 @@ const confirmationSchemas = itemIds.map((itemId) =>
   }),
 );
 
-/** `PATCH /policies/:id`. Always one item: nothing can confirm several at once. */
+/** `PATCH /policies/:id`. Always one item. Only the prepared example has several confirmed at once. */
 export const confirmRequestSchema = z.discriminatedUnion(
   'itemId',
   confirmationSchemas as [(typeof confirmationSchemas)[number], ...typeof confirmationSchemas],

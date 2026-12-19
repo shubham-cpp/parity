@@ -34,6 +34,7 @@ export function Values({
   const { items, pages, confirmedPolicy } = policy;
   const left = itemIds.filter((itemId) => items[itemId].confirmed === null).length;
   const nothingFound = itemIds.every((itemId) => items[itemId].failure === 'not_found');
+  const isPrepared = itemIds.some((itemId) => items[itemId].confirmed?.how === 'prepared');
   const [byHand, setByHand] = useState(false);
 
   if (nothingFound && left === itemIds.length && !byHand) {
@@ -77,7 +78,9 @@ export function Values({
               <StatusLabel tone="good">Policy confirmed</StatusLabel>
             </h2>
             <p>
-              Only these confirmed values count as the current policy. You can still change them.
+              {isPrepared
+                ? 'You skipped this step, so the demo confirmed the values for you. You can still check or change each one.'
+                : 'Only these confirmed values count as the current policy. You can still change them.'}{' '}
               Next, answer one form for all carriers.
             </p>
             <p>

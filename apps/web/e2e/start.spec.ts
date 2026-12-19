@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { securityHeaders } from '../security-headers.ts';
+import { fits } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 test('the start page explains Parity, reaches the database and is accessible', async ({ page }) => {
@@ -9,10 +10,27 @@ test('the start page explains Parity, reaches the database and is accessible', a
     expect(await response?.headerValue(name)).toBe(value);
   }
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByText('Running', { exact: true })).toBeVisible();
-  await expect(page.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(page.getByText('The demo is ready')).toBeVisible();
   await expect(page.getByRole('contentinfo')).toContainText('Not affiliated');
   await checkPage(page);
+});
+
+test('a visitor can skip ahead to the questions of a prepared bakery', async ({ page }) => {
+  await watchCsp(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Skip ahead/ }).click();
+  await expect(page).toHaveURL(/\/questions$/);
+  await expect(page.getByText('Prepared example.')).toBeVisible();
+  await fits(page);
+  await page.getByRole('link', { name: 'See the values' }).click();
+  await expect(page.getByText('You skipped this step')).toBeVisible();
+  await expect(page.getByText('Prepared for the demo')).toHaveCount(18);
+  await fits(page);
+  // Not the other way round: what the agent confirms is no longer called prepared.
+  await page.getByRole('button', { name: /^Liability, each occurrence/ }).click();
+  await page.getByRole('button', { name: 'Change' }).click();
+  await page.getByRole('button', { name: /^Confirm/ }).click();
+  await expect(page.getByText('Prepared for the demo')).toHaveCount(17);
 });
 
 // Ant Design renders dialogs, menus and messages there, outside the app's own element.

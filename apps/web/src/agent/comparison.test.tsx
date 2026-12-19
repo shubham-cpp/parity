@@ -82,6 +82,7 @@ function formServer(
         : { ...base, type: question.type };
     }),
     answers,
+    prepared: false,
     printedPremiumCents: 3_476_00,
     example: null,
     ...options,

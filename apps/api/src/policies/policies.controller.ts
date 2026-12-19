@@ -63,6 +63,17 @@ export class PoliciesController {
       : this.policies.addSample(workspace, pickSample.transform(body).sampleId);
   }
 
+  @Post('prepared')
+  @ApiOperation({
+    summary: 'Open the sample bakery with its values already confirmed',
+    description:
+      'For a visitor who skips that step. Takes no other policy. Each value that the agent did not confirm is marked `prepared`.',
+  })
+  @ApiCreatedResponse({ schema: openApiSchema(policyViewSchema) })
+  addPrepared(@CurrentWorkspace() workspace: Workspace): Promise<PolicyView> {
+    return this.policies.addPrepared(workspace);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Return a policy with its page text, values and sources' })
   @ApiOkResponse({ schema: openApiSchema(policyViewSchema) })
@@ -86,7 +97,7 @@ export class PoliciesController {
   @ApiOperation({
     summary: 'Confirm one item, as it was read or with another value',
     description:
-      'Nothing confirms several items at once. `read` is the read value that the agent saw. If it is not the stored one, the answer is 409 and nothing is confirmed.',
+      'Always one item at a time. `read` is the read value that the agent saw. If it is not the stored one, the answer is 409 and nothing is confirmed.',
   })
   @ApiQuery(revisionQuery)
   @ApiBody({ schema: openApiSchema(confirmRequestSchema) })

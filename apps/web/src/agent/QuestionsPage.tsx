@@ -2,7 +2,14 @@ import type { FormQuestion, SaveSubmission, SubmissionView } from '@parity/contr
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useState } from 'react';
-import { useBeforeUnload, useBlocker, useLocation, useNavigate, useParams } from 'react-router';
+import {
+  Link,
+  useBeforeUnload,
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router';
 import { getSubmission, messageOf, saveSubmission, sessionEnded } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
@@ -262,6 +269,13 @@ function QuestionForm({
           Answer for the business. Your answers are saved as you go, and each carrier gets only the
           ones it asks for.
         </p>
+        {view.prepared && (
+          <p className="prepared">
+            <strong>Prepared example.</strong> The values of the current policy were confirmed for
+            this demo, so that you can start here.{' '}
+            <Link to={`/policies/${policyId}`}>See the values</Link>
+          </p>
+        )}
         <LockedNote policyId={policyId} sent={view.sent} />
       </header>
 

@@ -40,6 +40,8 @@ export type FormQuestion = z.infer<typeof questionSchema>;
 /** `GET /policies/:id/submission` */
 export const submissionViewSchema = policyRefSchema.extend({
   carriers: z.array(carrierNameSchema),
+  /** Whether the demo confirmed values of the current policy itself, and no agent did. */
+  prepared: z.boolean(),
   /** What to ask now. It changes with the answers. */
   questions: z.array(questionSchema),
   /** Every stored answer, also those to questions that are not asked now. */

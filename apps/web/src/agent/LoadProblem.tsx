@@ -23,10 +23,20 @@ export function LoadProblem({ what, policyId, query: { error, isFetching, refetc
     );
   }
   if (error instanceof RequestError && error.status === 404) {
+    // Either the carrier or the whole policy is unknown. The list of quotes tells which.
+    if (what === 'quote') {
+      return (
+        <PageMessage title="There is no such quote">
+          <p>
+            Check the address, or <Link to={`/policies/${policyId}/quotes`}>see all quotes</Link>.
+          </p>
+        </PageMessage>
+      );
+    }
     return (
-      <PageMessage title={`This ${what} is not in your demo`}>
+      <PageMessage title="This policy is not in your demo">
         <p>
-          It may belong to an earlier one. <Link to="/policies/new">Choose a policy</Link>.
+          It may belong to an earlier demo. <Link to="/policies/new">Choose a policy</Link>.
         </p>
       </PageMessage>
     );

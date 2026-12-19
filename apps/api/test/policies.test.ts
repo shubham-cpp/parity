@@ -267,6 +267,85 @@ describe('adding a policy', () => {
   });
 });
 
+describe('the prepared example', () => {
+  const prepared = async (visitor: Visitor) =>
+    readPolicySchema.parse((await visitor.post('policies/prepared', {}).expect(201)).body);
+
+  it('has the right values, marked as prepared, and leads to the questions', async () => {
+    const fetch = stubModel(handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(await api({ OPENROUTER_API_KEY: 'key' }));
+    const { id, confirmedPolicy, items, origin } = await prepared(visitor);
+    expect(confirmedPolicy).toEqual(bakery.answers);
+    expect(new Set(itemIds.map((itemId) => items[itemId].confirmed?.how))).toEqual(
+      new Set(['prepared']),
+    );
+    expect(origin).toMatchObject({ kind: 'recorded', because: 'prepared' });
+    expect(fetch).not.toHaveBeenCalled();
+    const form = await visitor.get(`policies/${id}/submission`).expect(200);
+    expect(form.body).toMatchObject({ prepared: true, answers: {} });
+    // The agent can still check a value, and it is then theirs.
+    const checked = await visitor
+      .patch(`policies/${id}`, {
+        itemId: 'contents',
+        read: items.contents.value,
+        value: items.contents.value,
+      })
+      .expect(200);
+    expect(checked.body).toMatchObject({ items: { contents: { confirmed: { how: 'accepted' } } } });
+  });
+
+  it('keeps what the agent confirmed before, and changes nothing the second time', async () => {
+    const visitor = await Visitor.withDemo(await api());
+    const policy = await visitor.addSample(BAKERY);
+    const value = { status: 'stated', value: 90_000_00 };
+    await visitor
+      .patch(`policies/${policy.id}`, confirmation(policy, 'contents', value))
+      .expect(200);
+    const first = await prepared(visitor);
+    expect(first.id).toBe(policy.id);
+    expect(first.items.contents.confirmed).toMatchObject({ value, how: 'corrected' });
+    expect(first.items.spoilage.confirmed).toMatchObject({ how: 'prepared' });
+    expect(await prepared(visitor)).toEqual(first);
+  });
+
+  it('is not marked as prepared when the agent confirmed every value', async () => {
+    const visitor = await Visitor.withDemo(await api());
+    const id = await visitor.confirmSample(BAKERY);
+    await prepared(visitor);
+    const form = await visitor.get(`policies/${id}/submission`).expect(200);
+    expect(form.body).toMatchObject({ prepared: false });
+  });
+
+  it('is not replaced by a live reading that ends later', async () => {
+    const model = stubSlowModel(handWritten(BAKERY));
+    const visitor = await Visitor.withDemo(await api({ OPENROUTER_API_KEY: 'key' }));
+    const { id } = await visitor.openSample(BAKERY);
+    const reading = visitor.read(id).then((response) => response);
+    await vi.waitFor(() => {
+      expect(model.fetch).toHaveBeenCalled();
+    });
+    const before = await prepared(visitor);
+    model.answer();
+    expect((await reading).body).toEqual(before);
+  });
+
+  it('opens nothing but the bakery, and only in a demo', async () => {
+    const app = await api({ ALLOW_ANY_PDF: true });
+    const visitor = await Visitor.withDemo(app);
+    const other = samples.find(({ id }) => id !== BAKERY);
+    const bakeryAgain = await visitor
+      .post('policies/prepared', { sampleId: other?.id })
+      .expect(201);
+    expect(readPolicySchema.parse(bakeryAgain.body).title).toBe(bakery.insured);
+    const opened = await visitor.post('policies', {
+      sampleId: other?.id,
+      prepared: true,
+    });
+    expect(JSON.stringify(opened.body)).not.toContain('"how":"prepared"');
+    await new Visitor(app).post('policies/prepared', {}).expect(401);
+  });
+});
+
 describe('live and recorded results', () => {
   const key = { OPENROUTER_API_KEY: 'sk-or-the-key' };
   const { recording } = bakery;

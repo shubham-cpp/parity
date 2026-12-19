@@ -373,3 +373,13 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
 .offer-problem > .button {
   margin-top: 1.25rem;
 }
+
+@media (forced-colors: active) {
+  .offer-bar i {
+    background: CanvasText;
+  }
+
+  .offer-price-new .offer-bar i {
+    background: Highlight;
+  }
+}
