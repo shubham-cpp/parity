@@ -21,7 +21,7 @@ export function PreparedNote({ policyId, prepared, isAnswers = false }: Props) {
     <p className="prepared">
       <strong>Prepared example.</strong> The demo filled in {listOf(filledIn)}, so that you can
       start here. {values && <Link to={`/policies/${policyId}`}>See the values</Link>}
-      {values && answers && !isAnswers && ' · '}
+      {values && answers && !isAnswers && '\u00a0· '}
       {answers && !isAnswers && <Link to={`/policies/${policyId}/questions`}>See the answers</Link>}
     </p>
   );

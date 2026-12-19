@@ -360,6 +360,12 @@ h2 {
 
 /* What is said before the old demo is left */
 
+p + .fresh-demo,
+.finished > .button,
+.finished > .credit {
+  margin-top: 0.75rem;
+}
+
 .fresh-demo {
   max-width: 40rem;
   padding: 1rem;
