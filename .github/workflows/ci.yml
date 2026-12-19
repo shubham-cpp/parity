@@ -28,6 +28,7 @@ jobs:
       - run: nix develop -c pnpm typecheck
       - run: nix develop -c pnpm test
       - run: nix develop -c pnpm build
+      - run: nix develop -c pnpm eval
       - run: nix develop -c pnpm test:e2e
 
   docker:

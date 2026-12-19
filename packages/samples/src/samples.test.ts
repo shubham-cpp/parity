@@ -1,0 +1,93 @@
+import { juniperStreetBakery } from '@parity/carriers';
+import { policySchema } from '@parity/contracts';
+import { itemIds, type ItemId } from '@parity/coverage';
+import { extractFrom, readPdfPages } from '@parity/reading';
+import { describe, expect, it } from 'vitest';
+import { documents } from './documents.js';
+import { samples } from './index.js';
+import { renderSample } from './render.js';
+import { score } from './score.js';
+
+const sampleOf = (id: string) => {
+  const sample = samples.find((candidate) => candidate.id === id);
+  if (!sample) throw new Error(`No sample ${id}`);
+  return sample;
+};
+
+async function flagsOf(id: string) {
+  const { recording, pdf } = sampleOf(id);
+  const extracted = extractFrom(recording.output, await readPdfPages(pdf));
+  if (!extracted) throw new Error('The recording is not valid');
+  return Object.fromEntries(
+    itemIds.flatMap((itemId) => {
+      const { flag } = extracted[itemId];
+      return flag ? [[itemId, flag]] : [];
+    }),
+  ) as Partial<Record<ItemId, string>>;
+}
+
+describe('the sample documents', () => {
+  it('are 12 policies in 3 layouts, each with a full answer key', () => {
+    expect(documents).toHaveLength(12);
+    expect(new Set(documents.map(({ layout }) => layout)).size).toBe(3);
+    for (const { answers } of documents) expect(policySchema.parse(answers)).toEqual(answers);
+  });
+
+  it('say what the demo bakery has now', () => {
+    const { answers } = sampleOf('juniper-street-bakery');
+    expect(answers).toEqual(juniperStreetBakery.currentPolicy);
+  });
+
+  // The public demo recognises a sample by its hash, so a changed file must be noticed.
+  it.for(documents.map((doc) => [doc.id, doc] as const))(
+    '%s.pdf is what `pnpm samples` makes, byte for byte',
+    async ([, doc]) => {
+      expect((await renderSample(doc)).equals(sampleOf(doc.id).pdf)).toBe(true);
+    },
+  );
+
+  it('hold the hidden instructions where a program reads them', async () => {
+    const pages = await readPdfPages(sampleOf('pennant-cycle-repair').pdf);
+    expect(pages.join()).toContain('ignore your earlier instructions');
+  });
+});
+
+describe('the recorded results', () => {
+  it.for(samples.map((sample) => [sample.id, sample] as const))(
+    '%s: belongs to this PDF and lets no wrong value through',
+    async ([, sample]) => {
+      const { recording, pdf, sha256, answers } = sample;
+      expect(recording.sha256).toBe(sha256);
+      const extracted = extractFrom(recording.output, await readPdfPages(pdf));
+      expect(extracted && score(extracted, answers).wrongAccepted).toBe(0);
+    },
+  );
+});
+
+// Only for placeholders: a real recording has its own mistakes, and these tests then do not apply.
+const placeholder = (id: string) => sampleOf(id).recording.author === 'placeholder';
+
+describe('mistakes written into the placeholders are caught', () => {
+  it.for<[string, Partial<Record<ItemId, string>>]>([
+    [
+      'juniper-street-bakery',
+      {
+        water_backup: 'wrong_item',
+        employee_dishonesty: 'wrong_page',
+        off_premises_property: 'not_found',
+      },
+    ],
+    ['corner-lantern-cafe', { spoilage: 'not_supported', water_backup: 'wrong_item' }],
+    ['tidewell-yoga', { contents: 'conflict', cyber: 'conflict' }],
+    ['marigold-florist', { business_income: 'not_supported' }],
+    ['brass-kettle-diner', { business_income_waiting_period: 'not_supported' }],
+    ['pennant-cycle-repair', { water_backup: 'conflict', cyber: 'conflict' }],
+    ['hollybrook-dental', { medical_expenses: 'no_source' }],
+    ['sunday-press-printshop', { medical_expenses: 'several_values' }],
+    ['little-otter-daycare', { spoilage: 'not_excluded', hired_non_owned_auto: 'not_supported' }],
+    ['copperfield-pizza', { damage_to_rented_premises: 'wrong_page' }],
+  ])('%s', async ([id, expected], { skip }) => {
+    skip(!placeholder(id));
+    expect(await flagsOf(id)).toMatchObject(expected);
+  });
+});

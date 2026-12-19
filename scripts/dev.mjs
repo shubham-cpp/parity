@@ -9,7 +9,7 @@ process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:27017/parity';
 process.env.HOST = '127.0.0.1';
 
 // Compiled packages the API imports. A change in one rebuilds it and restarts the API.
-const watchedPackages = ['coverage', 'carriers', 'contracts'];
+const watchedPackages = ['coverage', 'carriers', 'contracts', 'reading', 'samples'];
 
 const root = process.cwd();
 const tsc = `${root}/node_modules/.bin/tsc`;

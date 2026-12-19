@@ -14,6 +14,9 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
+    "eval": "turbo run build --filter=@parity/samples --output-logs=errors-only && node packages/samples/dist/eval.js",
+    "record": "turbo run build --filter=@parity/samples --output-logs=errors-only && node packages/samples/dist/record.js",
+    "samples": "turbo run build --filter=@parity/samples --output-logs=errors-only && node packages/samples/dist/generate.js",
     "secrets": "gitleaks git --redact --no-banner"
   },
   "devDependencies": {

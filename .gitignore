@@ -10,3 +10,6 @@ playwright-report/
 .env
 .env.*
 !.env.example
+
+# Many people ignore PDFs everywhere. These belong to the project.
+!packages/samples/pdfs/*.pdf
