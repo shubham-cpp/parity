@@ -5,10 +5,14 @@ import { PageText } from '../src/policies/page-text.js';
 
 vi.mock('@parity/reading', () => ({ readPdfPages: vi.fn() }));
 const open = vi.mocked(readPdfPages);
-beforeEach(() => open.mockReset());
+beforeEach(() => {
+  open.mockReset();
+  allow.mockClear();
+});
 
 const [first, second] = samples as [Sample, Sample];
 const pdf = new Uint8Array();
+const allow = vi.fn(() => Promise.resolve());
 
 it('opens a sample once, however many visitors choose it', async () => {
   open.mockResolvedValue(['Policy']);
@@ -36,9 +40,14 @@ it('opens one PDF at a time, and says so when too many wait', async () => {
     return ['Policy'];
   });
   const pageText = new PageText();
-  const texts = [pageText.ofUpload(pdf), pageText.ofSample(first), pageText.ofUpload(pdf)];
-  await expect(pageText.ofUpload(pdf)).rejects.toMatchObject({ code: 'READER_BUSY' });
+  const texts = [
+    pageText.ofUpload(pdf, allow),
+    pageText.ofSample(first),
+    pageText.ofUpload(pdf, allow),
+  ];
+  await expect(pageText.ofUpload(pdf, allow)).rejects.toMatchObject({ code: 'READER_BUSY' });
   await Promise.all(texts);
   expect(most).toBe(1);
-  expect(await pageText.ofUpload(pdf)).toEqual(['Policy']);
+  expect(allow).toHaveBeenCalledTimes(2); // not for the one that was told to wait
+  expect(await pageText.ofUpload(pdf, allow)).toEqual(['Policy']);
 });

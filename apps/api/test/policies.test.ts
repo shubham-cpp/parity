@@ -200,6 +200,69 @@ describe('adding a policy', () => {
     await visitor.addSample(BAKERY);
   });
 
+  it('does not call a demo full while its files are still being read', async () => {
+    // Every file waits for the model, so nothing is stored yet.
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    const gemini = stubGemini(handWritten(BAKERY));
+    vi.stubGlobal('fetch', async () => {
+      await waiting;
+      return gemini();
+    });
+    const app = await api({
+      GEMINI_API_KEY: 'key',
+      ALLOW_ANY_PDF: true,
+      LIVE_READINGS_PER_WORKSPACE: 99,
+    });
+    const visitor = await Visitor.withDemo(app);
+    const counters = databaseOf(app).collection('counters');
+    const replies = [];
+    for (let file = 1; file <= 11; file++) {
+      const pdf = await makePdf((doc) => doc.text(`File ${file}`));
+      replies.push(visitor.upload(pdf).then(({ status }) => status));
+      // The next one starts when this one waits for the model.
+      await vi.waitFor(async () => {
+        expect(await counters.findOne({ _id: /^live:[0-9a-f]{24}$/ })).toMatchObject({
+          count: file,
+        });
+      });
+    }
+    answer();
+    const statuses = await Promise.all(replies);
+    expect(statuses.filter((status) => status === 201)).toHaveLength(10);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(1);
+  });
+
+  it('takes no reading for a busy reply', async () => {
+    const app = await api({ ALLOW_ANY_PDF: true });
+    const visitor = await Visitor.withDemo(app);
+    const pdfs = await Promise.all(
+      Array.from({ length: 8 }, (_, file) => makePdf((doc) => doc.text(`File ${file}`))),
+    );
+    const replies = await Promise.all(pdfs.map(async (pdf) => visitor.upload(pdf)));
+    const codes = replies.map(({ body }) => (body as { error: { code: string } }).error.code);
+    const opened = codes.filter((code) => code === 'NO_READER').length;
+    expect(codes.filter((code) => code === 'READER_BUSY')).toHaveLength(8 - opened);
+    expect(opened).toBeLessThan(8);
+    const counter = await databaseOf(app)
+      .collection('counters')
+      .findOne({ _id: /^readings:/ });
+    expect(counter?.count).toBe(opened);
+  });
+
+  it('keeps a place when the same file is uploaded twice at once', async () => {
+    stubGemini(handWritten(BAKERY));
+    const app = await api({ GEMINI_API_KEY: 'key', ALLOW_ANY_PDF: true });
+    const visitor = await Visitor.withDemo(app);
+    const pdf = await makePdf((doc) => doc.text('File'));
+    const replies = await Promise.all([visitor.upload(pdf), visitor.upload(pdf)]);
+    expect(replies.map(({ status }) => status)).toEqual([201, 201]);
+    const counter = await databaseOf(app)
+      .collection('counters')
+      .findOne({ _id: /^uploads:/ });
+    expect(counter?.count).toBe(1);
+  });
+
   it('limits files that cannot be read as well', async () => {
     const app = await api({ ALLOW_ANY_PDF: true });
     const visitor = await Visitor.withDemo(app);

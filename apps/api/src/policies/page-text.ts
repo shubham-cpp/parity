@@ -26,7 +26,8 @@ export class PageText {
     return pages;
   }
 
-  async ofUpload(pdf: Uint8Array): Promise<string[]> {
+  /** `beforeOpening` runs once there is room, so that a busy reply costs the visitor nothing. */
+  async ofUpload(pdf: Uint8Array, beforeOpening: () => Promise<void>): Promise<string[]> {
     if (this.uploads >= UPLOADS_AT_ONCE) {
       throw new ApiException(
         503,
@@ -36,6 +37,7 @@ export class PageText {
     }
     this.uploads++;
     try {
+      await beforeOpening();
       return await this.afterOthers(pdf);
     } finally {
       this.uploads--;

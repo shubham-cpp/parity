@@ -67,18 +67,15 @@ export class PoliciesService {
           'This demo reads only its own sample policies. Google may use what is sent to its free AI service, so a real policy must not end up there.',
         );
       }
-      const readings = `readings:${workspace._id.toString()}`;
-      if (!(await this.limits.take(readings, READINGS_PER_WORKSPACE))) {
-        throw new ApiException(
-          429,
-          'TOO_MANY_READINGS',
-          'This demo has read as many files as it may. You can still use the policies you have.',
-        );
-      }
       return await (sample
-        ? this.read(workspace, pdf, hash, sample)
+        ? this.readSample(workspace, sample)
         : this.readUpload(workspace, pdf, hash));
     } catch (error) {
+      if (error instanceof mongo.MongoServerError && error.code === 11000) {
+        // Another request of this visitor stored the same PDF first.
+        const known = await this.findByHash(workspace, hash);
+        if (known) return viewOf(known);
+      }
       if (!(error instanceof PdfError)) throw error;
       const { problem } = error;
       throw new ApiException(
@@ -89,54 +86,60 @@ export class PoliciesService {
     }
   }
 
+  private async readSample(workspace: Workspace, sample: Sample): Promise<PolicyView> {
+    await this.takeReading(workspace);
+    const pages = await this.pageText.ofSample(sample);
+    const reading = await this.reading.read(workspace._id.toString(), pages, sample);
+    return this.store(workspace, sample.sha256, { title: sample.insured, pages, ...reading });
+  }
+
   private async readUpload(
     workspace: Workspace,
     pdf: Uint8Array,
     hash: string,
   ): Promise<PolicyView> {
     const uploads = `uploads:${workspace._id.toString()}`;
-    if (!(await this.limits.take(uploads, UPLOADS_PER_WORKSPACE))) {
-      throw new ApiException(
-        429,
-        'TOO_MANY_POLICIES',
-        `One demo can hold ${UPLOADS_PER_WORKSPACE} of your own files, and this one is full.`,
-      );
-    }
+    const full = new ApiException(
+      429,
+      'TOO_MANY_POLICIES',
+      `One demo can hold ${UPLOADS_PER_WORKSPACE} of your own files, and this one is full.`,
+    );
+    if (await this.limits.isUsedUp(uploads, UPLOADS_PER_WORKSPACE)) throw full;
+    const pages = await this.pageText.ofUpload(pdf, () => this.takeReading(workspace));
+    const reading = await this.reading.read(workspace._id.toString(), pages);
+    // Only now, so that files which are still being read do not make the demo look full.
+    if (!(await this.limits.take(uploads, UPLOADS_PER_WORKSPACE))) throw full;
     try {
-      return await this.read(workspace, pdf, hash);
+      return await this.store(workspace, hash, { title: 'Uploaded policy', pages, ...reading });
     } catch (error) {
       await this.limits.giveBack(uploads);
       throw error;
     }
   }
 
-  private async read(
+  private async takeReading(workspace: Workspace): Promise<void> {
+    const readings = `readings:${workspace._id.toString()}`;
+    if (await this.limits.take(readings, READINGS_PER_WORKSPACE)) return;
+    throw new ApiException(
+      429,
+      'TOO_MANY_READINGS',
+      'This demo has read as many files as it may. You can still use the policies you have.',
+    );
+  }
+
+  private async store(
     workspace: Workspace,
-    pdf: Uint8Array,
     hash: string,
-    sample?: Sample,
+    policy: Pick<StoredPolicy, 'title' | 'pages' | 'origin' | 'extracted'>,
   ): Promise<PolicyView> {
-    const pages = await (sample ? this.pageText.ofSample(sample) : this.pageText.ofUpload(pdf));
-    const { origin, extracted } = await this.reading.read(workspace._id.toString(), pages, sample);
-    try {
-      const policy = await this.policies.create({
-        workspaceId: workspace._id,
-        title: sample?.insured ?? 'Uploaded policy',
-        sha256: hash,
-        pages,
-        origin,
-        extracted,
-        confirmed: {},
-        expiresAt: workspace.expiresAt,
-      });
-      return viewOf(policy.toObject());
-    } catch (error) {
-      // Another request of this visitor stored the same PDF first.
-      const isDuplicate = error instanceof mongo.MongoServerError && error.code === 11000;
-      const known = isDuplicate && (await this.findByHash(workspace, hash));
-      if (!known) throw error;
-      return viewOf(known);
-    }
+    const stored = await this.policies.create({
+      ...policy,
+      workspaceId: workspace._id,
+      sha256: hash,
+      confirmed: {},
+      expiresAt: workspace.expiresAt,
+    });
+    return viewOf(stored.toObject());
   }
 
   private findByHash(workspace: Workspace, hash: string) {

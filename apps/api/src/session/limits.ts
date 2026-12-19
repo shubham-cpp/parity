@@ -35,6 +35,11 @@ export class Limits {
     return false;
   }
 
+  /** Whether none are left. Only `take` can promise one. */
+  async isUsedUp(key: string, max: number): Promise<boolean> {
+    return (await this.counters.exists({ _id: key, count: { $gte: max } })) !== null;
+  }
+
   /** Returns one that was taken for something that then failed. */
   async giveBack(key: string): Promise<void> {
     await this.counters.updateOne({ _id: key }, { $inc: { count: -1 } });
