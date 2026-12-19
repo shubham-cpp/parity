@@ -8,6 +8,7 @@ import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { CoverStrip } from './CoverStrip';
 import { LoadProblem } from './LoadProblem';
+import { LockedNote } from './Locked';
 import { NoQuote } from './NoQuote';
 import { alwaysFresh } from './queries';
 import { Steps } from './Steps';
@@ -37,13 +38,13 @@ export function QuotesPage() {
 }
 
 function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
-  const { policyId, title, currentPremiumCents, quotes } = view;
+  const { policyId, title, sent, currentPremiumCents, quotes } = view;
   const quoted = quotes.filter(({ result }) => result.status === 'quoted').length;
   const isWaiting = quotes.some(({ result }) => result.status === 'incomplete');
   return (
     <>
       <title>{`Quotes for ${title} | Parity`}</title>
-      <Steps policyId={policyId} current="quotes" />
+      <Steps policyId={policyId} current="quotes" sent={sent} />
       <header className="page-head">
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">
@@ -68,6 +69,7 @@ function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
           )}{' '}
           Carriers are listed by name. Open a quote to see every difference and deal with it.
         </p>
+        <LockedNote policyId={policyId} sent={sent} />
       </header>
       <ul className="quotes">
         {quotes.map((quote) => (

@@ -118,6 +118,7 @@ export function ItemPanel(props: ItemProps) {
           type="link"
           size="small"
           className="show-in-text"
+          disabled={false} // also while everything else is locked
           onClick={() => {
             onShowInText(source);
           }}
@@ -230,6 +231,7 @@ function OtherLines({ mentions, pages, onShowInText }: OtherLinesProps) {
             <Button
               type="link"
               size="small"
+              disabled={false}
               onClick={() => {
                 onShowInText(mention);
               }}

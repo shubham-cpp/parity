@@ -1,0 +1,339 @@
+import type { Offer, OfferView } from '@parity/contracts';
+import { labelOf } from '@parity/coverage';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button } from 'antd';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { bindOffer, getOffer, isUnanswered, messageOf, sessionEnded, takeBackOffer } from '../api';
+import { OfferRecord } from '../OfferRecord';
+import { PageLoading, PageMessage } from '../PageStates';
+import { PageTitle } from '../PageTitle';
+import { LoadProblem } from './LoadProblem';
+import { linkOf } from './offer-link';
+import { alwaysFresh } from './queries';
+import { SharePanel } from './SharePanel';
+import { Steps } from './Steps';
+import { afterReload, dateTime, dollars, listOf } from './wording';
+
+/** How often to ask whether the client did something. */
+const ASK_AGAIN_MS = 5_000;
+
+export function OfferPage() {
+  const { id = '' } = useParams();
+  const query = useQuery({
+    queryKey: ['offer', id],
+    queryFn: (context) => getOffer(id, context),
+    ...alwaysFresh,
+    // Only while the client has something to do. It also stops while the page is hidden.
+    refetchInterval: ({ state: { data } }) =>
+      (data?.offer?.state === 'sent' || data?.offer?.state === 'opened') && ASK_AGAIN_MS,
+  });
+  if (query.isPending) return <PageLoading />;
+  if (!query.data || sessionEnded(query.error)) {
+    return <LoadProblem what="offer" policyId={id} query={query} />;
+  }
+  const { data } = query;
+  if (!data.offer) {
+    return (
+      <PageMessage title="No offer is out with this client">
+        <p>
+          When a quote is ready, you can send it from its review.{' '}
+          <Link to={`/policies/${id}/quotes`}>See the quotes</Link>.
+        </p>
+      </PageMessage>
+    );
+  }
+  return <OfferOut view={data} offer={data.offer} isReloadFailed={query.isRefetchError} />;
+}
+
+const titles: Record<Offer['state'], string> = {
+  sent: 'Sent to the client',
+  opened: 'The client opened the offer',
+  signed: 'The client signed',
+  sent_back: 'The client sent it back',
+  bound: 'The policy is bound',
+};
+
+interface Props {
+  view: OfferView;
+  offer: Offer;
+  isReloadFailed: boolean;
+}
+
+function OfferOut({ view, offer, isReloadFailed }: Props) {
+  const { policyId, title, revision, sent } = view;
+  const { snapshot, state, signature, bound } = offer;
+  const { carrier } = snapshot;
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const key = ['offer', policyId];
+
+  // Whatever the server refused or did without us hearing of it, the page then shows what is stored.
+  const onError = () => queryClient.invalidateQueries({ queryKey: key });
+  const onSuccess = async (updated: OfferView) => {
+    await queryClient.cancelQueries({ queryKey: key });
+    // The policy page has to load the new revision.
+    queryClient.removeQueries({ queryKey: ['policy', policyId] });
+    if (updated.offer) queryClient.setQueryData(key, updated);
+    else await navigate(`/policies/${policyId}/quotes/${carrier.id}`);
+  };
+  const takeBack = useMutation({
+    mutationFn: () => takeBackOffer(policyId, revision),
+    onSuccess,
+    onError,
+  });
+  const bind = useMutation({ mutationFn: () => bindOffer(policyId, revision), onSuccess, onError });
+  const isBusy = takeBack.isPending || bind.isPending;
+  // `isPending` is known only after the next render, which is too late for a second quick click.
+  const isIdle = () => queryClient.isMutating() === 0;
+  const failure = bind.error ?? takeBack.error;
+  const error = failure && !bound && (isReloadFailed ? messageOf : afterReload)(failure);
+  const isBoundAnyway = bound && isUnanswered(bind.error);
+
+  // What the agent was on goes away when the state changes, so the focus goes to what is new.
+  const shown = useRef(state);
+  useEffect(() => {
+    if (shown.current === state) return;
+    shown.current = state;
+    if (document.activeElement === document.body) document.querySelector('h1')?.focus();
+  }, [state]);
+
+  const link = linkOf(policyId, snapshot.sentAt);
+  const isWaiting = state === 'sent' || state === 'opened';
+  const takeBackButton = (
+    <TakeBack
+      state={state}
+      isPending={takeBack.isPending}
+      isBusy={isBusy}
+      onTakeBack={() => {
+        if (isIdle()) takeBack.mutate();
+      }}
+    />
+  );
+  return (
+    <>
+      <title>{`${titles[state]}: ${title} | Parity`}</title>
+      <Steps policyId={policyId} current="offer" sent={sent} />
+      <header className="page-head">
+        <p className="case-name">{title}</p>
+        <PageTitle className="page-title">{titles[state]}</PageTitle>
+        <p className="page-lede">
+          {carrier.name} for <strong>{dollars(snapshot.premiumCents)}</strong> a year.{' '}
+          {isWaiting && 'This page updates by itself.'}
+        </p>
+      </header>
+      <p className="visually-hidden" role="status">
+        {titles[state]}
+      </p>
+      {isBoundAnyway && (
+        <p role="alert">The connection was lost for a moment, but the policy was bound.</p>
+      )}
+      {error && (
+        <p className="field-error offer-page-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className="offer-page">
+        <div className="offer-page-main">
+          {isWaiting && <SharePanel link={link} />}
+          {offer.sentBack && <SentBack sentBack={offer.sentBack}>{takeBackButton}</SentBack>}
+          {!bound && !offer.sentBack && (
+            <BindPanel
+              offer={offer}
+              isBinding={bind.isPending}
+              isBusy={isBusy}
+              onBind={() => {
+                if (isIdle()) bind.mutate();
+              }}
+            />
+          )}
+          {bound && signature && (
+            <OfferRecord snapshot={snapshot} signature={signature} bound={bound} />
+          )}
+        </div>
+        <aside className="offer-page-aside" aria-label="This offer">
+          <Progress offer={offer} />
+          {!bound && (
+            <>
+              <p>
+                <Link to={`/policies/${policyId}/quotes/${carrier.id}`}>
+                  See the review you sent
+                </Link>
+              </p>
+              {!offer.sentBack && takeBackButton}
+            </>
+          )}
+          <p className="section-note">
+            This is a demo. The offer{signature && ', the signature'}
+            {bound && ', the policy'} and everything else is deleted on{' '}
+            {dateTime.format(new Date(view.expiresAt))}.
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+/** What happened so far, and what is next. */
+function Progress({ offer }: { offer: Offer }) {
+  const { snapshot, state, openedAt, signature, sentBack, bound } = offer;
+  const steps = [
+    { label: 'Sent', at: snapshot.sentAt },
+    { label: openedAt ? 'Opened' : 'Not opened yet', at: openedAt },
+    sentBack
+      ? { label: 'Sent back', at: sentBack.at }
+      : signature
+        ? { label: `Signed as ${signature.name}`, at: signature.at }
+        : { label: 'Not signed yet', at: null },
+    ...(state === 'sent_back'
+      ? []
+      : [{ label: bound ? 'Bound' : 'Not bound yet', at: bound?.at ?? null }]),
+  ];
+  return (
+    <section aria-labelledby="progress">
+      <h2 id="progress" className="aside-title">
+        Progress
+      </h2>
+      <ol className="offer-progress">
+        {steps.map(({ label, at }) => (
+          <li key={label} className={at ? 'offer-progress-done' : undefined}>
+            {label}
+            {at && <time dateTime={at}>{dateTime.format(new Date(at))}</time>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+interface SentBackProps {
+  sentBack: NonNullable<Offer['sentBack']>;
+  /** What the agent can do about it. */
+  children: ReactNode;
+}
+
+function SentBack({ sentBack: { items, note }, children }: SentBackProps) {
+  return (
+    <section className="returned" aria-labelledby="sent-back">
+      <h2 id="sent-back" className="section-title">
+        What the client says
+      </h2>
+      {items.length > 0 && (
+        <p>
+          They do not accept: <strong>{listOf(items.map(labelOf))}</strong>.
+        </p>
+      )}
+      {note !== null && <blockquote className="typed-text">{note}</blockquote>}
+      <p>Take the offer back to change it. You can then send a new one.</p>
+      <div>{children}</div>
+    </section>
+  );
+}
+
+interface BindProps {
+  offer: Offer;
+  isBinding: boolean;
+  isBusy: boolean;
+  onBind: () => void;
+}
+
+/** What stops the binding, or the last step. */
+function BindPanel({ offer: { snapshot, blocks }, isBinding, isBusy, onBind }: BindProps) {
+  const { carrier, premiumCents } = snapshot;
+  if (blocks.length > 0) {
+    return (
+      <section aria-labelledby="blocked">
+        <h2 id="blocked" className="section-title">
+          What still blocks binding
+        </h2>
+        <ul className="blocks offer-blocks">
+          {blocks.map((block) => (
+            <li key={block}>
+              {block === 'not_signed'
+                ? 'The client has not signed yet.'
+                : `${carrier.name}’s quote is no longer the one you sent, so this offer cannot be bound. Take it back, check the quote and send it again.`}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+  return (
+    <section className="bind" aria-labelledby="bind">
+      <h2 id="bind" className="section-title">
+        Pay and bind
+      </h2>
+      <p>
+        <strong>Demo payment: no money moves.</strong> In a real product the client would pay{' '}
+        {dollars(premiumCents)} here. There is nothing to fill in.
+      </p>
+      <p>
+        Binding checks once more that the quote is exactly what the client signed. It cannot be
+        undone.
+      </p>
+      <Button
+        type="primary"
+        size="large"
+        loading={isBinding}
+        disabled={isBusy && !isBinding}
+        onClick={onBind}
+      >
+        Pay and bind (demo)
+      </Button>
+    </section>
+  );
+}
+
+interface TakeBackProps {
+  state: Offer['state'];
+  isPending: boolean;
+  isBusy: boolean;
+  onTakeBack: () => void;
+}
+
+/** Says what is lost before it does it. */
+function TakeBack({ state, isPending, isBusy, onTakeBack }: TakeBackProps) {
+  const [isAsking, setIsAsking] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (!isAsking && wasAsking.current) opener.current?.focus();
+    wasAsking.current = isAsking;
+  }, [isAsking]);
+  if (!isAsking) {
+    return (
+      <Button
+        ref={opener}
+        disabled={isBusy}
+        onClick={() => {
+          setIsAsking(true);
+        }}
+      >
+        Take the offer back
+      </Button>
+    );
+  }
+  return (
+    <div className="take-back" role="group" aria-labelledby="take-back">
+      <p id="take-back">
+        <strong>Take the offer back?</strong> The client’s link stops working
+        {state === 'signed' && ', and their signature is deleted'}. You can then change the quote
+        and send a new offer.
+      </p>
+      <div className="item-actions">
+        <Button autoFocus loading={isPending} disabled={isBusy && !isPending} onClick={onTakeBack}>
+          Take it back
+        </Button>
+        <Button
+          disabled={isBusy}
+          onClick={() => {
+            setIsAsking(false);
+          }}
+        >
+          Leave it
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -28,6 +28,8 @@ interface Props {
   hasCoverage: boolean;
   /** The decision that is being saved now, about any item. */
   pending: Decision | undefined;
+  /** An offer is out, so nothing can be decided. */
+  isLocked: boolean;
   /** Why the last decision about this item was not saved. */
   error: string | undefined;
   /** Resolves to whether it was saved. */
@@ -87,7 +89,7 @@ export function FindingCard(props: Props) {
               isOpen={isWriting}
               onOpenChange={setIsWriting}
               saving={isSaving(pending, 'acceptances', itemId)}
-              disabled={isBusyElsewhere(pending, 'acceptances', itemId)}
+              disabled={isOff(props, 'acceptances', itemId)}
               onSubmit={(reason) => {
                 void onDecide({ kind: 'acceptances', id: itemId, body: { reason } }).then(
                   (saved) => {
@@ -114,7 +116,9 @@ function acceptTitle({ result }: ReviewItem['finding'], canRestore: boolean): st
 }
 
 /** How to bring the coverage back, or why this carrier does not offer that. */
-function Restore({ item: { finding, restore }, policyId, pending, onDecide }: Props) {
+function Restore(props: Props) {
+  const { item, policyId, pending, onDecide } = props;
+  const { finding, restore } = item;
   if (!restore) return null;
   if (!restore.offered) {
     return (
@@ -152,7 +156,7 @@ function Restore({ item: { finding, restore }, policyId, pending, onDecide }: Pr
             <Button
               aria-label={`Add: ${option.label}`}
               loading={isSaving(pending, 'endorsements', option.endorsementId)}
-              disabled={isBusyElsewhere(pending, 'endorsements', option.endorsementId)}
+              disabled={isOff(props, 'endorsements', option.endorsementId)}
               onClick={() => {
                 void onDecide({ kind: 'endorsements', id: option.endorsementId });
               }}
@@ -166,7 +170,9 @@ function Restore({ item: { finding, restore }, policyId, pending, onDecide }: Pr
   );
 }
 
-function Accepted({ item: { finding, acceptedBecause }, pending, onDecide }: Props) {
+function Accepted(props: Props) {
+  const { item, pending, onDecide } = props;
+  const { finding, acceptedBecause } = item;
   const id = finding.itemId;
   return (
     <div className="decided">
@@ -176,7 +182,7 @@ function Accepted({ item: { finding, acceptedBecause }, pending, onDecide }: Pro
       <Button
         aria-label={`Withdraw: ${labelOf(id)}`}
         loading={isSaving(pending, 'acceptances', id)}
-        disabled={isBusyElsewhere(pending, 'acceptances', id)}
+        disabled={isOff(props, 'acceptances', id)}
         onClick={() => {
           void onDecide({ kind: 'acceptances', id, undo: true });
         }}
@@ -188,14 +194,15 @@ function Accepted({ item: { finding, acceptedBecause }, pending, onDecide }: Pro
 }
 
 /** For a value that the carrier left out of its quote. */
-function Supply({ item, carrierName, hasCoverage, pending, onDecide }: Props) {
+function Supply(props: Props) {
+  const { item, carrierName, hasCoverage, pending, onDecide } = props;
   const { finding, isSupplied, suppliedBefore } = item;
   const id = finding.itemId;
   const [changing, setChanging] = useState(false);
   // The form then stays, also when the value arrives from another window.
   const [touched, setTouched] = useState(false);
   const saving = isSaving(pending, 'supplied', id);
-  const disabled = isBusyElsewhere(pending, 'supplied', id);
+  const disabled = isOff(props, 'supplied', id);
 
   if (isSupplied && !changing && !touched) {
     return (
@@ -270,8 +277,9 @@ const isSaving = (pending: Decision | undefined, kind: Decision['kind'], id: str
   pending?.kind === kind && pending.id === id;
 
 /** Each decision is made about what the page shows, so there is one at a time. */
-const isBusyElsewhere = (pending: Decision | undefined, kind: Decision['kind'], id: string) =>
-  pending !== undefined && !isSaving(pending, kind, id);
+/** Off while another decision is being saved, and while an offer is out. */
+const isOff = ({ pending, isLocked }: Props, kind: Decision['kind'], id: string) =>
+  isLocked || (pending !== undefined && !isSaving(pending, kind, id));
 
 const priceChange = (cents: number) =>
   cents < 0 ? `${dollars(-cents)} less` : `${dollars(cents)} more`;

@@ -44,8 +44,8 @@ export function StartPage() {
           </li>
         </ol>
         <p className="note">
-          This is an early build. You can try everything up to the client’s signature, which is not
-          available yet.
+          You play both sides: the agent on this screen, and the business owner on a phone or in
+          another window. The last step binds a made-up policy.
         </p>
       </section>
 

@@ -4,13 +4,15 @@ import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { decide, getReview, messageOf, sessionEnded, type Decision } from '../api';
+import { Link, useNavigate, useParams } from 'react-router';
+import { decide, getReview, messageOf, sendOffer, sessionEnded, type Decision } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { FindingCard } from './FindingCard';
 import { LoadProblem } from './LoadProblem';
+import { Lockable, LockedNote } from './Locked';
 import { NoQuote } from './NoQuote';
+import { rememberLink } from './offer-link';
 import { alwaysFresh } from './queries';
 import { Steps } from './Steps';
 import {
@@ -38,15 +40,17 @@ export function ReviewPage() {
     return <LoadProblem what="quote" policyId={id} query={review} />;
   }
   const { data } = review;
-  const { carrier, title, result } = data;
+  const { carrier, title, sent, returned, result } = data;
   return (
     <>
       <title>{`${carrier.name}’s quote for ${title} | Parity`}</title>
-      <Steps policyId={id} current="review" />
+      <Steps policyId={id} current="review" sent={sent} />
       <header className="page-head">
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">{carrier.name}’s quote</PageTitle>
+        <LockedNote policyId={id} sent={sent} />
       </header>
+      {returned && <Returned returned={returned} />}
       {result.status === 'quoted' ? (
         <Review
           key={`${id}/${carrierId}`}
@@ -156,127 +160,132 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
           {error}
         </p>
       )}
-      <div className="review">
-        <aside className="review-aside" aria-label="This quote">
-          <p className="quote-price">
-            <strong>{dollars(quoted.premiumCents)}</strong> a year
-            {quoted.differenceCents !== null && (
-              <span className="quote-difference">{differenceText(quoted.differenceCents)}</span>
-            )}
-          </p>
-          <details className="breakdown">
-            <summary>How the price is made up</summary>
-            <dl>
-              {quoted.breakdown.map(({ label, amountCents }) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{dollars(amountCents)}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-
-          {quoted.endorsements.length > 0 && (
-            <section aria-labelledby="added">
-              <h2 id="added" className="aside-title">
-                Added to this quote
-              </h2>
-              <ul className="added">
-                {quoted.endorsements.map(({ id, label, priceCents }) => (
-                  <li key={id}>
-                    <span>
-                      {label}, {dollars(priceCents)} a year
-                    </span>
-                    <Button
-                      size="small"
-                      aria-label={`Remove: ${label}`}
-                      loading={pending?.id === id}
-                      disabled={pending !== undefined && pending.id !== id}
-                      onClick={() => {
-                        void decideNow({ made: { kind: 'endorsements', id, undo: true } });
-                      }}
-                    >
-                      Remove
-                    </Button>
-                    {error && !madeFor && made?.id === id && (
-                      <p className="field-error" role="alert">
-                        {error}
-                      </p>
-                    )}
-                  </li>
+      <Lockable sent={view.sent}>
+        <div className="review">
+          <aside className="review-aside" aria-label="This quote">
+            <p className="quote-price">
+              <strong>{dollars(quoted.premiumCents)}</strong> a year
+              {quoted.differenceCents !== null && (
+                <span className="quote-difference">{differenceText(quoted.differenceCents)}</span>
+              )}
+            </p>
+            <details className="breakdown">
+              <summary>How the price is made up</summary>
+              <dl>
+                {quoted.breakdown.map(({ label, amountCents }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{dollars(amountCents)}</dd>
+                  </div>
                 ))}
-              </ul>
-            </section>
-          )}
-
-          {quoted.blocks.length === 0 ? (
-            <Ready quoted={quoted} />
-          ) : (
-            <section aria-labelledby="blocks">
-              <h2 id="blocks" className="aside-title">
-                {plural(quoted.blocks.length, 'thing')} to resolve before the client can sign
-              </h2>
-              <ul className="blocks">
-                {quoted.blocks.map((block) =>
-                  'itemId' in block ? (
-                    <li key={block.itemId}>
-                      <a href={`#${block.itemId}`} onClick={jump}>
-                        {labelOf(block.itemId)}
-                      </a>{' '}
-                      {blockText(quoted, block)}
-                    </li>
-                  ) : (
-                    <li key={block.rule}>The price of this quote is not valid.</li>
-                  ),
-                )}
-              </ul>
-            </section>
-          )}
-        </aside>
-
-        <div className="review-main">
-          <section aria-labelledby="differences">
-            <h2 id="differences" className="section-title">
-              {different.length === 0
-                ? 'No item differs from today'
-                : `${plural(different.length, 'difference')}, most serious first`}
-            </h2>
-            <ul className="findings">
-              {different.map((item) => (
-                <FindingCard
-                  key={item.finding.itemId}
-                  item={item}
-                  policyId={policyId}
-                  carrierName={carrier.name}
-                  isOpen={open.includes(item.finding.itemId)}
-                  hasCoverage={hasCoverage(item.finding.itemId, valueOf)}
-                  pending={pending}
-                  error={madeFor === item.finding.itemId ? error : undefined}
-                  onDecide={(made) => decideNow({ made, itemId: item.finding.itemId })}
-                />
-              ))}
-            </ul>
-          </section>
-
-          {unchanged.length > 0 && (
-            <details className="unchanged">
-              <summary>{unchangedText(unchanged)}</summary>
-              <ul>
-                {unchanged.map(({ finding: { itemId, result, current, quote, reason } }) => (
-                  <li key={itemId}>
-                    <strong>{labelOf(itemId)}</strong>
-                    <span>
-                      {result === 'same'
-                        ? `${describe(itemId, quote)}, as today`
-                        : `${resultText[result].label}: ${changeText(itemId, current, quote)}. ${reason}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              </dl>
             </details>
-          )}
+
+            {quoted.endorsements.length > 0 && (
+              <section aria-labelledby="added">
+                <h2 id="added" className="aside-title">
+                  Added to this quote
+                </h2>
+                <ul className="added">
+                  {quoted.endorsements.map(({ id, label, priceCents }) => (
+                    <li key={id}>
+                      <span>
+                        {label}, {dollars(priceCents)} a year
+                      </span>
+                      <Button
+                        size="small"
+                        aria-label={`Remove: ${label}`}
+                        loading={pending?.id === id}
+                        disabled={
+                          view.sent !== null || (pending !== undefined && pending.id !== id)
+                        }
+                        onClick={() => {
+                          void decideNow({ made: { kind: 'endorsements', id, undo: true } });
+                        }}
+                      >
+                        Remove
+                      </Button>
+                      {error && !madeFor && made?.id === id && (
+                        <p className="field-error" role="alert">
+                          {error}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {quoted.blocks.length === 0 ? (
+              <Ready view={view} quoted={quoted} isBusy={decision.isPending} />
+            ) : (
+              <section aria-labelledby="blocks">
+                <h2 id="blocks" className="aside-title">
+                  {plural(quoted.blocks.length, 'thing')} to resolve before the client can sign
+                </h2>
+                <ul className="blocks">
+                  {quoted.blocks.map((block) =>
+                    'itemId' in block ? (
+                      <li key={block.itemId}>
+                        <a href={`#${block.itemId}`} onClick={jump}>
+                          {labelOf(block.itemId)}
+                        </a>{' '}
+                        {blockText(quoted, block)}
+                      </li>
+                    ) : (
+                      <li key={block.rule}>The price of this quote is not valid.</li>
+                    ),
+                  )}
+                </ul>
+              </section>
+            )}
+          </aside>
+
+          <div className="review-main">
+            <section aria-labelledby="differences">
+              <h2 id="differences" className="section-title">
+                {different.length === 0
+                  ? 'No item differs from today'
+                  : `${plural(different.length, 'difference')}, most serious first`}
+              </h2>
+              <ul className="findings">
+                {different.map((item) => (
+                  <FindingCard
+                    key={item.finding.itemId}
+                    item={item}
+                    policyId={policyId}
+                    carrierName={carrier.name}
+                    isOpen={open.includes(item.finding.itemId)}
+                    hasCoverage={hasCoverage(item.finding.itemId, valueOf)}
+                    pending={pending}
+                    isLocked={view.sent !== null}
+                    error={madeFor === item.finding.itemId ? error : undefined}
+                    onDecide={(made) => decideNow({ made, itemId: item.finding.itemId })}
+                  />
+                ))}
+              </ul>
+            </section>
+
+            {unchanged.length > 0 && (
+              <details className="unchanged">
+                <summary>{unchangedText(unchanged)}</summary>
+                <ul>
+                  {unchanged.map(({ finding: { itemId, result, current, quote, reason } }) => (
+                    <li key={itemId}>
+                      <strong>{labelOf(itemId)}</strong>
+                      <span>
+                        {result === 'same'
+                          ? `${describe(itemId, quote)}, as today`
+                          : `${resultText[result].label}: ${changeText(itemId, current, quote)}. ${reason}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
         </div>
-      </div>
+      </Lockable>
 
       {/* On a phone the summary is out of sight while the agent works down the list. */}
       <div className="review-bar">
@@ -310,8 +319,29 @@ function blockText({ items }: Quoted, block: AgentBlock & { itemId: ItemId }): s
   return result === 'unclear' ? 'is not known today' : 'is worse than today';
 }
 
-/** What the client will see next. Sending it to them is a later step. */
-function Ready({ quoted }: { quoted: Quoted }) {
+interface ReadyProps {
+  view: ReviewView;
+  quoted: Quoted;
+  /** A decision is being saved, so what would be sent is not known yet. */
+  isBusy: boolean;
+}
+
+/** What the client will have to accept, and sending it to them. */
+function Ready({ view, quoted, isBusy }: ReadyProps) {
+  const { policyId, carrier, revision, sent } = view;
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const send = useMutation({
+    mutationFn: () => sendOffer(policyId, revision, carrier.id),
+    onSuccess: async ({ token, offer }) => {
+      if (offer) rememberLink(policyId, { sentAt: offer.snapshot.sentAt, token });
+      // The policy page has to load the new revision.
+      queryClient.removeQueries({ queryKey: ['policy', policyId] });
+      await navigate(`/policies/${policyId}/offer`);
+    },
+    // If only the reply got lost, the page then says that an offer is out.
+    onError: () => queryClient.invalidateQueries({ queryKey: reviewKey(policyId, carrier.id) }),
+  });
   const accepted = quoted.items.filter(({ acceptedBecause }) => acceptedBecause !== null);
   return (
     <section id="ready" tabIndex={-1} className="ready" aria-labelledby="ready-title">
@@ -334,7 +364,60 @@ function Ready({ quoted }: { quoted: Quoted }) {
           </ul>
         </>
       )}
-      <p className="section-note">Sending it to the client is not available yet.</p>
+      {sent === null && (
+        <>
+          <Button
+            type="primary"
+            loading={send.isPending}
+            disabled={isBusy}
+            onClick={() => {
+              // Asked of the client itself, because a second quick click comes before the next render.
+              if (queryClient.isMutating() === 0) send.mutate();
+            }}
+          >
+            Send to the client
+          </Button>
+          <p className="section-note">
+            You get a link and a QR code. While the offer is out, nothing about this client can be
+            changed.
+          </p>
+        </>
+      )}
+      {send.isError && (
+        <p className="field-error" role="alert">
+          {afterReload(send.error)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What the client said about the last offer of this quote, until a new one is sent. */
+function Returned({
+  returned: { items, note },
+}: {
+  returned: NonNullable<ReviewView['returned']>;
+}) {
+  return (
+    <section className="returned" aria-labelledby="returned">
+      <h2 id="returned" className="aside-title">
+        The client sent this quote back
+      </h2>
+      {items.length > 0 && (
+        <>
+          <p>They do not accept:</p>
+          <ul className="blocks">
+            {items.map((itemId) => (
+              <li key={itemId}>
+                <a href={`#${itemId}`} onClick={jump}>
+                  {labelOf(itemId)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {note !== null && <blockquote className="typed-text">{note}</blockquote>}
     </section>
   );
 }

@@ -7,7 +7,6 @@ import { Link, useLocation, useParams } from 'react-router';
 import {
   confirmPolicy,
   getPolicy,
-  isConflict,
   isUnanswered,
   messageOf,
   RequestError,
@@ -16,6 +15,7 @@ import {
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { LoadProblem } from './LoadProblem';
+import { Lockable, LockedNote } from './Locked';
 import { PolicyText, type Shown } from './PolicyText';
 import { retry } from './queries';
 import { Steps } from './Steps';
@@ -99,7 +99,8 @@ function PolicyCheck({ policy, query }: Props) {
     onError: async (error) => {
       // The page shows something that may no longer be true, or the demo has ended. The message waits
       // for the reload, and what was typed stays in the form.
-      if (isConflict(error) || isUnanswered(error) || sessionEnded(error)) {
+      const isRefused = error instanceof RequestError && error.status === 409;
+      if (isRefused || isUnanswered(error) || sessionEnded(error)) {
         await queryClient.invalidateQueries({ queryKey: ['policy', policy.id] });
       }
     },
@@ -133,7 +134,12 @@ function PolicyCheck({ policy, query }: Props) {
   return (
     <>
       <title>{`${policy.title} | Parity`}</title>
-      <Steps policyId={policy.id} current="policy" confirmed={Boolean(read?.confirmedPolicy)} />
+      <Steps
+        policyId={policy.id}
+        current="policy"
+        sent={policy.sent}
+        confirmed={Boolean(read?.confirmedPolicy)}
+      />
       <header className="page-head">
         <p className="crumb">
           <Link to="/policies/new">All sample policies</Link>
@@ -151,38 +157,41 @@ function PolicyCheck({ policy, query }: Props) {
               : undefined
           }
         />
+        <LockedNote policyId={policy.id} sent={policy.sent} />
       </header>
 
       <div className="check">
         <div className="check-items">
           {read ? (
-            <Values
-              policy={read}
-              openId={openId}
-              saving={confirm.isPending}
-              failed={
-                confirm.isError && !savedAnyway
-                  ? {
-                      itemId: confirm.variables.itemId,
-                      message: (query.isError ? messageOf : afterReload)(confirm.error),
-                    }
-                  : undefined
-              }
-              savedAnyway={savedAnyway}
-              onByHand={() => {
-                setOpen(openAt(read, first, 'item'));
-              }}
-              onToggle={(itemId) => {
-                setOpen(openAt(read, openId === itemId ? null : itemId));
-              }}
-              onShowInText={(source) => {
-                setOpen({ itemId: openId, shown: { source, jump: true } });
-              }}
-              onConfirm={(itemId, value) => {
-                if (confirm.isPending) return;
-                confirm.mutate({ itemId, read: read.items[itemId].value, value });
-              }}
-            />
+            <Lockable sent={policy.sent}>
+              <Values
+                policy={read}
+                openId={openId}
+                saving={confirm.isPending}
+                failed={
+                  confirm.isError && !savedAnyway
+                    ? {
+                        itemId: confirm.variables.itemId,
+                        message: (query.isError ? messageOf : afterReload)(confirm.error),
+                      }
+                    : undefined
+                }
+                savedAnyway={savedAnyway}
+                onByHand={() => {
+                  setOpen(openAt(read, first, 'item'));
+                }}
+                onToggle={(itemId) => {
+                  setOpen(openAt(read, openId === itemId ? null : itemId));
+                }}
+                onShowInText={(source) => {
+                  setOpen({ itemId: openId, shown: { source, jump: true } });
+                }}
+                onConfirm={(itemId, value) => {
+                  if (confirm.isPending) return;
+                  confirm.mutate({ itemId, read: read.items[itemId].value, value });
+                }}
+              />
+            </Lockable>
           ) : (
             <WaitingItems isReading={reading.phase !== 'failed'} />
           )}

@@ -44,6 +44,10 @@ export const routes: RouteObject[] = [
             path: ':id/quotes/:carrierId',
             lazy: async () => ({ Component: (await import('./agent/ReviewPage')).ReviewPage }),
           },
+          {
+            path: ':id/offer',
+            lazy: async () => ({ Component: (await import('./agent/OfferPage')).OfferPage }),
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

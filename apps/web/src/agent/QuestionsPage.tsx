@@ -8,6 +8,7 @@ import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { DraftSaver, type SaveState } from './drafts';
 import { LoadProblem } from './LoadProblem';
+import { Lockable, LockedNote } from './Locked';
 import { alwaysFresh } from './queries';
 import {
   answerText,
@@ -250,7 +251,7 @@ function QuestionForm({
   return (
     <>
       <title>{`Questions for ${view.title} | Parity`}</title>
-      <Steps policyId={policyId} current="questions" />
+      <Steps policyId={policyId} current="questions" sent={view.sent} />
       <header className="page-head">
         <p className="case-name">{view.title}</p>
         <PageTitle className="page-title">
@@ -260,12 +261,13 @@ function QuestionForm({
           Answer for the business. Your answers are saved as you go, and each carrier gets only the
           ones it asks for.
         </p>
+        <LockedNote policyId={policyId} sent={view.sent} />
       </header>
 
       <div className="form-layout">
         <aside className="form-aside" aria-label="About this form">
           <OneForm carriers={carriers} questions={questions} />
-          {example && (
+          {example && view.sent === null && (
             <ExampleAnswers
               hasAnswers={hasAnswers}
               onUse={() => {
@@ -298,50 +300,52 @@ function QuestionForm({
             )}
           </div>
 
-          <section aria-labelledby="business">
-            <h2 id="business" className="section-title">
-              About the business
-            </h2>
-            {questions.map((question) => (
+          <Lockable sent={view.sent}>
+            <section aria-labelledby="business">
+              <h2 id="business" className="section-title">
+                About the business
+              </h2>
+              {questions.map((question) => (
+                <QuestionField
+                  key={question.id}
+                  question={question}
+                  entry={entryOf(question)}
+                  saved={saved(question)}
+                  isFromBefore={fromBefore.has(question.id)}
+                  isMissing={showMissing}
+                  onChange={(entry) => {
+                    change(question, entry);
+                  }}
+                >
+                  <p>{neededByText(question, carriers)}</p>
+                </QuestionField>
+              ))}
+            </section>
+
+            <section aria-labelledby="today" className="form-today">
+              <h2 id="today" className="section-title">
+                What the client has now
+              </h2>
               <QuestionField
-                key={question.id}
-                question={question}
-                entry={entryOf(question)}
-                saved={saved(question)}
-                isFromBefore={fromBefore.has(question.id)}
-                isMissing={showMissing}
+                question={premiumQuestion}
+                entry={entryOf(premiumQuestion)}
+                saved={saved(premiumQuestion)}
+                isFromBefore={false}
+                isMissing={false}
                 onChange={(entry) => {
-                  change(question, entry);
+                  change(premiumQuestion, entry);
                 }}
               >
-                <p>{neededByText(question, carriers)}</p>
+                {view.printedPremiumCents !== null && (
+                  <p>
+                    Annual premium printed on the current policy:{' '}
+                    <strong>{dollars(view.printedPremiumCents)}</strong>
+                  </p>
+                )}
+                <p>Optional. Only shows how much each quote differs. No carrier sees it.</p>
               </QuestionField>
-            ))}
-          </section>
-
-          <section aria-labelledby="today" className="form-today">
-            <h2 id="today" className="section-title">
-              What the client has now
-            </h2>
-            <QuestionField
-              question={premiumQuestion}
-              entry={entryOf(premiumQuestion)}
-              saved={saved(premiumQuestion)}
-              isFromBefore={false}
-              isMissing={false}
-              onChange={(entry) => {
-                change(premiumQuestion, entry);
-              }}
-            >
-              {view.printedPremiumCents !== null && (
-                <p>
-                  Annual premium printed on the current policy:{' '}
-                  <strong>{dollars(view.printedPremiumCents)}</strong>
-                </p>
-              )}
-              <p>Optional. Only shows how much each quote differs. No carrier sees it.</p>
-            </QuestionField>
-          </section>
+            </section>
+          </Lockable>
 
           <section className="form-end" aria-label="Next step">
             {showMissing && missing.length > 0 && (

@@ -1,36 +1,9 @@
-import type { PolicyView, ReadPolicy } from '@parity/contracts';
-import { expect, test, type Page } from '@playwright/test';
+import type { PolicyView } from '@parity/contracts';
+import { expect, test } from '@playwright/test';
+import { button, card, confirmedPolicy, fits } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 test.beforeEach(({ page }) => watchCsp(page));
-
-/** A policy with every value confirmed as it was read. The pages for that have their own tests. */
-// Each confirmation names the revision that the one before it returned.
-async function confirmedPolicy(page: Page, sampleId: string) {
-  await page.request.post('/api/v1/demo');
-  const reply = await page.request.post('/api/v1/policies', { data: { sampleId } });
-  const { id, items, ...read } = (await reply.json()) as ReadPolicy;
-  let { revision } = read;
-  for (const [itemId, { value }] of Object.entries(items)) {
-    const data = { itemId, read: value, value };
-    const saved = await page.request.patch(`/api/v1/policies/${id}?revision=${revision}`, { data });
-    expect(saved.ok()).toBe(true);
-    ({ revision } = (await saved.json()) as ReadPolicy);
-  }
-  return `/policies/${id}`;
-}
-const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
-const card = (page: Page, name: string) =>
-  page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
-/** The phone run checks the narrow width and the desktop run the others. */
-const fits = async (page: Page) => {
-  const before = page.viewportSize();
-  for (const width of before && before.width < 768 ? [360] : [768, 1280]) {
-    await page.setViewportSize({ width, height: 740 });
-    await checkPage(page);
-  }
-  if (before) await page.setViewportSize(before);
-};
 
 test('an agent takes the bakery from a confirmed policy to a review that is ready', async ({
   page,

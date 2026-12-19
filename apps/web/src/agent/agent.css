@@ -559,7 +559,7 @@ button.item-row:hover,
 
 .case-steps {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, auto);
   gap: 0.375rem;
   max-width: 30rem;
   margin-bottom: clamp(1.25rem, 3vw, 2rem);
@@ -587,12 +587,6 @@ button.item-row:hover,
   display: block;
   margin-block: -0.375rem;
   padding-block: 0.375rem;
-}
-
-.case-name {
-  margin-bottom: 0.5rem;
-  color: var(--muted);
-  font-weight: 600;
 }
 
 /* Questions */
@@ -1367,4 +1361,165 @@ html:has(.save-failed) {
   .item-panel .ant-form-item {
     margin-bottom: 0.5rem;
   }
+}
+
+/* An offer that is out */
+
+.locked,
+.returned {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid var(--ink);
+  background: var(--surface);
+}
+
+.returned {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 46rem;
+  margin-block: 0 2rem;
+}
+
+.returned blockquote::before {
+  content: '“';
+}
+
+.returned blockquote::after {
+  content: '”';
+}
+
+.returned blockquote {
+  margin: 0;
+  font-weight: 600;
+}
+
+.offer-page {
+  display: grid;
+  gap: 2.5rem clamp(2rem, 5vw, 3.5rem);
+  padding-bottom: 4rem;
+}
+
+.offer-page-main,
+.offer-page-aside {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.offer-page-main > * {
+  width: 100%;
+}
+
+.offer-page-main > .record {
+  margin-top: 0;
+}
+
+.offer-page-aside {
+  gap: 1.25rem;
+}
+
+.offer-page-error {
+  margin: 0 0 1.5rem;
+}
+
+@media (min-width: 56rem) {
+  .offer-page {
+    grid-template-columns: 1fr 19rem;
+  }
+}
+
+.share {
+  display: grid;
+  gap: 1.5rem 2rem;
+}
+
+.share label {
+  display: block;
+  margin-top: 1rem;
+  font-weight: 600;
+}
+
+.share-link {
+  width: 100%;
+  margin-block: 0.375rem 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 3px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.share-news {
+  min-height: 1.6rem;
+  margin-top: 0.5rem;
+}
+
+.share-code {
+  max-width: 12rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+@media (min-width: 40rem) {
+  .share {
+    grid-template-columns: 1fr auto;
+  }
+
+  .share-code {
+    text-align: center;
+  }
+}
+
+.offer-blocks {
+  margin-top: 0.75rem;
+}
+
+.bind {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 2px solid var(--good);
+  background: var(--surface);
+}
+
+.offer-progress {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.offer-progress li {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.offer-progress .offer-progress-done {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.offer-progress time {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.take-back {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--ink);
+  background: var(--surface);
 }
