@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+saveExact: true
+engineStrict: true
+
+# An install-time analytics script pulled in by swagger-ui-dist. Never run it.
+allowBuilds:
+  '@scarf/scarf': false

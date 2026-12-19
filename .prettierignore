@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+flake.lock
+dist/
+.turbo/
+.data/
+.direnv/
+.vercel/
+test-results/
+playwright-report/
