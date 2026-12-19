@@ -1,12 +1,13 @@
 import {
-  apiErrorSchema,
   demoSchema,
   healthSchema,
+  offerViewSchema,
   policyViewSchema,
   readPolicySchema,
   quotesViewSchema,
   reviewViewSchema,
   samplesSchema,
+  sentViewSchema,
   submissionViewSchema,
   type AcceptRequest,
   type ConfirmRequest,
@@ -15,6 +16,9 @@ import {
 } from '@parity/contracts';
 import type { ItemId, Value } from '@parity/coverage';
 import type { z } from 'zod';
+import { json, RequestError, send } from './request';
+
+export { isUnanswered, messageOf, RequestError } from './request';
 
 type Signal = { signal: AbortSignal };
 
@@ -26,28 +30,9 @@ export async function getHealth({ signal }: Signal): Promise<Health> {
   return healthSchema.parse(await response.json());
 }
 
-/** A failed request. The message is written for the user. */
-export class RequestError extends Error {
-  constructor(
-    /** 0 when no answer came. */
-    readonly status: number,
-    message: string,
-    /** The API's name for the reason, where there is one. */
-    readonly code?: string,
-  ) {
-    super(message);
-  }
-}
-
-export const messageOf = (error: unknown) =>
-  error instanceof RequestError ? error.message : 'Something went wrong. Please try again.';
-
 /** Something was changed since the page was loaded, so this change was refused. */
 export const isConflict = (error: unknown) =>
   error instanceof RequestError && error.code === 'CASE_CHANGED';
-
-/** No answer came. The server may have done what was asked, or may still do it. */
-export const isUnanswered = (error: unknown) => error instanceof RequestError && error.status === 0;
 
 /** The demo has ended, or was never started in this browser. */
 export const sessionEnded = (error: unknown) =>
@@ -56,37 +41,11 @@ export const sessionEnded = (error: unknown) =>
 async function request<T>(
   schema: z.ZodType<T>,
   path: string,
-  init: RequestInit = {},
-  timeoutMs = 20_000,
+  init?: RequestInit,
+  timeoutMs?: number,
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(timeoutMs);
-  let response: Response;
-  let body: unknown;
-  try {
-    response = await fetch(`/api/v1/${path}`, {
-      ...init,
-      signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
-    });
-    body = await response.json();
-  } catch {
-    throw new RequestError(0, 'Parity could not be reached. Check your connection and try again.');
-  }
-  if (!response.ok) {
-    const failure = apiErrorSchema.safeParse(body);
-    throw new RequestError(
-      response.status,
-      failure.success ? failure.data.error.message : 'Parity is not available right now.',
-      failure.success ? failure.data.error.code : undefined,
-    );
-  }
-  return schema.parse(body);
+  return schema.parse(await send(path, init, timeoutMs));
 }
-
-const json = (method: string, body: object): RequestInit => ({
-  method,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-});
 
 export const getSamples = ({ signal }: Signal) => request(samplesSchema, 'samples', { signal });
 
@@ -165,3 +124,16 @@ export function decide(policyId: string, carrierId: string, revision: number, de
   const init = 'body' in decision ? json('PUT', decision.body) : { method: 'PUT' };
   return request(reviewViewSchema, path, init);
 }
+
+export const getOffer = (policyId: string, { signal }: Signal) =>
+  request(offerViewSchema, at(policyId, 'offer'), { signal });
+
+/** The reply has the secret of the link, which comes only once. */
+export const sendOffer = (policyId: string, revision: number, carrierId: string) =>
+  request(sentViewSchema, at(policyId, `offer?revision=${revision}`), json('POST', { carrierId }));
+
+export const takeBackOffer = (policyId: string, revision: number) =>
+  request(offerViewSchema, at(policyId, `offer?revision=${revision}`), { method: 'DELETE' });
+
+export const bindOffer = (policyId: string, revision: number) =>
+  request(offerViewSchema, at(policyId, `offer/binding?revision=${revision}`), { method: 'POST' });

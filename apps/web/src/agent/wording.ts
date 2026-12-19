@@ -3,41 +3,13 @@ import {
   type CoverageItem,
   type ItemId,
   type Materiality,
-  type Result,
   type Value,
 } from '@parity/coverage';
 import type { Failure, Origin } from '@parity/contracts';
 import { isConflict, isUnanswered, messageOf } from '../api';
+import { describe, isLowerBetter } from '../wording';
 
-const dollarFormat = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  trailingZeroDisplay: 'stripIfInteger',
-});
-
-export const dollars = (cents: number) => dollarFormat.format(cents / 100);
-
-/** Says that an item is not there. A deductible or waiting period is not something one is covered for. */
-export const notIncludedLabel = (itemId: ItemId) =>
-  'termOf' in catalogue[itemId] ? 'Does not apply' : 'Not covered';
-
-export function describe(itemId: ItemId, value: Value): string {
-  if (value.status === 'unknown') return 'Unknown';
-  if (value.status === 'not_included') return notIncludedLabel(itemId);
-  const item: CoverageItem = catalogue[itemId];
-  switch (item.type) {
-    case 'money':
-      return dollars(Number(value.value));
-    case 'months':
-      return value.value === 1 ? '1 month' : `${value.value} months`;
-    case 'hours':
-      return value.value === 1 ? '1 hour' : `${value.value} hours`;
-    case 'choice':
-      return item.worstToBest.find((choice) => choice.value === value.value)?.label ?? '';
-    case 'included':
-      return 'Covered';
-  }
-}
+export * from '../wording';
 
 /** Why there is no value to accept, and what to look for. */
 export const failureText: Record<Failure, string> = {
@@ -72,31 +44,6 @@ export function originText(origin: Origin): { title: string; text: string } {
     text: `These values were read earlier by ${origin.model} and stored. ${because[origin.because]}`,
   };
 }
-
-/** The result in words, with the kind of mark beside it. Better is not "good": it may cost more. */
-export const resultText: Record<Result, { label: string; tone: 'good' | 'bad' | 'unknown' }> = {
-  lost: { label: 'Lost', tone: 'bad' },
-  reduced: { label: 'Reduced', tone: 'bad' },
-  unclear: { label: 'Unclear', tone: 'unknown' },
-  gained: { label: 'New coverage', tone: 'good' },
-  improved: { label: 'Better', tone: 'good' },
-  same: { label: 'No difference', tone: 'good' },
-  not_applicable: { label: 'Does not apply', tone: 'unknown' },
-};
-
-/** For a deductible or a waiting period, "reduced" alone would sound like good news. */
-export function resultLabel(itemId: ItemId, result: Result): string {
-  const isWorse = result === 'reduced';
-  if (!isLowerBetter(itemId) || !(isWorse || result === 'improved'))
-    return resultText[result].label;
-  if (catalogue[itemId].type === 'money') return isWorse ? 'Higher deductible' : 'Lower deductible';
-  return isWorse ? 'Longer wait' : 'Shorter wait';
-}
-
-const isLowerBetter = (itemId: ItemId) => {
-  const item: CoverageItem = catalogue[itemId];
-  return 'better' in item && item.better === 'lower';
-};
 
 /** What an endorsement brings back, beside what the client has today. */
 export function restoreText(itemId: ItemId, matchesCurrent: boolean): string {
@@ -141,19 +88,6 @@ export const materialityText: Record<Materiality, string> = {
   medium: 'Matters for this business',
   low: 'Matters little for this business',
 };
-
-/** A quote's price beside what the client pays now. It does not say that less is better. */
-export function differenceText(cents: number): string {
-  if (cents === 0) return 'The same price as today';
-  return `${dollars(Math.abs(cents))} ${cents < 0 ? 'less' : 'more'} than today`;
-}
-
-export const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
-
-/** "A", "A and B" or "A, B, and C". */
-export const listOf = (words: readonly string[]) =>
-  new Intl.ListFormat('en-US', { type: 'conjunction' }).format(words);
 
 /** What to say after a change failed and the page has loaded again what is stored. */
 export function afterReload(error: Error): string {

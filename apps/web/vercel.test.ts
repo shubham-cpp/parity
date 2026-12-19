@@ -10,3 +10,10 @@ it('sends the security headers with every page', async () => {
   expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
   expect(headers.has('Referrer-Policy')).toBe(true);
 });
+
+it('opens the client’s own page before the rule for every other address', async () => {
+  vi.stubEnv('API_ORIGIN', 'https://api.example.test');
+  const { config } = await import('./vercel.ts');
+  expect(config.rewrites.map(({ source }) => source)).toEqual(['/api/:path*', '/offer', '/(.*)']);
+  expect(config.rewrites[1]?.destination).toBe('/offer.html');
+});

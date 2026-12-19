@@ -8,6 +8,8 @@ export default defineConfig({
   plugins: [react()],
   server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy },
   preview: { host: '127.0.0.1', strictPort: true, proxy, headers: securityHeaders },
+  // The client's page is built apart from everything that is made for the agent.
+  build: { rolldownOptions: { input: ['index.html', 'offer.html'] } },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}', '*.test.ts'],

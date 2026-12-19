@@ -17,6 +17,7 @@ export const config = {
   ],
   rewrites: [
     { source: '/api/:path*', destination: `${new URL(apiOrigin).origin}/api/:path*` },
+    { source: '/offer', destination: '/offer.html' },
     // Everything else that is not a file is a client-side route.
     { source: '/(.*)', destination: '/index.html' },
   ],

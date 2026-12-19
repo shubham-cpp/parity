@@ -1,0 +1,121 @@
+/* What was signed and bound, for both sides. Printing the page prints this and nothing else. */
+
+.record {
+  max-width: 46rem;
+  margin-top: 2rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--ink);
+  background: var(--surface);
+}
+
+.record-demo {
+  margin-bottom: 1.25rem;
+  color: var(--bad);
+  font-weight: 650;
+}
+
+.record h3 {
+  margin-top: 1.75rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.record p {
+  margin-top: 0.375rem;
+}
+
+.record dl {
+  margin-top: 0.75rem;
+}
+
+.record dl > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  padding-block: 0.375rem;
+  border-top: 1px solid var(--line);
+}
+
+.record dt {
+  color: var(--muted);
+}
+
+.record dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.record-number dd {
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+}
+
+.record-accepted {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record-accepted > li > * {
+  display: block;
+}
+
+.record .record-name {
+  margin-top: 0.75rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 2px solid var(--ink);
+  font-size: 1.5rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.record-print {
+  margin-top: 1.5rem;
+}
+
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+
+  body {
+    background: none;
+    font-size: 10pt;
+    line-height: 1.4;
+  }
+
+  body:has(.record) :is(.header, .footer, .record-print),
+  main:has(.record) > :not(:has(.record)),
+  :has(> .record) > :not(.record) {
+    display: none;
+  }
+
+  .layout,
+  main,
+  .record {
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .record-coverage {
+    columns: 2;
+    column-gap: 1.5cm;
+  }
+
+  .record dl > div,
+  .record-accepted li {
+    break-inside: avoid;
+  }
+
+  .record h3 {
+    margin-top: 1.25rem;
+    break-after: avoid;
+  }
+}

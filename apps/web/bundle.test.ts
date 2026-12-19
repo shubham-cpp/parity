@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { carriers } from '@parity/carriers';
 import { itemIds, labelOf } from '@parity/coverage';
 import { expect, it } from 'vitest';
@@ -27,4 +28,19 @@ it('ships no carrier, question or rule of a carrier to the browser', () => {
   const labels = new Set(itemIds.map(labelOf));
   expect(secrets.length).toBeGreaterThan(50);
   expect(secrets.filter((secret) => !labels.has(secret) && bundle.includes(secret))).toEqual([]);
+});
+
+it('loads nothing for the client that was made for the agent', () => {
+  const page = readFileSync(new URL('../offer.html', assets), 'utf8');
+  const scripts = [...page.matchAll(/assets\/([\w-]+\.js)/g)].map(([, name = '']) => name);
+  const code = scripts.map((name) => readFileSync(new URL(name, assets), 'utf8'));
+  const all = code.join('\n');
+  expect(all).toContain('You sent it back'); // the right files
+  expect(all).not.toMatch(/import\(/); // and all of them
+  for (const agents of ['ant-btn', 'ZodError', 'Pay and bind (demo)', 'See the quotes']) {
+    expect(all).not.toContain(agents);
+  }
+  const size = code.reduce((sum, text) => sum + gzipSync(text).length, 0);
+  // Almost all of it is React.
+  expect(size).toBeLessThan(85_000);
 });
