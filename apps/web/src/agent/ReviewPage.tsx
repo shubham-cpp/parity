@@ -202,6 +202,11 @@ function Review({ view, quoted }: { view: ReviewView; quoted: Quoted }) {
                 ? 'No item differs from today'
                 : `${plural(different.length, 'difference')}, most serious first`}
             </h2>
+            {different.length > 0 && (
+              <p className="section-note">
+                The reasons are worded for the client, so “you” is them.
+              </p>
+            )}
             <ul className="findings">
               {different.map((item) => (
                 <FindingCard
