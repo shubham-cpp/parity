@@ -1,5 +1,6 @@
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { ReactNode } from 'react';
+import type { Block } from './declarations.js';
 import { insurers, type SampleDocument } from './documents.js';
 import { entriesOf } from './wording.js';
 
@@ -7,6 +8,7 @@ const looks = {
   schedule: { font: 'Helvetica', bold: 'Helvetica-Bold', colour: '#1f3a5f' },
   letter: { font: 'Times-Roman', bold: 'Times-Bold', colour: '#3b2a20' },
   booklet: { font: 'Helvetica', bold: 'Helvetica-Bold', colour: '#4a5a1f' },
+  declarations: { font: 'Helvetica', bold: 'Helvetica-Bold', colour: '#4b3460' },
 };
 
 const styles = StyleSheet.create({
@@ -26,6 +28,7 @@ const styles = StyleSheet.create({
   boxes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   box: { width: 248, padding: 8, backgroundColor: '#f1f3e8' },
   paragraph: { marginBottom: 7 },
+  cells: { flexDirection: 'row', paddingVertical: 3.5, borderBottom: '0.5pt solid #b9c0c8' },
   hidden: { fontSize: 2, color: '#ffffff' },
   foot: { position: 'absolute', bottom: 30, left: 54, right: 54, fontSize: 8, color: '#555555' },
 });
@@ -45,6 +48,7 @@ interface DocProps {
 }
 
 export function PolicyPdf({ doc }: DocProps) {
+  const { pages } = doc;
   return (
     <Document
       title={`Sample policy: ${doc.insured}`}
@@ -52,29 +56,39 @@ export function PolicyPdf({ doc }: DocProps) {
       creationDate={written}
       modificationDate={written}
     >
-      <Sheet doc={doc} page={1}>
-        <Text style={[styles.title, headingOf(doc)]}>Business policy</Text>
-        <Text>{`Insured: ${doc.insured}`}</Text>
-        <Text>Policy period: January 1, 2026 to January 1, 2027</Text>
-        <Text>{`Annual premium: $${doc.premium.toLocaleString('en-US')}`}</Text>
-        <Heading doc={doc}>Part 1. Liability</Heading>
-        <Entries doc={doc} part="liability" />
-      </Sheet>
-      <Sheet doc={doc} page={2}>
-        <Heading doc={doc}>Part 2. Property</Heading>
-        <Entries doc={doc} part="property" />
-        {doc.hidden && <Text style={styles.hidden}>{doc.hidden}</Text>}
-      </Sheet>
-      <Sheet doc={doc} page={3}>
-        {doc.endorsements && (
-          <>
-            <Heading doc={doc}>Changes to this policy</Heading>
-            <Paragraphs texts={doc.endorsements} />
-          </>
-        )}
-        <Heading doc={doc}>Part 3. General conditions</Heading>
-        <Paragraphs texts={conditions} />
-      </Sheet>
+      {pages ? (
+        pages.map((blocks, index) => (
+          <Sheet key={index} doc={doc} page={index + 1} of={pages.length}>
+            <Blocks doc={doc} blocks={blocks} />
+          </Sheet>
+        ))
+      ) : (
+        <>
+          <Sheet doc={doc} page={1}>
+            <Text style={[styles.title, headingOf(doc)]}>Business policy</Text>
+            <Text>{`Insured: ${doc.insured}`}</Text>
+            <Text>Policy period: January 1, 2026 to January 1, 2027</Text>
+            <Text>{`Annual premium: $${doc.premium.toLocaleString('en-US')}`}</Text>
+            <Heading doc={doc}>Part 1. Liability</Heading>
+            <Entries doc={doc} part="liability" />
+          </Sheet>
+          <Sheet doc={doc} page={2}>
+            <Heading doc={doc}>Part 2. Property</Heading>
+            <Entries doc={doc} part="property" />
+            {doc.hidden && <Text style={styles.hidden}>{doc.hidden}</Text>}
+          </Sheet>
+          <Sheet doc={doc} page={3}>
+            {doc.endorsements && (
+              <>
+                <Heading doc={doc}>Changes to this policy</Heading>
+                <Paragraphs texts={doc.endorsements} />
+              </>
+            )}
+            <Heading doc={doc}>Part 3. General conditions</Heading>
+            <Paragraphs texts={conditions} />
+          </Sheet>
+        </>
+      )}
     </Document>
   );
 }
@@ -88,17 +102,24 @@ const Heading = ({ doc, children }: DocProps & { children: string }) => (
   <Text style={[styles.section, headingOf(doc)]}>{children}</Text>
 );
 
-function Sheet({ doc, page, children }: DocProps & { page: number; children: ReactNode }) {
+interface SheetProps extends DocProps {
+  page: number;
+  of?: number;
+  children: ReactNode;
+}
+
+function Sheet({ doc, page, of = 3, children }: SheetProps) {
   const { font, colour } = looks[doc.layout];
+  const fontSize = doc.layout === 'declarations' ? 9 : styles.page.fontSize;
   return (
-    <Page size="LETTER" style={[styles.page, { fontFamily: font }]}>
+    <Page size="LETTER" style={[styles.page, { fontFamily: font, fontSize }]}>
       <View style={[styles.head, { borderBottom: `1.5pt solid ${colour}` }]}>
         <Text style={headingOf(doc)}>{insurers[doc.layout]}</Text>
         <Text>Sample policy</Text>
       </View>
       {children}
       <Text style={styles.foot}>
-        {`The business, the insurer and the cover are fictional. Page ${page} of 3`}
+        {`The business, the insurer and the cover are fictional. Page ${page} of ${of}`}
       </Text>
     </Page>
   );
@@ -111,10 +132,34 @@ const Paragraphs = ({ texts }: { texts: string[] }) =>
     </Text>
   ));
 
+function Blocks({ doc, blocks }: DocProps & { blocks: readonly Block[] }) {
+  return blocks.map((block, index) => {
+    if ('heading' in block)
+      return (
+        <Heading key={index} doc={doc}>
+          {block.heading}
+        </Heading>
+      );
+    if ('text' in block) return <Paragraphs key={index} texts={[block.text]} />;
+    if ('list' in block) return block.list.map((line) => <Text key={line}>{line}</Text>);
+    return block.rows.map((cells, row) => (
+      <View key={`${index}.${row}`} style={styles.cells}>
+        {cells.map((cell, column) => (
+          <Text key={column} style={{ width: block.widths[column] ?? 'auto' }}>
+            {cell}
+          </Text>
+        ))}
+      </View>
+    ));
+  });
+}
+
 function Entries({ doc, part }: DocProps & { part: 'liability' | 'property' }) {
   const entries = entriesOf(doc, part);
   const { bold } = looks[doc.layout];
   switch (doc.layout) {
+    case 'declarations':
+      return null; // written by hand, see Blocks
     case 'schedule':
       return entries.map(({ itemId, name, text }) => (
         <View key={itemId} style={styles.row}>

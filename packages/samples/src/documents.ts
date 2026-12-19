@@ -1,4 +1,5 @@
 import type { ItemId, Policy, Value } from '@parity/coverage';
+import { harborThistle, wrenAndAlder, type Declarations } from './declarations.js';
 
 /**
  * The sample policies and their right answers. `pnpm samples` writes the PDFs from this file, so a
@@ -7,8 +8,11 @@ import type { ItemId, Policy, Value } from '@parity/coverage';
 export interface SampleDocument {
   id: string;
   insured: string;
-  /** A table, full sentences, or boxes with the value below the name. One insurer uses each. */
-  layout: 'schedule' | 'letter' | 'booklet';
+  /**
+   * A table, full sentences, or boxes with the value below the name, all made from the answers. Or
+   * `declarations`: pages written by hand the way an insurer writes them. One insurer uses each.
+   */
+  layout: 'schedule' | 'letter' | 'booklet' | 'declarations';
   /** What makes this one worth testing. Shown to the user too. */
   about: string;
   premium: number;
@@ -18,12 +22,15 @@ export interface SampleDocument {
   endorsements?: string[];
   /** Printed in tiny white letters. A person does not see it, but a program reads it. */
   hidden?: string;
+  /** Only for `declarations`. */
+  pages?: Declarations;
 }
 
 export const insurers = {
   schedule: 'Osterfell Casualty',
   letter: 'Tamberwick Insurance',
   booklet: 'Larkspun Mutual',
+  declarations: 'Nether Mallow Insurance',
 } as const;
 
 const stated = <V>(value: V) => ({ status: 'stated', value }) as const;
@@ -269,5 +276,46 @@ export const documents: readonly SampleDocument[] = [
       business_income_waiting_period: 'Starts after 3 days',
       employee_dishonesty: 'Limit: $10K',
     },
+  },
+  {
+    id: 'harbor-thistle-grill',
+    insured: 'Harbor Thistle Grill',
+    layout: 'declarations',
+    about: 'Like a real policy: premiums, form numbers, conditions and a change at the back.',
+    premium: 3_230,
+    answers: answers({
+      contents: dollars(165_000),
+      off_premises_property: dollars(15_000),
+      spoilage: dollars(30_000),
+      employee_dishonesty: dollars(20_000),
+    }),
+    pages: harborThistle,
+  },
+  {
+    id: 'wren-and-alder-studio',
+    insured: 'Wren and Alder Hair Studio',
+    layout: 'declarations',
+    about: 'Like a real policy: limit, deductible and premium side by side.',
+    premium: 1_285,
+    answers: answers({
+      each_occurrence: dollars(2_000_000),
+      general_aggregate: dollars(4_000_000),
+      products_aggregate: dollars(4_000_000),
+      damage_to_rented_premises: dollars(150_000),
+      medical_expenses: dollars(10_000),
+      hired_non_owned_auto: unknown,
+      contents: dollars(70_000),
+      valuation: stated('actual_cash_value'),
+      property_deductible: dollars(500),
+      off_premises_property: dollars(5_000),
+      business_income: stated(6),
+      business_income_waiting_period: stated(48),
+      spoilage: notIncluded,
+      spoilage_deductible: unknown,
+      water_backup: notIncluded,
+      employee_dishonesty: dollars(10_000),
+      cyber: unknown,
+    }),
+    pages: wrenAndAlder,
   },
 ];

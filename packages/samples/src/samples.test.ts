@@ -33,9 +33,9 @@ async function flagsOf(id: string) {
 }
 
 describe('the sample documents', () => {
-  it('are 12 policies in 3 layouts, each with a full answer key', () => {
-    expect(documents).toHaveLength(12);
-    expect(new Set(documents.map(({ layout }) => layout)).size).toBe(3);
+  it('are 14 policies in 4 layouts, each with a full answer key', () => {
+    expect(documents).toHaveLength(14);
+    expect(new Set(documents.map(({ layout }) => layout)).size).toBe(4);
     for (const { answers } of documents) expect(policySchema.parse(answers)).toEqual(answers);
   });
 

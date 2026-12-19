@@ -88,7 +88,7 @@ describe('samples', () => {
     const visitor = new Visitor(await api());
     const response = await visitor.get('samples').expect(200);
     const list = samplesSchema.parse(response.body);
-    expect(list.samples).toHaveLength(12);
+    expect(list.samples).toHaveLength(14);
     expect(list.acceptsAnyPdf).toBe(false);
 
     const pdf = await visitor.get(`samples/${BAKERY}/pdf`).responseType('blob').expect(200);

@@ -26,7 +26,7 @@ export function NewPolicyPage() {
       <header className="page-head">
         <h1 className="page-title">Choose a policy to read</h1>
         <p className="page-lede">
-          Twelve policies of fictional businesses, in three layouts. Some leave things out, word
+          Fourteen policies of fictional businesses, in four layouts. Some leave things out, word
           them badly or contradict themselves.
         </p>
       </header>
