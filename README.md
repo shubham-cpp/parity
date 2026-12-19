@@ -4,9 +4,10 @@ A coverage check before switching business insurance. Parity compares a client's
 new quotes and lists the coverage that would shrink or disappear, so that nobody switches to a cheaper
 policy without knowing what it leaves out.
 
-**Status:** early build. An agent can have a sample policy read by AI, confirm or correct each value
-beside its source, answer one form for three carriers, see what each quote would change, and resolve
-every loss. The owner's review, the signature and binding come next.
+**What works:** the whole path. An agent has a sample policy read by AI, confirms or corrects each value
+beside its source, answers one form for three carriers, sees what each quote would change, and resolves
+every loss. The business owner opens a link on their phone, decides about each thing they would give up, and
+signs or sends it back. Only what was signed can be bound. The payment is a demo step.
 
 > Personal portfolio project. Not affiliated with any insurer or insurance platform. Carriers,
 > policies, prices and payments are fictional.
@@ -57,7 +58,7 @@ text is sent to OpenRouter and Mistral, so never upload a real policy.
 ## Layout
 
 ```text
-apps/web            React app
+apps/web            React app; the client's page is a small one of its own (offer.html)
 apps/api            NestJS API
 packages/contracts  Zod schemas and types shared by both
 packages/coverage   what a policy covers, how two policies differ, when binding is allowed
@@ -76,5 +77,8 @@ MongoDB.
 how one form serves every carrier, and what the server stores.
 [What the AI may do and what code checks](docs/decisions/ai-reading.md) explains policy reading, sessions
 and limits.
+
+[How what was signed is exactly what gets bound](docs/decisions/signing-and-binding.md) explains the
+offer, the client's link, and what a signature here does not prove.
 
 Deployment is described in [docs/deploy.md](docs/deploy.md).

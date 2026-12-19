@@ -92,6 +92,8 @@ login by default, so the web project cannot reach them. Web previews therefore u
 The security headers, including the Content-Security-Policy, are in `apps/web/security-headers.ts`. The
 browser tests run under the same policy and fail if the page breaks it.
 
+`/offer` is the client's page, with its own HTML file. `vercel.ts` has a rule for it.
+
 ## 4. Both projects
 
 - Set `ENABLE_EXPERIMENTAL_COREPACK=1` so Vercel uses the pnpm version in `package.json`. Otherwise it

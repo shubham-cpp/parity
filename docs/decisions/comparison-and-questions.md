@@ -42,20 +42,13 @@ Many real policies leave something out, such as the waiting period. If only a va
 agents would have to invent one. So the client may accept it, with a reason, and acknowledges it like a
 loss. The item stays `unclear` on every page, because nobody knows whether the client loses something.
 
-## What a signature covers
-
-The owner signs for one exact review: the carrier, the premium, every finding with both values, and the
-reason for each accepted loss. `fingerprint` writes all of that as one string, the signature stores it,
-and `canBind` compares it with the review as it is now. Nobody has to remember to raise a version number
-when a price or a finding changes.
-
-`canBind` believes the review it is given. When binding, the server must quote and compare again from the
-stored policy and answers. An answer that changes neither the premium nor a finding, such as 80 employees
-instead of 8, leaves the fingerprint as it was.
+## What an acceptance covers
 
 An acceptance stores the whole finding it was given for: both values, how much the loss matters, and why.
 It counts only while all of that is still the same. If water backup was accepted and the client then says
-that inventory is kept below ground, the loss is open again. `fingerprint` uses the same list of facts.
+that inventory is kept below ground, the loss is open again.
+
+What the client's signature covers is described in [signing and binding](signing-and-binding.md).
 
 ## Values the agent supplies
 
@@ -108,11 +101,12 @@ To add a carrier, write its definition and add it to `registry.ts`. `register` c
 starts. For example, a condition must refer to a question listed above it, and a coverage must come with its
 deductible. `fourth-carrier.test.ts` does this with a question the others do not have.
 
-## The server stores inputs and decisions, never results
+## The server stores inputs and decisions, not results
 
 Stored are the confirmed policy, the answers, what the client pays now, and per carrier the endorsements,
 supplied values and acceptances. Quotes, findings, prices and what is still open are worked out on every
-request, so no result can go stale.
+request, so no result can go stale. The one exception is an offer that is out with the client, which is frozen
+on purpose.
 
 - What is still open comes from `canBind`, without the rules about the signature.
 - Adding an endorsement takes away any other that sets the same item, so the page first shows what else it
@@ -143,10 +137,11 @@ separate documents, each check could pass just before another request changed wh
   reply returned. When a reply is lost, it loads the stored answers before it sends anything else.
 - **Unrelated changes conflict too**, such as two people working on two carriers. They see a message and
   press again. One rule for everything is worth that.
-- **Signing can be one update as well**: it can check the same revision, in the same document.
+- **The offer is in the same document**, so signing and binding are one update each as well.
 
 A release that changes a carrier's rules does not raise the revision. Quotes are still worked out with the
-new rules on every request, and a decision that no longer fits does not count.
+new rules on every request, and a decision that no longer fits does not count. Binding compares with what was
+signed, so it stops.
 
 ## What the checks cannot do
 
