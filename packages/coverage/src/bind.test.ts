@@ -10,6 +10,7 @@ import {
   type Acceptance,
   type BindBlock,
   type Business,
+  type Finding,
   type ItemId,
   type Policy,
   type Review,
@@ -312,6 +313,13 @@ describe('canBeAccepted', () => {
 });
 
 describe('an acceptance only counts for what it was given for', () => {
+  const withSpoilage = (change: Partial<Finding>): Review => ({
+    ...unsigned,
+    findings: unsigned.findings.map((finding) =>
+      finding.itemId === 'spoilage' ? { ...finding, ...change } : finding,
+    ),
+  });
+
   it.each<[string, Review]>([
     ['the quote got worse', reviewOf({ ...quote, spoilage: stated(5_000_00) })],
     [
@@ -320,15 +328,8 @@ describe('an acceptance only counts for what it was given for', () => {
     ],
     ['the coverage is now gone', reviewOf({ ...quote, spoilage: { status: 'not_included' } })],
     ['it now matters less, for another reason', reviewOf(quote, [], current, {})],
-    [
-      'the reason it matters changed',
-      {
-        ...unsigned,
-        findings: unsigned.findings.map((finding) =>
-          finding.itemId === 'spoilage' ? { ...finding, reason: 'Another reason.' } : finding,
-        ),
-      },
-    ],
+    ['only how much it matters changed', withSpoilage({ materiality: 'low' })],
+    ['only the reason it matters changed', withSpoilage({ reason: 'Another reason.' })],
   ])('%s', (_, changed) => {
     // Even freshly signed, the old acceptance does not carry over.
     const review = sign({ ...changed, accepted: ready.accepted });

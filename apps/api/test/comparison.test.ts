@@ -315,12 +315,16 @@ describe('resolving', () => {
 
   it('accepts a loss with a reason, and opens it again when that is withdrawn', async () => {
     const before = await review('northgale');
-    const path = at('northgale', '/acceptances/water_backup');
+    const path = at('northgale', '/acceptances/spoilage');
     const after = quoted((await visitor.put(path, because).expect(200)).body);
-    expect(itemOf(after, 'water_backup').acceptedBecause).toBe(because.reason);
-    expect(open(after)).toEqual(['spoilage', 'property_deductible']);
+    expect(itemOf(after, 'spoilage').acceptedBecause).toBe(because.reason);
+    expect(open(after)).toEqual(['water_backup', 'property_deductible']);
     const [, , northgale] = await quotes();
-    expect(northgale?.result).toMatchObject({ open: 2, problems: { length: 3 } });
+    expect(northgale?.result).toMatchObject({
+      open: 2,
+      problems: { length: 3 },
+      worstOpen: { itemId: 'water_backup', restoreCents: null },
+    });
     expect(quoted((await visitor.delete(path).expect(200)).body)).toEqual(before);
   });
 
@@ -509,6 +513,11 @@ describe('a page that shows an older state', () => {
     expect(await stored()).toEqual(before);
   });
 
+  it('is told that something changed, and not that its decision makes no sense', async () => {
+    await correct('spoilage', money(10_000)); // no loss anymore
+    await conflict(old.put(at('northgale', '/acceptances/spoilage'), because), 'CASE_CHANGED');
+  });
+
   it('cannot change something after a revision that does not exist yet', async () => {
     const path = `policies/${policyId}/submission?revision=999`;
     await conflict(visitor.patch(path, { currentPremiumCents: 1 }), 'CASE_CHANGED');
@@ -563,8 +572,9 @@ describe('a change after the decisions', () => {
   });
 
   it('that declines the client ends every acceptance, and a missing answer does not', async () => {
-    await save({ answers: { employees: null } });
-    await save({ answers: { employees: 8 } });
+    await save({ answers: { takes_cards: null } });
+    expect((await quotes())[2]?.result.status).toBe('incomplete');
+    await save({ answers: { takes_cards: true } });
     expect((await review('northgale')).blocks).toEqual([]);
     await save({ answers: { sells_alcohol: true } });
     await save({ answers: { sells_alcohol: false } });
