@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the secret scan reads the whole history
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop -c pnpm secrets
+      - run: nix develop -c pnpm install --frozen-lockfile
+      - run: nix develop -c pnpm lint
+      - run: nix develop -c pnpm typecheck
+      - run: nix develop -c pnpm test
+      - run: nix develop -c pnpm build
+      - run: nix develop -c pnpm test:e2e
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag parity-api .
+      - name: Start the image without a database and expect a clear unhealthy reply
+        run: |
+          docker run --detach --name api --publish 3000:3000 \
+            --env MONGODB_URI=mongodb://127.0.0.1:27017/parity parity-api
+          for _ in $(seq 20); do
+            body=$(curl --silent --max-time 10 http://127.0.0.1:3000/api/v1/health) && break
+            sleep 1
+          done
+          echo "$body"
+          test "$body" = '{"status":"unavailable","database":"down"}' || { docker logs api; exit 1; }
