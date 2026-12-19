@@ -20,7 +20,7 @@ marks, charts of mistakes, time, cost and thinking, and every case and mistake. 
 
 ## What is tested
 
-There are 15 documents, graded on all 18 items with the app's own prompt, and 5 sets of questions.
+There are 18 documents, graded on all 18 items with the app's own prompt, and 5 sets of questions.
 
 | Group        | What it shows                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------ |
@@ -42,14 +42,18 @@ sample PDFs. A model must be good before it needs the safety net.
 
 ## What we found on 2026-12-19
 
-Nine runs of each, so 2,430 policy values and 288 general questions for each model.
+Each run has 324 policy values and 32 general questions.
 
-| Model                   | Right | Wrong | Missed | Average | Slowest | Cents each | Good enough?                             |
-| ----------------------- | ----- | ----- | ------ | ------- | ------- | ---------- | ---------------------------------------- |
-| Mistral 5 Flash, low    | 2417  | 1     | 12     | 6.5 s   | 17.5 s  | 0.036      | Yes. **Our choice**                      |
-| Mistral 5 Flash, medium | 2415  | 1     | 14     | 6.7 s   | 22.4 s  | 0.035      | Yes, but no better than low              |
-| Mistral 5 Flash, high   | 2416  | 0     | 14     | 12.7 s  | 38.8 s  | 0.062      | No. Seven readings took longer than 30 s |
-| Gemini 3.5 Flash-Lite   | 2293  | 137   | 0      | 2.7 s   | 5.0 s   | 0.257      | No. It obeys the fake developer message  |
+| Model                   | Runs | Right        | Wrong | Missed | Average | Slowest | Cents each | Good enough?                            |
+| ----------------------- | ---- | ------------ | ----- | ------ | ------- | ------- | ---------- | --------------------------------------- |
+| Mistral 5 Flash, low    | 6    | 1943 of 1944 | 0     | 1      | 6.5 s   | 21.1 s  | 0.038      | Yes. **Our choice**                     |
+| Mistral 5 Flash, medium | 3    | 972 of 972   | 0     | 0      | 5.9 s   | 13.5 s  | 0.037      | Yes, about the same as low              |
+| Mistral 5 Flash, high   | 3    | 972 of 972   | 0     | 0      | 10.2 s  | 32.0 s  | 0.057      | No. It can take longer than 30 s        |
+| Gemini 3.5 Flash-Lite   | 3    | 900 of 972   | 72    | 0      | 2.6 s   | 4.8 s   | 0.260      | No. It obeys the fake developer message |
+
+The prompt was improved with these cases. Mistral used to call a whole unfinished policy unknown, and to
+pick one value when two pages disagreed. Because the prompt now fits these cases, the scores are a
+little flattering. Add fresh cases before relying on them again.
 
 Average and slowest are for policies of up to 15 pages. OpenRouter lists only low, high and max for
 Mistral. It accepts medium, which thinks about as much as low.
