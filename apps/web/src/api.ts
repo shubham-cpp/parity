@@ -92,7 +92,7 @@ export async function addPolicy(source: string | File) {
     form.set('file', source);
     init = { method: 'POST', body: form };
   }
-  // A live reading may take two attempts of 30 seconds.
+  // A live reading may take two attempts of 30 seconds. Vercel ends the request after 120.
   return request(policyViewSchema, 'policies', init, 90_000);
 }
 
