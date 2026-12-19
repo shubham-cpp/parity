@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nestjs",
-  "buildCommand": "turbo run build",
+  "buildCommand": "pnpm exec turbo run build",
   "regions": ["iad1"]
 }
