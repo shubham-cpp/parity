@@ -14,16 +14,36 @@ than $50,000 is not that kind of problem, so `compare` in `packages/coverage` is
 The rules that are easy to get wrong:
 
 - `unknown` is never treated as `not_included`. If either side is unknown the result is `unclear`, which
-  blocks binding until a person supplies the value.
+  blocks binding until a person supplies the value. So is a value that cannot be read.
+- Only results listed as harmless let a policy be bound. Anything else blocks.
 - A lower deductible is better, so a higher one is `reduced`.
-- A deductible, waiting period or valuation basis is a _term_ of another cover. If that cover is absent
-  on either side, its terms are not compared, so losing spoilage cover is one loss and not two. If the
-  cover is there but the term is missing, the term is `unclear`.
+- A deductible, waiting period or valuation basis is a _term_ of other covers. If one side has none of
+  them, the term is `not_applicable`, so losing spoilage cover is one loss and not two. If a cover is
+  there but the term is missing, the term is `unclear`.
+- The property deductible and valuation belong to contents, property away from the premises, equipment
+  breakdown and water backup. The standard form (ISO BP 00 03) applies its deductible to property loss
+  in general. It takes none from business income and a separate one from employee dishonesty.
 - "Restored" is not a status anyone can set. Restoring cover means adding an endorsement, quoting again
   and comparing again. If the cover is really back, the loss is no longer in the list.
 
 Findings that block binding come first, then those that matter most to this business. A serious
 reduction is therefore listed above a minor loss.
+
+## What a signature covers
+
+The owner signs for one exact review: the carrier, the premium, every finding with both values, and the
+reason for each accepted loss. `fingerprint` writes all of that as one string, the signature stores it,
+and `canBind` compares it with the review as it is now. Nobody has to remember to raise a version number
+when a price, a policy or an answer changes.
+
+An acceptance also records the two values it was given for. If spoilage was accepted at $10,000 and the
+quote now says $5,000, the loss is open again.
+
+## Values the agent supplies
+
+A quote may list a cover without its limit. The agent asks the carrier and supplies the value. `quote`
+uses it only where the carrier left the item `unknown`, never in place of something the carrier stated,
+and lists it under `supplied` so that the source stays visible.
 
 ## One form for every carrier
 
@@ -32,22 +52,28 @@ decline, cover, endorsements and rating. Carriers that need the same fact use th
 
 `merge(carriers, answers)` builds the form:
 
-1. Start with the questions that have no condition. Ask each id once and note which carriers need it.
-2. If one carrier needs a simple answer and another needs a detailed one, ask only the detailed one. The
+1. For each carrier, take the questions it needs now. A follow-up counts only if that carrier also needs
+   the question it follows and the answer calls for it.
+2. Ask each id once and note which carriers need it.
+3. If one carrier needs a simple answer and another needs a detailed one, ask only the detailed one. The
    simple question says how to work its answer out: 20 trips a week means "yes, staff drive for work".
-3. Look at the answers. If they make another question relevant, add it and repeat until nothing changes.
+   The simple one stays when the detailed one is only asked because of it.
 
 The form returns only the answers to questions it is asking, plus the ones it worked out. If someone
 changes an earlier answer, the follow-up's old answer stays out of the price.
 
-`quote` then prices each carrier separately. A carrier quotes, declines with its reasons, or names the
+`quote` then prices each carrier separately, using only the answers that carrier needs itself, so a
+carrier gives the same quote alone or in a group. It quotes, declines with its reasons, or names the
 answers it is still missing. It never guesses.
 
-To add a carrier, write its definition and add it to `registry.ts`. `fourth-carrier.test.ts` does this
+To add a carrier, write its definition and add it to `registry.ts`. `register` checks it when the program
+starts: for example, a condition must refer to a question listed above it. `fourth-carrier.test.ts` does this
 with a question the others do not have.
 
 ## Simplifications
 
+- Only businesses that rent all their premises can get a quote. Parity does not compare cover for
+  buildings, so an owner could lose it without seeing that. Every carrier asks, and `quote` enforces it.
 - Prices come from invented rates. Real rating uses location, building and class codes, and adds taxes.
 - Each line is rounded to the dollar, so the breakdown always adds up to the premium.
 - 18 items are compared. A real policy also has exclusions and conditions that a list of limits cannot
