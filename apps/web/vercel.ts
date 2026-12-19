@@ -11,6 +11,8 @@ if (!apiOrigin?.startsWith('https://')) {
 export const config = {
   framework: 'vite',
   buildCommand: 'turbo run build',
+  // `/offer/` would otherwise fall through to the agent's page.
+  trailingSlash: false,
   headers: headerRules(),
   rewrites: rewriteRules(new URL(apiOrigin).origin),
 };
