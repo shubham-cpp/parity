@@ -94,24 +94,31 @@ function problemWith(
 /** Whether a line that is only about this item says something else, as a changed limit would. */
 function contradicted(itemId: ItemId, value: Value, pages: Page[]): boolean {
   return pages.some((page) =>
-    page.lines.some((line) => {
+    page.lines.some((line, index) => {
       if (!namesOnly(itemId, page, line)) return false;
-      const values = valuesIn(itemId, page, line);
+      const next = page.lines[index + 1];
+      const says = (span: Span) => ({
+        excluded: exclusion.test(page.text.slice(span.start, span.end)),
+        values: valuesIn(itemId, page, span),
+      });
+      let { excluded, values } = says(line);
+      // Some layouts print the value on the line below the name.
+      if (!excluded && values.length === 0 && next && !namesAnything(page, next)) {
+        ({ excluded, values } = says({ start: line.start, end: next.end }));
+      }
       if (value.status !== 'stated') return values.length > 0;
-      return (
-        exclusion.test(page.text.slice(line.start, line.end)) ||
-        values.some((other) => other !== value.value)
-      );
+      return excluded || values.some((other) => other !== value.value);
     }),
   );
 }
 
+const mentionsIn = (page: Page, span: Span) =>
+  page.mentions.filter((mention) => mention.start < span.end && mention.end > span.start);
+
+const namesAnything = (page: Page, span: Span) => mentionsIn(page, span).length > 0;
+
 function namesOnly(itemId: ItemId, page: Page, span: Span): boolean {
-  const named = new Set(
-    page.mentions
-      .filter((mention) => mention.start < span.end && mention.end > span.start)
-      .map((mention) => mention.itemId),
-  );
+  const named = new Set(mentionsIn(page, span).map((mention) => mention.itemId));
   // "$5,000 each occurrence" after another name says how that cover is counted.
   if (named.size > 1) named.delete('each_occurrence');
   // "Contents are valued at replacement cost" names what the valuation applies to.
