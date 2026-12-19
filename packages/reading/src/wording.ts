@@ -96,4 +96,8 @@ export const change =
 
 /** Words that are not worth a note when nothing else is left in the line. */
 export const filler =
-  /^(?:(?:an?|are|at|cover(?:age|ed|s)?|for|in|insurance|is|limits?|of|pay|per|the|to|up|we|will)[\s.,:]*)+$/i;
+  /^(?:(?:after|an?|are|at|cover(?:age|ed|s)?|first|for|in|insurance|is|limits?|of|pay|per|starts|the|to|up|we|will|you)[\s.,:]*)+$/i;
+
+/** Words that make the rest of a sentence worth reading: a condition, or a cover that is not in force. */
+export const condition =
+  /\b(?:but|except|excess|expire[ds]?|if|last|listed|only|optional|previous\w*|prior|provided that|renewal|subject|unless|until|when|while)\b/i;

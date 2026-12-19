@@ -28,6 +28,27 @@ it('shows the whole line, the lines around it and the numbered heading above', (
   });
 });
 
+it('names the part that the source is in, also when a part without a number begins', () => {
+  const policy = [
+    'Section II. Liability\nLimit per occurrence $1,000,000\nPage 1 of 4',
+    'Harbor Mutual Policy\nMedical expenses $5,000\nLiability conditions\nWe defend you.',
+    'Cyber incident exclusion (NM 21 09)\nWe do not pay for a cyber incident.',
+    'Change endorsement (NM 30 02)\nNamed insured: Grill\nWater backup is now $25,000.',
+    'Forms and endorsements\nNM 21 09 Cyber exclusion\nNM 10 31 Spoilage',
+  ];
+  const under = (words: string) => {
+    const page = policy.findIndex((text) => text.includes(words));
+    const start = policy[page]?.indexOf(words) ?? 0;
+    return surroundingsOf(policy, { page: page + 1, start, end: start + words.length }).heading;
+  };
+  expect(under('$1,000,000')).toBe('Section II. Liability');
+  expect(under('$5,000')).toBe('Section II. Liability'); // a part can go on at the next page
+  expect(under('We defend')).toBe('Liability conditions');
+  expect(under('We do not pay')).toBe('Cyber incident exclusion (NM 21 09)');
+  expect(under('$25,000')).toBe('Change endorsement (NM 30 02)');
+  expect(under('NM 10 31')).toBeNull(); // what follows a list of forms has no title of its own
+});
+
 it('goes on at the next page, past what may be a page number and a running title', () => {
   expect(around('Water backup $25,000').after).toEqual([
     'Page 1 of 2',

@@ -84,6 +84,29 @@ describe('notes that help to look', () => {
     ['a condition', 'spoilage', 'Spoilage $50,000 if listed', '50000', ['if listed']],
     ['a short name', 'property_deductible', 'Glass deductible $500', '500', ['Glass']],
     ['nothing else', 'spoilage', 'We will pay up to $50,000 for spoilage.', '50000', []],
+    ['half a sentence', 'spoilage', '7. Spoilage is something we pay $50,000 for.', '50000', []],
+    [
+      'another amount in a sentence',
+      'spoilage',
+      'The limit for spoilage is $50,000 and no longer $20,000.',
+      '50000',
+      ['$20,000'],
+    ],
+    [
+      'a percentage in a sentence',
+      'spoilage',
+      'Spoilage is $50,000 less 2% of the loss.',
+      '50000',
+      ['2%'],
+    ],
+    [
+      'a condition in a sentence',
+      'spoilage',
+      'Spoilage is $50,000 if the unit is listed.',
+      '50000',
+      ['if the unit is listed'],
+    ],
+    ['an old limit in a sentence', 'spoilage', 'Spoilage $50,000 expired.', '50000', ['expired']],
   ])('the exact extra words in the line: %s', ([, itemId, line, value, extra]) => {
     const quote = line.slice(0, line.indexOf(',000') + 4 || undefined);
     const claim = stated(value, line.includes(',000') ? quote : line);
@@ -120,6 +143,22 @@ describe('notes that help to look', () => {
       '! Perishable stock on a vehicle is not covered.',
       'Form 31 Spoilage',
     ]);
+  });
+
+  it('not a sentence about another item that only counts by occurrence', () => {
+    const row = 'Limit per occurrence $1,000,000';
+    const found = (line: string) => others('each_occurrence', stated('1000000', row), row, line);
+    expect(
+      found('We do not pay twice. The spoilage limit is the most for one occurrence.'),
+    ).toEqual([]);
+    // These do say something about the liability limit, or may.
+    for (const line of [
+      'We do not pay twice. Our limit is the most for one occurrence.',
+      'The limit per occurrence does not apply to spoilage.',
+      'The spoilage limit is now $1,000 for one occurrence.',
+    ]) {
+      expect(found(line)).toEqual([`! ${line}`]);
+    }
   });
 
   it('a change that names the item inside another name', () => {

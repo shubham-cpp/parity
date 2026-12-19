@@ -57,6 +57,16 @@ const about = (itemId: ItemId, { text, start, names }: Line) =>
     .filter((name) => name.itemId !== itemId)
     .reduce((left, name) => cut(left, name.start - start, name.end - start), text);
 
+/** The same, and without "for one occurrence" when the line names only other items. */
+function withoutCount(itemId: ItemId, line: Line): string {
+  const text = about(itemId, line);
+  const namesOnlyOthers = line.names.length > 0 && !line.names.some((n) => n.itemId === itemId);
+  if (itemId !== 'each_occurrence' || !namesOnlyOthers) return text;
+  return text.replace(/\b(?:any one|each|one|per) occurrence\b/gi, (found) =>
+    ' '.repeat(found.length),
+  );
+}
+
 /** Every place that is about the item, however it is worded. */
 export const mentionsOf = (itemId: ItemId, doc: Doc): Source[] =>
   findIn(doc, itemId, (line) => about(itemId, line));
@@ -64,11 +74,12 @@ export const mentionsOf = (itemId: ItemId, doc: Doc): Source[] =>
 /**
  * The other lines that the agent may want to read, the most important first: those that change
  * something, then those that leave something out. In a line that changes something, a name inside
- * another one counts too: "The spoilage deductible and limit are now $1,000".
+ * another one counts too: "The spoilage deductible and limit are now $1,000". Apart from that, "the
+ * spoilage limit is the most we pay for one occurrence" is not about the limit for each occurrence.
  */
 export function otherLines(itemId: ItemId, doc: Doc, source: Source | null): Mention[] {
   const found = findIn(doc, itemId, (line) =>
-    change.test(line.text) ? line.text : about(itemId, line),
+    change.test(line.text) ? line.text : withoutCount(itemId, line),
   );
   const isSource = (line?: Line) => line && source && overlaps(line, source);
   const others: { rank: number; mention: Mention }[] = [];

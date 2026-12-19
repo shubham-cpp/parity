@@ -11,7 +11,15 @@ import {
   readDocument,
   type Doc,
 } from './document.js';
-import { exclusion, filler, inclusion, otherCover, pattern, wordings } from './wording.js';
+import {
+  condition,
+  exclusion,
+  filler,
+  inclusion,
+  otherCover,
+  pattern,
+  wordings,
+} from './wording.js';
 
 /**
  * Compares each value that was read with the document, and refuses it when its quote is false: not on
@@ -121,18 +129,28 @@ function valueWords(itemId: ItemId, value: Value): RegExp {
   return pattern(choice?.label ?? '');
 }
 
-/** What the line says apart from the item's name and the value, such as a form number or premium. */
+/**
+ * What the line says apart from the item's name and the value, such as a form number or premium. Half
+ * a sentence helps nobody, so of a sentence only other amounts and conditions are given.
+ */
 function extraWords(itemId: ItemId, line: Source, value: Source, doc: Doc): string[] {
   const { name, any } = wordings[itemId];
   const text = cut(textAt(doc, line), value.start - line.start, value.end - line.start);
   const fullName = pattern(name);
   const ownWords = fullName.test(text) ? fullName : new RegExp(`(?<!\\w)(?:${any})\\w*`, 'i');
-  return text
+  const parts = text
     .replace(ownWords, (found) => ' '.repeat(found.length))
     .split(/\s{2,}/)
     .map((part) => part.replace(/^[\s.,:;)-]+|[\s.,:;(-]+$/g, ''))
     .filter((part) => part && !filler.test(part));
+  if (!text.trimEnd().endsWith('.')) return parts;
+  return parts.flatMap((part) => (condition.test(part) ? part : amountsIn(part)));
 }
+
+const amountsIn = (text: string) => [
+  ...findAmounts(text).map(({ start, end }) => text.slice(start, end)),
+  ...(text.match(/\d+(?:\.\d+)? ?%/g) ?? []),
+];
 
 /** Every place where the quote stands as whole words. */
 function findQuote({ pages }: Doc, quote: string): Source[] {
