@@ -1,1 +1,5 @@
-{ "extends": "./tsconfig.json", "exclude": ["src/**/*.test.ts"] }
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "incremental": true, "tsBuildInfoFile": "dist/.tsbuildinfo" },
+  "exclude": ["src/**/*.test.ts"]
+}
