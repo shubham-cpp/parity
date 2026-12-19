@@ -5,6 +5,8 @@ import { resolve } from 'node:path';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:27017/parity';
+// Plain http, so some browsers would drop a `Secure` cookie.
+process.env.INSECURE_COOKIE ??= 'true';
 // Keep the API off the network. Vite is limited the same way in its own config.
 process.env.HOST = '127.0.0.1';
 

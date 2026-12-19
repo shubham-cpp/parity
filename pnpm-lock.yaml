@@ -214,6 +214,12 @@ importers:
       '@parity/coverage':
         specifier: workspace:*
         version: link:../../packages/coverage
+      '@parity/reading':
+        specifier: workspace:*
+        version: link:../../packages/reading
+      '@parity/samples':
+        specifier: workspace:*
+        version: link:../../packages/samples
       '@vercel/functions':
         specifier: 4.0.1
         version: 4.0.1
@@ -236,9 +242,15 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pdfkit':
+        specifier: 0.17.0
+        version: 0.17.0
       '@types/supertest':
         specifier: 7.2.1
         version: 7.2.1
+      pdfkit:
+        specifier: 0.21.0
+        version: 0.21.0
       supertest:
         specifier: 7.3.2
         version: 7.3.2

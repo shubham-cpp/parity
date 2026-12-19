@@ -8,10 +8,11 @@ import {
 } from '@nestjs/common';
 import type { ApiError } from '@parity/contracts';
 import type { Response } from 'express';
+import { ApiException } from './api.exception.js';
 import { REQUEST_ID_HEADER } from './response-headers.js';
 import { InvalidRequestException } from './zod.pipe.js';
 
-/** Turns every failure into the shared `ApiError` body. Details of 5xx errors stay in the log. */
+/** Turns every failure into the shared `ApiError` body. Details of unexpected 5xx errors stay in the log. */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(ApiExceptionFilter.name);
@@ -39,7 +40,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
 
     const body: ApiError = {
       error: {
-        code: HttpStatus[status] ?? 'ERROR',
+        code: exception instanceof ApiException ? exception.code : (HttpStatus[status] ?? 'ERROR'),
         message: messageFor(status, exception),
         requestId,
         ...(exception instanceof InvalidRequestException && { issues: exception.issues }),
@@ -50,6 +51,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
 }
 
 function messageFor(status: number, exception: unknown): string {
+  if (exception instanceof ApiException) return exception.message;
   if (status < 500 && exception instanceof HttpException) return exception.message;
   return status === 503
     ? 'The service is not available right now. Please try again shortly.'

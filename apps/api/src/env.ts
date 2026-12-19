@@ -1,15 +1,43 @@
+import { defaultModel } from '@parity/reading';
 import { z } from 'zod';
 
-const envSchema = z.object({
-  PORT: z.coerce.number().int().min(0).max(65535).default(3000),
-  /** The address to listen on. Every interface when unset, as containers need. */
-  HOST: z.string().optional(),
-  /** Set by Vercel, which leaves the Swagger page's assets out of its build. */
-  VERCEL: z.string().optional(),
-  MONGODB_URI: z
-    .string('is required')
-    .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
-});
+const flag = z
+  .enum(['true', 'false'], 'must be true or false')
+  .default('false')
+  .transform((value) => value === 'true');
+const limit = (fallback: number) => z.coerce.number().int().min(0).default(fallback);
+
+const envSchema = z
+  .object({
+    PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+    /** The address to listen on. Every interface when unset, as containers need. */
+    HOST: z.string().optional(),
+    /** Set by Vercel, which leaves the Swagger page's assets out of its build. */
+    VERCEL: z.string().optional(),
+    MONGODB_URI: z
+      .string('is required')
+      .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
+
+    /** Without a key, the samples show their recorded results. */
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().default(defaultModel),
+    /** Reading costs up to two requests, so keep this below half of the model's daily quota. */
+    LIVE_READINGS_PER_DAY: limit(200),
+    LIVE_READINGS_PER_WORKSPACE: limit(5),
+    WORKSPACES_PER_HOUR: limit(60),
+    /** For local use. The public demo takes only the samples, because Google may use what it gets. */
+    ALLOW_ANY_PDF: flag,
+    /** For http://localhost only. Some browsers drop a `Secure` cookie there. */
+    INSECURE_COOKIE: flag,
+  })
+  .superRefine((env, context) => {
+    // Vercel is the public site, where a local setting must not slip through.
+    for (const name of ['ALLOW_ANY_PDF', 'INSECURE_COOKIE'] as const) {
+      if (env.VERCEL && env[name]) {
+        context.addIssue({ code: 'custom', path: [name], message: 'is for local use only' });
+      }
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 

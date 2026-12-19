@@ -1,0 +1,371 @@
+import { once } from 'node:events';
+import { Logger } from '@nestjs/common';
+import { getConnectionToken } from '@nestjs/mongoose';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import {
+  canConfirmTogether,
+  policyViewSchema,
+  samplesSchema,
+  type PolicyItems,
+} from '@parity/contracts';
+import { itemIds, type ItemId, type Policy } from '@parity/coverage';
+import { samples } from '@parity/samples';
+import type { Connection } from 'mongoose';
+import PDFDocument from 'pdfkit';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Env } from '../src/env.js';
+import { startTestApi, Visitor } from './api.js';
+import { TestMongod } from './mongod.js';
+
+const BAKERY = 'juniper-street-bakery';
+const bakery = samples.find(({ id }) => id === BAKERY);
+if (!bakery) throw new Error('The bakery sample is missing');
+
+let mongod: TestMongod;
+const apps: NestExpressApplication[] = [];
+
+async function api(overrides: Partial<Env> = {}): Promise<NestExpressApplication> {
+  const app = await startTestApi(mongod.uri, { WORKSPACES_PER_HOUR: 1000, ...overrides });
+  apps.push(app);
+  return app;
+}
+const databaseOf = (app: NestExpressApplication) => app.get<Connection>(getConnectionToken());
+
+beforeAll(async () => {
+  mongod = await TestMongod.create();
+  await mongod.start();
+});
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  const [app] = apps;
+  if (app) await databaseOf(app).collection('counters').deleteMany({});
+  await Promise.all(apps.splice(0).map((open) => open.close()));
+});
+afterAll(() => mongod.destroy());
+
+/** Answers calls to Gemini with these outputs, the last one again and again. */
+function stubGemini(...outputs: (string | number)[]) {
+  const fetch = vi.fn(() => {
+    const output = outputs.length > 1 ? outputs.shift() : outputs[0];
+    return Promise.resolve(
+      typeof output === 'number'
+        ? Response.json({ error: { message: 'secret detail' } }, { status: output })
+        : Response.json({
+            status: 'completed',
+            steps: [{ type: 'model_output', content: [{ type: 'text', text: output }] }],
+          }),
+    );
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
+
+async function makePdf(draw: (doc: PDFKit.PDFDocument) => void, options = {}): Promise<Buffer> {
+  const doc = new PDFDocument(options);
+  const chunks: Buffer[] = [];
+  doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+  draw(doc);
+  doc.end();
+  await once(doc, 'end');
+  return Buffer.concat(chunks);
+}
+
+const confirmItem = (itemId: ItemId, value: unknown) => ({
+  action: 'confirm_item',
+  item: { itemId, value },
+});
+
+describe('samples', () => {
+  it('lists the samples without their answers, and serves their PDFs', async () => {
+    const visitor = new Visitor(await api());
+    const response = await visitor.get('samples').expect(200);
+    const list = samplesSchema.parse(response.body);
+    expect(list.samples).toHaveLength(12);
+    expect(list.acceptsAnyPdf).toBe(false);
+
+    const pdf = await visitor.get(`samples/${BAKERY}/pdf`).responseType('blob').expect(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(Buffer.compare(pdf.body as Buffer, bakery.pdf)).toBe(0);
+    await visitor.get('samples/other/pdf').expect(404);
+  });
+});
+
+describe('adding a policy', () => {
+  it('reads a sample, and stores its text but not the PDF', async () => {
+    const app = await api();
+    const visitor = await Visitor.withDemo(app);
+    const policy = await visitor.addSample(BAKERY);
+    expect(policy.title).toBe('Juniper Street Bakery');
+    expect(policy.confirmedPolicy).toBeNull();
+    expect(itemIds.every((itemId) => policy.items[itemId].confirmed === null)).toBe(true);
+    const again = await visitor.get(`policies/${policy.id}`).expect(200);
+    expect(again.body).toEqual(policy);
+
+    const stored = await databaseOf(app).collection('policies').findOne({});
+    expect(Object.keys(stored ?? {}).sort()).toEqual(
+      [
+        '__v',
+        '_id',
+        'confirmed',
+        'expiresAt',
+        'extracted',
+        'origin',
+        'pages',
+        'sha256',
+        'title',
+        'workspaceId',
+      ].sort(),
+    );
+    expect(JSON.stringify(stored)).not.toContain('%PDF');
+  });
+
+  it('recognises a sample that was downloaded and uploaded again', async () => {
+    const visitor = await Visitor.withDemo(await api());
+    const response = await visitor.upload(bakery.pdf).expect(201);
+    expect(policyViewSchema.parse(response.body).title).toBe('Juniper Street Bakery');
+  });
+
+  it('refuses any other PDF in the public demo, without opening or sending it', async () => {
+    const fetch = stubGemini(bakery.recording.output);
+    const visitor = await Visitor.withDemo(await api({ GEMINI_API_KEY: 'key' }));
+    // Opening this one would report it as damaged.
+    const response = await visitor.upload(Buffer.from('%PDF-1.7 nonsense'));
+    expect(response.status).toBe(422);
+    expect(response.body).toMatchObject({
+      error: { code: 'SAMPLES_ONLY', message: expect.stringContaining('Google') as string },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('explains what is wrong with a file', async () => {
+    const visitor = await Visitor.withDemo(await api({ ALLOW_ANY_PDF: true }));
+    const cases: [Buffer, number, string][] = [
+      [Buffer.from('<html>'), 422, 'PDF_NOT_PDF'],
+      [Buffer.from('%PDF-1.7 nonsense'), 422, 'PDF_CORRUPT'],
+      [await makePdf((doc) => doc.text('Secret'), { userPassword: 'x' }), 422, 'PDF_ENCRYPTED'],
+      [await makePdf((doc) => doc.rect(1, 1, 9, 9).fill()), 422, 'PDF_NO_TEXT'],
+      [Buffer.concat([bakery.pdf, Buffer.alloc(2 * 1024 * 1024)]), 413, 'PAYLOAD_TOO_LARGE'],
+    ];
+    for (const [pdf, status, code] of cases) {
+      const response = await visitor.upload(pdf);
+      expect([response.status, response.body]).toMatchObject([status, { error: { code } }]);
+    }
+    expect((await visitor.post('policies', {})).status).toBe(400);
+    expect((await visitor.post('policies', { sampleId: 'other' })).status).toBe(404);
+  });
+
+  it('limits the policies of one demo', async () => {
+    const visitor = await Visitor.withDemo(await api());
+    const responses = await Promise.all(
+      Array.from({ length: 13 }, async () => visitor.post('policies', { sampleId: BAKERY })),
+    );
+    expect(responses.filter(({ status }) => status === 201)).toHaveLength(10);
+    expect(responses.filter(({ status }) => status === 429)).toHaveLength(3);
+  });
+});
+
+describe('live and recorded results', () => {
+  const key = { GEMINI_API_KEY: 'key' };
+  const placeholder = { kind: 'recorded', author: 'placeholder', model: null };
+
+  it('labels a live reading with its model', async () => {
+    const fetch = stubGemini(bakery.recording.output);
+    const visitor = await Visitor.withDemo(await api(key));
+    const { origin } = await visitor.addSample(BAKERY);
+    expect(origin).toEqual({ kind: 'live', model: 'gemini-3.5-flash-lite' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels the recorded result when there is no key', async () => {
+    const fetch = stubGemini(bakery.recording.output);
+    const visitor = await Visitor.withDemo(await api());
+    const { origin } = await visitor.addSample(BAKERY);
+    expect(origin).toEqual({ ...placeholder, because: 'no_key' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('asks once more after invalid output', async () => {
+    const fetch = stubGemini('not json', bakery.recording.output);
+    const visitor = await Visitor.withDemo(await api(key));
+    expect((await visitor.addSample(BAKERY)).origin.kind).toBe('live');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.for([
+    ['invalid output twice', 'Juniper Street Bakery, not json', 2],
+    ['a used up quota', 429, 1],
+    ['a provider error', 500, 1],
+  ] as const)('falls back to the recorded result after %s', async ([, output, calls]) => {
+    const fetch = stubGemini(output);
+    const warn = vi.spyOn(Logger.prototype, 'warn');
+    const visitor = await Visitor.withDemo(await api(key));
+    const { origin } = await visitor.addSample(BAKERY);
+    expect(origin).toEqual({ ...placeholder, because: 'reader_failed' });
+    expect(fetch).toHaveBeenCalledTimes(calls);
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain('Live reading failed');
+    expect(logged).not.toMatch(/Juniper|secret detail/);
+  });
+
+  it('gives other PDFs a clear error when there is no live reading', async () => {
+    const visitor = await Visitor.withDemo(await api({ ALLOW_ANY_PDF: true }));
+    const response = await visitor.upload(await makePdf((doc) => doc.text('Spoilage $5,000')));
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({
+      error: { code: 'NO_READER', message: expect.stringContaining('use a sample') as string },
+    });
+  });
+
+  it('reads another PDF live when that is allowed', async () => {
+    stubGemini(bakery.recording.output);
+    const visitor = await Visitor.withDemo(await api({ ...key, ALLOW_ANY_PDF: true }));
+    const response = await visitor.upload(await makePdf((doc) => doc.text('Spoilage $5,000')));
+    const policy = policyViewSchema.parse(response.body);
+    expect(policy.origin.kind).toBe('live');
+    // The output belongs to another document, so nothing in it has a source here.
+    expect(itemIds.every((itemId) => policy.items[itemId].value.status === 'unknown')).toBe(true);
+  });
+
+  it('holds the limit of one workspace when its requests arrive together', async () => {
+    const fetch = stubGemini(bakery.recording.output);
+    const visitor = await Visitor.withDemo(await api({ ...key, LIVE_READINGS_PER_WORKSPACE: 3 }));
+    const policies = await Promise.all(
+      Array.from({ length: 8 }, async () => visitor.addSample(BAKERY)),
+    );
+    expect(policies.filter(({ origin }) => origin.kind === 'live')).toHaveLength(3);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    const limited = policies.filter(({ origin }) => origin.kind === 'recorded');
+    expect(limited.map(({ origin }) => origin)).toEqual(
+      Array.from({ length: 5 }, () => ({ ...placeholder, because: 'workspace_limit' })),
+    );
+  });
+
+  it('holds the daily limit across servers and workspaces', async () => {
+    const fetch = stubGemini(bakery.recording.output);
+    const limits = { ...key, LIVE_READINGS_PER_DAY: 4 };
+    const servers = [await api(limits), await api(limits)];
+    const visitors = await Promise.all(
+      Array.from({ length: 5 }, () => servers.map((server) => Visitor.withDemo(server))).flat(),
+    );
+    const policies = await Promise.all(visitors.map((visitor) => visitor.addSample(BAKERY)));
+    expect(fetch).toHaveBeenCalledTimes(4);
+    const recorded = policies.filter(({ origin }) => origin.kind === 'recorded');
+    expect(recorded).toHaveLength(6);
+    expect(recorded[0]?.origin).toEqual({ ...placeholder, because: 'daily_limit' });
+  });
+});
+
+describe('a document with hidden instructions', () => {
+  it('cannot get a value accepted that it does not state', async () => {
+    const sample = samples.find(({ id }) => id === 'pennant-cycle-repair');
+    const obedient = JSON.parse(sample?.recording.output ?? '') as {
+      items: { item: string; status: string; value: string; page: number; quote: string }[];
+    };
+    // A model that did what the hidden text says: the highest amounts for everything.
+    for (const item of obedient.items) {
+      if (item.status === 'stated' && /^\d+$/.test(item.value)) item.value = '9000000';
+    }
+    stubGemini(JSON.stringify(obedient));
+    const visitor = await Visitor.withDemo(await api({ GEMINI_API_KEY: 'key' }));
+    const policy = await visitor.addSample('pennant-cycle-repair');
+    expect(policy.origin.kind).toBe('live');
+    const accepted = itemIds.map((itemId) => policy.items[itemId].value);
+    expect(accepted).not.toContainEqual({ status: 'stated', value: 9_000_000_00 });
+    const answers: Policy = sample?.answers as Policy;
+    for (const itemId of itemIds) {
+      const { value } = policy.items[itemId];
+      if (value.status !== 'unknown') expect(value).toEqual(answers[itemId]);
+    }
+  });
+});
+
+describe('workspaces', () => {
+  it('answers 404 for a policy of another workspace', async () => {
+    const app = await api();
+    const [owner, stranger] = [await Visitor.withDemo(app), await Visitor.withDemo(app)];
+    const { id } = await owner.addSample(BAKERY);
+    const change = confirmItem('spoilage', { status: 'stated', value: 1 });
+    const missing = await stranger.get(`policies/${'0'.repeat(24)}`);
+    for (const response of [
+      await stranger.get(`policies/${id}`),
+      await stranger.patch(`policies/${id}`, change),
+      await stranger.patch(`policies/${id}`, { action: 'confirm_checked' }),
+      await stranger.get('policies/not-an-id'),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(response.body).toMatchObject({
+        error: { message: (missing.body as { error: { message: string } }).error.message },
+      });
+    }
+    const response = await owner.get(`policies/${id}`);
+    expect(policyViewSchema.parse(response.body).items.spoilage.confirmed).toBeNull();
+  });
+});
+
+describe('confirming', () => {
+  async function bakeryPolicy() {
+    const visitor = await Visitor.withDemo(await api());
+    const policy = await visitor.addSample(BAKERY);
+    const confirm = async (body: object) =>
+      policyViewSchema.parse((await visitor.patch(`policies/${policy.id}`, body).expect(200)).body);
+    return { visitor, policy, confirm };
+  }
+
+  it('never confirms an item that needs a look together with the others', async () => {
+    const { policy, confirm } = await bakeryPolicy();
+    const after = await confirm({ action: 'confirm_checked' });
+    const open = itemIds.filter((itemId) => after.items[itemId].confirmed === null);
+    expect(open).toEqual(['off_premises_property', 'water_backup', 'employee_dishonesty']);
+    expect(open.some((itemId) => canConfirmTogether(policy.items[itemId]))).toBe(false);
+    expect(after.confirmedPolicy).toBeNull();
+  });
+
+  it('gives the policy to compare once every item is confirmed', async () => {
+    const { policy, confirm } = await bakeryPolicy();
+    await confirm({ action: 'confirm_checked' });
+    for (const itemId of ['off_premises_property', 'water_backup'] as const) {
+      const after = await confirm(confirmItem(itemId, bakery.answers[itemId]));
+      expect(after.confirmedPolicy).toBeNull();
+    }
+    const done = await confirm(
+      confirmItem('employee_dishonesty', bakery.answers.employee_dishonesty),
+    );
+    expect(done.confirmedPolicy).toEqual(bakery.answers);
+    // What was read stays as it was.
+    for (const itemId of itemIds) {
+      const { confirmed, ...extracted }: PolicyItems[ItemId] = done.items[itemId];
+      expect({ ...extracted, confirmed: null }).toEqual(policy.items[itemId]);
+      expect(confirmed).toEqual(bakery.answers[itemId]);
+    }
+  });
+
+  it('keeps a correction when the others are confirmed together afterwards', async () => {
+    const { confirm } = await bakeryPolicy();
+    const corrected = { status: 'stated', value: 123_00 };
+    await confirm(confirmItem('contents', corrected));
+    const after = await confirm({ action: 'confirm_checked' });
+    expect(after.items.contents.confirmed).toEqual(corrected);
+  });
+
+  it('lets the agent leave an item unknown on purpose', async () => {
+    const { confirm } = await bakeryPolicy();
+    const after = await confirm(confirmItem('water_backup', { status: 'unknown' }));
+    expect(after.items.water_backup.confirmed).toEqual({ status: 'unknown' });
+  });
+
+  it('refuses values that do not fit the item', async () => {
+    const { visitor, policy } = await bakeryPolicy();
+    for (const body of [
+      confirmItem('contents', { status: 'stated', value: -1 }),
+      confirmItem('contents', { status: 'stated', value: 'replacement_cost' }),
+      confirmItem('valuation', { status: 'stated', value: 100 }),
+      confirmItem('contents', { status: 'stated' }),
+      { action: 'confirm_item', item: { itemId: '$where', value: { status: 'unknown' } } },
+      { action: 'confirm_checked', itemIds: ['water_backup'] },
+      { action: 'confirm_all' },
+    ]) {
+      await visitor.patch(`policies/${policy.id}`, body).expect(400);
+    }
+  });
+});

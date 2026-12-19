@@ -78,7 +78,7 @@ it('gives database routes a quick 503 while down, then recovers without a health
   await mongod.start();
   const up = await getNotes();
   expect(up.status).toBe(200);
-  expect(up.body).toEqual({ count: 0, port: 0 });
+  expect(up.body).toEqual({ count: 0, port: 3000 });
   // The reconnect made a new client. Vercel must wait for that one's idle connections too.
   expect(waitUntil).toHaveBeenCalled();
 });

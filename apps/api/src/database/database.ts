@@ -7,6 +7,9 @@ import { ENV, type Env } from '../env.js';
 /** One small pool per process. Vercel reuses the process, and so the pool, between requests. */
 export const connectOptions = {
   maxPoolSize: 5,
+  // `Database.ready` makes the indexes, so that a failed first connection does not skip them.
+  autoCreate: false,
+  autoIndex: false,
   // Vercel keeps a function running this long after a request, to close its idle connections.
   maxIdleTimeMS: 5_000,
   serverSelectionTimeoutMS: 3_000,
@@ -27,6 +30,8 @@ export function onFirstConnection(connection: Connection): void {
 
 @Injectable()
 export class Database {
+  private indexes: Promise<unknown> | undefined;
+
   constructor(
     @InjectConnection() private readonly connection: Connection,
     @Inject(ENV) private readonly env: Env,
@@ -65,6 +70,14 @@ export class Database {
     }
     await connection.asPromise();
     await connection.db?.command({ ping: 1 });
+    // Nothing may be stored before the indexes that delete it after 24 hours exist.
+    this.indexes ??= Promise.all(
+      Object.values(connection.models).map((model) => model.createIndexes()),
+    ).catch((error: unknown) => {
+      this.indexes = undefined; // try again on the next request
+      throw error;
+    });
+    await this.indexes;
   }
 }
 

@@ -6,6 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { configureApp } from '../src/configure-app.js';
+import { loadEnv } from '../src/env.js';
 import { ZodPipe } from '../src/http/zod.pipe.js';
 import { startTestApi } from './api.js';
 import { freePort } from './mongod.js';
@@ -44,7 +45,7 @@ describe('requests and errors', () => {
 
   beforeAll(async () => {
     app = await NestFactory.create<NestExpressApplication>(ProbeModule);
-    configureApp(app, { PORT: 0, MONGODB_URI: 'mongodb://unused' });
+    configureApp(app, loadEnv({ MONGODB_URI: 'mongodb://unused' }));
     await app.init();
   });
 
