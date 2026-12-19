@@ -41,6 +41,7 @@ describe('policySchema', () => {
       status: 'not_included',
     });
     expect(accepts('cyber', { status: 'unknown', value: 1 })).toBe(false);
+    expect(accepts('cyber', { status: 'not_included', value: 1 })).toBe(false);
     expect(accepts('cyber', { status: 'stated' })).toBe(false);
   });
 
@@ -59,9 +60,9 @@ describe('findingSchema', () => {
     for (const finding of findings) expect(findingSchema.parse(finding)).toEqual(finding);
   });
 
-  it('rejects a value that belongs to another item', () => {
-    const quote = { status: 'stated', value: 'replacement_cost' };
-    const finding = { ...findings[0], itemId: 'spoilage', quote };
+  it.each(['current', 'quote'])('rejects a %s value that belongs to another item', (side) => {
+    const value = { status: 'stated', value: 'replacement_cost' };
+    const finding = { ...findings[0], itemId: 'spoilage', [side]: value };
     expect(findingSchema.safeParse(finding).success).toBe(false);
   });
 });

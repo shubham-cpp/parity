@@ -1,4 +1,4 @@
-import { itemIds, type ItemId, type Review, type Signature } from '@parity/coverage';
+import { hasText, itemIds, type ItemId, type Review, type Signature } from '@parity/coverage';
 import { z } from 'zod';
 import { policySchema } from './coverage.js';
 
@@ -7,9 +7,12 @@ const { shape } = policySchema;
 /** Values an agent got from a carrier that its quote left out, for any of the items. */
 export const suppliedValuesSchema = policySchema.partial();
 
+const textSchema = (max: number) =>
+  z.string().trim().max(max).refine(hasText, 'Enter at least one letter or number');
+
 const acceptanceSchema = <I extends ItemId>(itemId: I) =>
   z.strictObject({
-    reason: z.string().trim().min(1).max(500),
+    reason: textSchema(500),
     current: shape[itemId],
     quote: shape[itemId],
   });
@@ -24,7 +27,7 @@ export const acceptancesSchema = z
   .partial() satisfies z.ZodType<Review['accepted']>;
 
 export const signatureSchema = z.strictObject({
-  name: z.string().trim().min(1).max(100),
+  name: textSchema(100),
   fingerprint: z.string().min(1).max(100_000),
   /** A list, never one string: `'spoilage_deductible'.includes('spoilage')` is true. */
   acknowledged: z.array(z.enum(itemIds)).max(itemIds.length),

@@ -4,6 +4,7 @@ import {
   canBind,
   compare,
   fingerprint,
+  hasText,
   itemIds,
   type Acceptance,
   type BindBlock,
@@ -67,6 +68,28 @@ describe('blocksBinding', () => {
   });
 });
 
+describe('hasText', () => {
+  it.each(['June Park', 'José', '王小明', 'محمد', 'प्रिया', '\u200BLi\u200B', '5 trips'])(
+    '%s',
+    (text) => {
+      expect(hasText(text)).toBe(true);
+    },
+  );
+  it.each([
+    ['nothing', ''],
+    ['spaces', ' \t\u00A0\u3000'],
+    ['a zero width space', '\u200B'],
+    ['joiners and direction marks', '\u200C\u200D\u200E\u2060\uFEFF'],
+    ['a soft hyphen', '\u00AD'],
+    ['Hangul fillers, which count as letters', '\u3164\u115F\uFFA0'],
+    ['a blank Braille cell', '\u2800'],
+    ['a control character', '\u0001'],
+    ['punctuation', '...'],
+  ])('not %s', (_, text) => {
+    expect(hasText(text)).toBe(false);
+  });
+});
+
 describe('canBind', () => {
   it('allows binding when every loss is accepted, acknowledged and signed for', () => {
     expect(canBind(ready)).toEqual({ allowed: true });
@@ -94,6 +117,11 @@ describe('canBind', () => {
       [{ rule: 'loss_not_resolved', itemId: 'spoilage' }],
     ],
     [
+      'an invisible reason',
+      sign({ ...unsigned, accepted: because('\u200B') }),
+      [{ rule: 'loss_not_resolved', itemId: 'spoilage' }],
+    ],
+    [
       'an unclear value, even if someone accepted it',
       sign(reviewOf(policyWith({ cyber: { status: 'unknown' } }), ['cyber'])),
       [{ rule: 'value_unclear', itemId: 'cyber' }],
@@ -101,6 +129,16 @@ describe('canBind', () => {
     [
       'an item that was never compared',
       sign({ ...unsigned, findings: unsigned.findings.filter((f) => f.itemId !== 'contents') }),
+      [{ rule: 'value_unclear', itemId: 'contents' }],
+    ],
+    [
+      'a missing item hidden by a duplicate',
+      sign({
+        ...unsigned,
+        findings: unsigned.findings.map((finding) =>
+          finding.itemId === 'contents' ? { ...finding, itemId: 'medical_expenses' } : finding,
+        ),
+      }),
       [{ rule: 'value_unclear', itemId: 'contents' }],
     ],
     [
@@ -129,12 +167,21 @@ describe('canBind', () => {
       [{ rule: 'not_signed' }],
     ],
     [
+      'an invisible name',
+      { ...ready, signature: { ...signature, name: '\u200B' } },
+      [{ rule: 'not_signed' }],
+    ],
+    [
       'a signature for something else',
       { ...ready, premiumCents: 2_577_00 },
       [{ rule: 'signature_outdated' }],
     ],
   ])('is blocked by %s', (_name, review, blocks) => {
     expect(blocksFor(review)).toEqual(blocks);
+  });
+
+  it.each([NaN, Infinity, -1, 2_576_00.5])('is blocked by a premium of %d', (premiumCents) => {
+    expect(blocksFor(sign({ ...unsigned, premiumCents }))).toEqual([{ rule: 'premium_invalid' }]);
   });
 
   it('lists everything that blocks at once', () => {
@@ -181,6 +228,29 @@ describe('a signature only counts for exactly what was signed', () => {
       before.findings.map(({ result }) => result),
     );
     expect(blocksFor(after)).toEqual([{ rule: 'signature_outdated' }]);
+  });
+
+  it('never reads two different reviews as the same text', () => {
+    const [first, second] = ready.findings;
+    if (!first || !second) throw new Error('Expected findings');
+    const print = (findings: object[]) =>
+      fingerprint({ ...unsigned, findings: findings as Review['findings'] });
+    // The number 5 and the text "5".
+    expect(print([{ ...first, quote: { status: 'stated', value: '5' } }])).not.toBe(
+      print([{ ...first, quote: stated(5) }]),
+    );
+    // One finding whose reason spells out the rest of it and the whole of the next one.
+    const values = ({ current, quote }: typeof first) =>
+      [current, quote].map((value) =>
+        value.status === 'stated' ? `stated,${String(value.value)}` : value.status,
+      );
+    for (const separator of ['|', ',', '\n']) {
+      const { itemId, result, materiality, reason } = second;
+      const spelled = [first.reason, ...values(first), itemId, result, materiality, reason];
+      expect(
+        print([{ ...second, itemId: first.itemId, reason: spelled.join(separator) }]),
+      ).not.toBe(print([first, second]));
+    }
   });
 
   it('stays valid when the same content arrives in another order', () => {

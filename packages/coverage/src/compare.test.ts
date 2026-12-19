@@ -77,6 +77,7 @@ describe('compare: a value it cannot read is unclear, never a pass', () => {
     ['a missing amount', 'cyber', { status: 'stated' }],
     ['not a number', 'cyber', stated(NaN)],
     ['a negative amount', 'cyber', stated(-1)],
+    ['a fraction of a cent', 'cyber', stated(100.5)],
     ['an amount as text', 'cyber', stated('50000')],
     ['an unknown choice', 'valuation', stated('market_value')],
     ['"included: false"', 'equipment_breakdown', stated(false)],

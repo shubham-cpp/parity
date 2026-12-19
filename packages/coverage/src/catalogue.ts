@@ -8,8 +8,9 @@ type Cover =
 
 /**
  * The covers that pay for damaged property. The standard form (BP 00 03) applies the policy's
- * deductible and valuation to all of them, not only to contents. It takes no deductible from business
- * income and a separate one from employee dishonesty; spoilage and cyber endorsements set their own.
+ * deductible and valuation to all of them, not only to contents. Left out: business income, which has
+ * no deductible; employee dishonesty, where the form caps the deductible; and spoilage and cyber,
+ * whose endorsements set their own.
  */
 const propertyDamage = [
   'contents',

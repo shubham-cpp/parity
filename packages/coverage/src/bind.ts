@@ -31,6 +31,7 @@ export interface Signature {
 }
 
 export type BindBlock =
+  | { rule: 'premium_invalid' }
   | { rule: 'loss_not_resolved'; itemId: ItemId }
   | { rule: 'value_unclear'; itemId: ItemId }
   | { rule: 'loss_not_acknowledged'; itemId: ItemId }
@@ -39,10 +40,20 @@ export type BindBlock =
 
 export type BindDecision = { allowed: true } | { allowed: false; blocks: BindBlock[] };
 
-/** Whether the new policy may be bound and, if not, everything that still has to be done. */
+/**
+ * Whether the new policy may be bound and, if not, everything that still has to be done.
+ *
+ * It trusts that the review is true. When binding, the server must quote and compare again from the
+ * stored policy and answers, and pass that in. A changed answer, such as 80 employees instead of 8,
+ * shows up here only if it changes the premium or a finding.
+ */
 export function canBind(review: Review): BindDecision {
-  const { findings, accepted, signature } = review;
+  const { premiumCents, findings, accepted, signature } = review;
   const blocks: BindBlock[] = [];
+
+  if (!Number.isSafeInteger(premiumCents) || premiumCents < 0) {
+    blocks.push({ rule: 'premium_invalid' });
+  }
 
   for (const finding of findings) {
     const { itemId, result } = finding;
@@ -61,7 +72,7 @@ export function canBind(review: Review): BindDecision {
     if (!compared.has(itemId)) blocks.push({ rule: 'value_unclear', itemId });
   }
 
-  if (!signature?.name.trim()) blocks.push({ rule: 'not_signed' });
+  if (!signature || !hasText(signature.name)) blocks.push({ rule: 'not_signed' });
   else if (signature.fingerprint !== fingerprint(review)) {
     blocks.push({ rule: 'signature_outdated' });
   }
@@ -97,11 +108,18 @@ export function fingerprint({
   ]);
 }
 
+/**
+ * Whether a name or reason says anything: at least one letter or digit, in any script. Some invisible
+ * characters, such as the Hangul filler, count as letters, so those are taken out.
+ */
+export const hasText = (text: string) =>
+  /[[\p{L}\p{N}]--\p{Default_Ignorable_Code_Point}]/v.test(text);
+
 const plain = (value: Value) =>
   value.status === 'stated' ? [value.status, value.value] : [value.status];
 
 function isAccepted(finding: Finding, acceptance: Acceptance | undefined): boolean {
-  if (!acceptance?.reason.trim()) return false;
+  if (!acceptance || !hasText(acceptance.reason)) return false;
   const values = (of: Pick<Finding, 'current' | 'quote'>) =>
     JSON.stringify([plain(of.current), plain(of.quote)]);
   return values(finding) === values(acceptance);

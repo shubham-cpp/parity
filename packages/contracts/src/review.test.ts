@@ -30,6 +30,7 @@ describe('acceptancesSchema', () => {
 
   it.each<[string, unknown]>([
     ['a blank reason', { spoilage: { ...spoilage, reason: '  ' } }],
+    ['an invisible reason', { spoilage: { ...spoilage, reason: '\u200B' } }],
     ['a very long reason', { spoilage: { ...spoilage, reason: 'x'.repeat(501) } }],
     ['no values', { spoilage: { reason: 'Fine.' } }],
     ['a value of another item', { spoilage: { ...spoilage, quote: stated('replacement_cost') } }],
@@ -47,13 +48,17 @@ describe('signatureSchema', () => {
     expect(signatureSchema.parse(signature)).toEqual(signature);
   });
 
+  it.each(['José', '王小明', 'محمد', 'प्रिया', 'Νίκος'])('accepts the name %s', (name) => {
+    expect(signatureSchema.safeParse({ ...signature, name }).success).toBe(true);
+  });
+
   it('has room for the longest fingerprint', () => {
     // Every item reduced and accepted with the longest reason allowed.
     const policy = policySchema.parse(
       Object.fromEntries(itemIds.map((itemId) => [itemId, { status: 'unknown' }])),
     );
     const value = { status: 'stated', value: 1_000_000_000_00 } as const;
-    const reason = '\u0001'.repeat(500); // takes six characters each in JSON
+    const reason = `a${'\u0001'.repeat(499)}`; // takes six characters each in JSON
     const review: Review = {
       carrierId: 'northgale',
       premiumCents: 1_000_000_000_00,
@@ -71,6 +76,7 @@ describe('signatureSchema', () => {
     ['an item it does not know', { acknowledged: ['earthquake'] }],
     ['more items than there are', { acknowledged: [...itemIds, 'spoilage'] }],
     ['a blank name', { name: ' ' }],
+    ['an invisible name', { name: '\u200B\u3164' }],
     ['a very long name', { name: 'x'.repeat(101) }],
     ['no fingerprint', { fingerprint: '' }],
     ['an endless fingerprint', { fingerprint: 'x'.repeat(100_001) }],
