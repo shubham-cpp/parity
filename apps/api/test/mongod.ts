@@ -7,7 +7,9 @@ import { resolve } from 'node:path';
 
 /** Below the range the system gives to outgoing connections, so nothing else takes it meanwhile. */
 export async function freePort(): Promise<number> {
-  const port = randomInt(20_000, 32_000);
+  // Each test worker has its own range, so two workers cannot pick the same port.
+  const worker = Number(process.env.VITEST_POOL_ID ?? 0) % 24;
+  const port = 20_000 + worker * 500 + randomInt(500);
   const server = createServer();
   try {
     await once(server.listen(port, '127.0.0.1'), 'listening');

@@ -7,7 +7,7 @@ useDefault = true
 [[rules]]
 id = "mongodb-uri-password"
 description = "MongoDB connection string with a password"
-regex = '''mongodb(?:\+srv)?://[^\s:/@"'`<>]+:([^\s/@"'`<>]+)@'''
+regex = '''mongodb(?:\+srv)?://[^\s:/@"'`<>]+:([^\s"'`<>]+)@'''
 secretGroup = 1
 keywords = ["mongodb://", "mongodb+srv://"]
 

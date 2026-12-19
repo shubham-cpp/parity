@@ -31,17 +31,35 @@ class NotesController {
 })
 class NotesModule {}
 
-it('gives database routes a quick 503 while down, then recovers without a health check', async ({
-  onTestFinished,
-}) => {
-  // Vercel's own request context, so that attachDatabasePool does its real work.
+/** Vercel's own request context, so that attachDatabasePool does its real work. */
+function stubVercelRequest() {
   const waitUntil = vi.fn();
   vi.stubEnv('VERCEL_URL', 'parity.test');
   vi.stubEnv('VERCEL_REGION', 'iad1');
   vi.stubGlobal(Symbol.for('@vercel/request-context'), {
     get: () => ({ waitUntil }),
   });
+  return waitUntil;
+}
 
+it('asks Vercel to wait for idle connections when the first connection succeeds', async ({
+  onTestFinished,
+}) => {
+  const waitUntil = stubVercelRequest();
+  const mongod = await TestMongod.create();
+  onTestFinished(() => mongod.destroy());
+  await mongod.start();
+  const app = await startTestApi(mongod.uri, { VERCEL: '1' }, [NotesModule]);
+  onTestFinished(() => app.close());
+
+  await request(app.getHttpServer()).get('/api/v1/notes').expect(200);
+  expect(waitUntil).toHaveBeenCalled();
+});
+
+it('gives database routes a quick 503 while down, then recovers without a health check', async ({
+  onTestFinished,
+}) => {
+  const waitUntil = stubVercelRequest();
   const mongod = await TestMongod.create();
   onTestFinished(() => mongod.destroy());
   const app = await startTestApi(mongod.uri, { VERCEL: '1' }, [NotesModule]);

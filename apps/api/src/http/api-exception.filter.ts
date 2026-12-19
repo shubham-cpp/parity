@@ -21,6 +21,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const requestId = String(response.getHeader(REQUEST_ID_HEADER));
     // Nest has already turned Express's own errors (malformed JSON or address, body too large) into
     // HttpExceptions. Any other error is ours or an upstream service's, whatever `status` it carries.
+    // Express middleware must not pass upstream errors to next(): Nest would trust their `status`.
     const status: number =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     const isServerError = status >= 500;

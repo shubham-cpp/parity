@@ -35,6 +35,11 @@ body {
   outline-offset: 3px;
 }
 
+/* Ant Design draws this ring around the whole field, not the input inside it. */
+:root .ant-input-number input:focus-visible {
+  outline: none;
+}
+
 .parity-status {
   display: inline-flex;
   align-items: center;
