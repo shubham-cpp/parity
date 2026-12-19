@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { routes } from '../routes';
+import { dayText } from '../wording';
 import { offerView, sentBackByClient, signedByClient, snapshot } from '../test-offer';
 import { linkOf, rememberLink } from './offer-link';
 
@@ -144,6 +145,9 @@ it('binds once, and shows the policy when only the reply got lost', async () => 
   expect(title()).toBe('The policy is bound');
   screen.getByText('DEMO-12345678');
   screen.getByText(/not a real policy/);
+  screen.getByText(/starting on January 15, 2027/);
+  screen.getByText('January 15, 2027'); // in the record
+  button('Start a fresh demo');
   expect(screen.queryByRole('button', { name: 'Take the offer back' })).toBeNull();
 });
 
@@ -209,6 +213,7 @@ it('can take back an offer that another release sent and this one cannot show', 
   await open();
   expect(title()).toBe('The policy is bound');
   screen.getByText(/can no longer be shown/);
+  button('Start a fresh demo');
   expect(screen.queryByRole('button', { name: 'Take the offer back' })).toBeNull();
 });
 
@@ -290,8 +295,9 @@ const reviewItem = ({ finding, acceptedBecause }: OfferItem) => ({
   restore: null,
 });
 function review(changes: Partial<ReviewView> = {}): ReviewView {
-  const { policyId, title, expiresAt } = offerView();
+  const { policyId, title, expiresAt, prepared } = offerView();
   return {
+    prepared,
     policyId,
     title,
     expiresAt,
@@ -313,6 +319,52 @@ function review(changes: Partial<ReviewView> = {}): ReviewView {
   };
 }
 const openReview = async () => open('/policies/p1/quotes/northgale');
+
+/** In the agent's own calendar, as `<input type="date">` has it. */
+function inDays(days: number) {
+  const day = new Date();
+  day.setDate(day.getDate() + days);
+  return day.toLocaleDateString('en-CA'); // 2027-03-01
+}
+
+it('has the agent choose the day the policy starts, from today to 90 days ahead', async () => {
+  const { changes } = server(review());
+  await openReview();
+  const field = screen.getByLabelText<HTMLInputElement>('New policy starts');
+  expect(field.type).toBe('date');
+  expect([field.value, field.min, field.max]).toEqual([inDays(1), inDays(0), inDays(90)]);
+  for (const wrong of ['', inDays(-1), inDays(91)]) {
+    fireEvent.change(field, { target: { value: wrong } });
+    fireEvent.click(button('Send to the client'));
+    screen.getByText(`Choose a day from ${dayText(inDays(0))} to ${dayText(inDays(90))}.`);
+    expect(document.activeElement).toBe(field);
+  }
+  expect(changes).toEqual([]);
+  fireEvent.change(field, { target: { value: inDays(90) } });
+  fireEvent.click(button('Send to the client'));
+  await vi.waitFor(() => {
+    expect(changes).toHaveLength(1);
+  });
+  expect(
+    JSON.parse(
+      fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[1]?.body as string,
+    ),
+  ).toMatchObject({
+    startsOn: inDays(90),
+  });
+});
+
+it('names the day a policy starts as it is, in every time zone', () => {
+  expect(dayText('2027-03-01')).toBe('March 1, 2027');
+});
+
+it('says that a day which has passed needs a new offer', async () => {
+  server(signed({ blocks: ['start_passed'] }));
+  await open();
+  screen.getByText(/January 15, 2027, and that day is over. Take the offer back/);
+  button('Take the offer back');
+  expect(screen.queryByRole('button', { name: /bind/ })).toBeNull();
+});
 
 it('sends once, keeps the link, and goes on to the offer', async () => {
   const { state, changes } = server(review());
@@ -369,8 +421,8 @@ it('can write the client an answer after a refusal, and only then', async () => 
     init?.method === 'POST' ? [JSON.parse(init.body as string) as unknown] : [],
   );
   expect(bodies).toEqual([
-    { carrierId: 'northgale', message: null },
-    { carrierId: 'northgale', message: 'As agreed on the phone.' },
+    { carrierId: 'northgale', startsOn: inDays(1), message: null },
+    { carrierId: 'northgale', startsOn: inDays(1), message: 'As agreed on the phone.' },
   ]);
   cleanup();
   state.view = review();

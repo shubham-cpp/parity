@@ -7,6 +7,7 @@ import { assertPdfFile, PdfError, type PdfProblem } from '@parity/reading';
 import { bakerySample, samples, sha256, type Sample } from '@parity/samples';
 import { mongo, type Model } from 'mongoose';
 import { Cases, confirmedPolicy, notRead, ownedBy, sentOf } from '../cases/cases.js';
+import { SubmissionsService } from '../comparison/submissions.service.js';
 import type { StoredPolicy, Workspace } from '../database/models.js';
 import { ENV, type Env } from '../env.js';
 import { ApiException } from '../http/api.exception.js';
@@ -45,6 +46,7 @@ export class PoliciesService {
     private readonly limits: Limits,
     private readonly pageText: PageText,
     private readonly reading: PolicyReading,
+    private readonly submissions: SubmissionsService,
   ) {}
 
   /** Opens a policy. `read` gets its values, unless they are stored already. */
@@ -55,9 +57,10 @@ export class PoliciesService {
   }
 
   /**
-   * Opens the bakery with its values confirmed, for a visitor who skips that step. Only this sample can
-   * be opened so. What the agent confirmed or corrected before stays, and while an offer is out nothing
-   * changes. The values are the stored reading's, which a test compares with the answer key.
+   * Opens the bakery with its values confirmed and the example answers filled in, for a visitor who
+   * skips both steps. Only this sample can be opened so. What the agent confirmed, corrected or
+   * answered before stays, and while an offer is out nothing changes. The values are the stored
+   * reading's, which a test compares with the answer key.
    */
   async addPrepared(workspace: Workspace): Promise<PolicyView> {
     const { id } = await this.add(workspace, bakerySample.pdf, true);
@@ -71,24 +74,32 @@ export class PoliciesService {
       );
       policy = await this.cases.find(workspace, id);
     }
-    if (policy.offer || confirmedPolicy(policy)) return viewOf(policy);
-    const changed = await this.cases.change(
-      workspace,
-      id,
-      policy.revision,
-      ({ extracted, confirmed }) => {
-        if (!extracted) throw notRead();
+    const isDone = (now: StoredPolicy) =>
+      now.offer || (confirmedPolicy(now) && !this.submissions.prepare(now));
+    if (isDone(policy)) return viewOf(policy);
+    try {
+      const changed = await this.cases.change(workspace, id, policy.revision, (now) => {
+        if (!now.extracted) throw notRead();
         const at = new Date().toISOString();
         const prepared = itemIds.map((itemId) => [
           itemId,
           { value: reading.extracted[itemId].value, how: 'prepared', at },
         ]);
         return {
-          confirmed: { ...Object.fromEntries(prepared), ...confirmed } as StoredPolicy['confirmed'],
+          confirmed: {
+            ...Object.fromEntries(prepared),
+            ...now.confirmed,
+          } as StoredPolicy['confirmed'],
+          ...this.submissions.prepare(now),
         };
-      },
-    );
-    return viewOf(changed);
+      });
+      return viewOf(changed);
+    } catch (error) {
+      // Another request of this visitor did the same at the same moment.
+      const now = await this.cases.find(workspace, id);
+      if (isDone(now)) return viewOf(now);
+      throw error;
+    }
   }
 
   async add(workspace: Workspace, pdf: Uint8Array, prepared = false): Promise<PolicyView> {

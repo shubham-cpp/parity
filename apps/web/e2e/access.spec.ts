@@ -32,9 +32,9 @@ test('the keyboard alone is enough, from the start page to a bound policy', asyn
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
   await press(page, button(page, /^Skip ahead/));
+  await expect(title(page)).toHaveText('3 quotes beside today’s policy');
+  await press(page, page.getByRole('link', { name: 'See the answers' }));
   await expect(title(page)).toHaveText('One form for 3 carriers');
-
-  await press(page, button(page, 'Use example answers'));
   await expect(page.getByText('17 of 17 questions answered')).toBeVisible();
   // A group of answers is one stop, and the arrows choose in it.
   const owned = page.getByRole('radiogroup').first();
@@ -78,7 +78,7 @@ test('what is chosen can be seen when the system sets the colours', async ({ pag
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto('/');
   await button(page, /^Skip ahead/).click();
-  await button(page, 'Use example answers').click();
+  await page.getByRole('link', { name: 'See the answers' }).click();
   const border = (name: string) =>
     page
       .getByRole('radiogroup')

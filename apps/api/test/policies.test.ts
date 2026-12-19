@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { Logger } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { juniperStreetBakery as example } from '@parity/carriers';
 import {
   policyViewSchema,
+  quotesViewSchema,
   readPolicySchema,
   samplesSchema,
   type PolicyItems,
@@ -271,7 +273,7 @@ describe('the prepared example', () => {
   const prepared = async (visitor: Visitor) =>
     readPolicySchema.parse((await visitor.post('policies/prepared', {}).expect(201)).body);
 
-  it('has the right values, marked as prepared, and leads to the questions', async () => {
+  it('has the right values and answers, marked as prepared, and leads to the quotes', async () => {
     const fetch = stubModel(handWritten(BAKERY));
     const visitor = await Visitor.withDemo(await api({ OPENROUTER_API_KEY: 'key' }));
     const { id, confirmedPolicy, items, origin } = await prepared(visitor);
@@ -282,7 +284,16 @@ describe('the prepared example', () => {
     expect(origin).toMatchObject({ kind: 'recorded', because: 'prepared' });
     expect(fetch).not.toHaveBeenCalled();
     const form = await visitor.get(`policies/${id}/submission`).expect(200);
-    expect(form.body).toMatchObject({ prepared: true, answers: {} });
+    expect(form.body).toMatchObject({
+      prepared: { values: true, answers: true },
+      answers: example.answers,
+      currentPremiumCents: example.currentPremiumCents,
+    });
+    const { quotes, ...rest } = quotesViewSchema.parse(
+      (await visitor.get(`policies/${id}/quotes`).expect(200)).body,
+    );
+    expect(rest).toMatchObject({ prepared: { values: true, answers: true } });
+    expect(quotes.map(({ result }) => result.status)).toEqual(['quoted', 'quoted', 'quoted']);
     // The agent can still check a value, and it is then theirs.
     const checked = await visitor
       .patch(`policies/${id}`, {
@@ -308,12 +319,43 @@ describe('the prepared example', () => {
     expect(await prepared(visitor)).toEqual(first);
   });
 
+  it('never replaces an answer of the agent, and an answer that they change is theirs', async () => {
+    const visitor = await Visitor.withDemo(await api());
+    const id = await visitor.confirmSample(BAKERY);
+    const { answers } = example;
+    const save = (body: object) => visitor.patch(`policies/${id}/submission`, body).expect(200);
+    await save({ answers: { employees: 11 }, currentPremiumCents: 5 });
+    await prepared(visitor);
+    const form = await visitor.get(`policies/${id}/submission`).expect(200);
+    expect(form.body).toMatchObject({
+      prepared: { values: false, answers: true },
+      answers: { ...answers, employees: 11 },
+      currentPremiumCents: 5,
+    });
+    await save({ answers: { employees: 12 } });
+    const others = Object.fromEntries(Object.entries(answers).filter(([k]) => k !== 'employees'));
+    expect((await save({ answers: others })).body).toMatchObject({
+      prepared: { values: false, answers: false },
+      answers: { employees: 12 },
+      currentPremiumCents: 5,
+    });
+  });
+
+  it('gives the same to several requests at once', async () => {
+    const visitor = await Visitor.withDemo(await api());
+    const ask = () => Promise.all(Array.from({ length: 6 }, () => prepared(visitor)));
+    for (const replies of [await ask(), await ask()]) {
+      expect(new Set(replies.map((reply) => JSON.stringify(reply))).size).toBe(1);
+      expect(replies[0]?.confirmedPolicy).toEqual(bakery.answers);
+    }
+  });
+
   it('is not marked as prepared when the agent confirmed every value', async () => {
     const visitor = await Visitor.withDemo(await api());
     const id = await visitor.confirmSample(BAKERY);
     await prepared(visitor);
     const form = await visitor.get(`policies/${id}/submission`).expect(200);
-    expect(form.body).toMatchObject({ prepared: false });
+    expect(form.body).toMatchObject({ prepared: { values: false } });
   });
 
   it('is not replaced by a live reading that ends later', async () => {

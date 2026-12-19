@@ -14,6 +14,7 @@ import {
 } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
+import { useOneAtATime } from '../useOneAtATime';
 import { LoadProblem } from './LoadProblem';
 import { Lockable, LockedNote } from './Locked';
 import { PolicyText, type Shown } from './PolicyText';
@@ -106,6 +107,8 @@ function PolicyCheck({ policy, query }: Props) {
     },
   });
 
+  const runOne = useOneAtATime();
+
   // A reply can get lost on its way back. The page then loads again, and shows whether the change came.
   const { itemId: sentFor, value: sent } = confirm.variables ?? {};
   const stored = sentFor && read?.items[sentFor].confirmed;
@@ -187,8 +190,8 @@ function PolicyCheck({ policy, query }: Props) {
                   setOpen({ itemId: openId, shown: { source, jump: true } });
                 }}
                 onConfirm={(itemId, value) => {
-                  if (confirm.isPending) return;
-                  confirm.mutate({ itemId, read: read.items[itemId].value, value });
+                  const change = { itemId, read: read.items[itemId].value, value };
+                  void runOne(() => confirm.mutateAsync(change));
                 }}
               />
             </Lockable>

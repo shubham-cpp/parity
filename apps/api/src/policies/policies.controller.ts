@@ -65,9 +65,9 @@ export class PoliciesController {
 
   @Post('prepared')
   @ApiOperation({
-    summary: 'Open the sample bakery with its values already confirmed',
+    summary: 'Open the sample bakery with its values confirmed and its questions answered',
     description:
-      'For a visitor who skips that step. Takes no other policy. Each value that the agent did not confirm is marked `prepared`.',
+      'For a visitor who skips both steps. Takes no other policy. What the agent confirmed or answered stays, and the rest is marked as `prepared`.',
   })
   @ApiCreatedResponse({ schema: openApiSchema(policyViewSchema) })
   addPrepared(@CurrentWorkspace() workspace: Workspace): Promise<PolicyView> {

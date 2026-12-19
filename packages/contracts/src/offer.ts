@@ -4,6 +4,7 @@ import { yearlyPriceSchema } from './answers.js';
 import { findingSchema, itemIdSchema } from './coverage.js';
 import { offerStateSchema } from './policy.js';
 import { noteLength, textSchema } from './review.js';
+import { startDaySchema } from './start-day.js';
 import { carrierNameSchema, policyRefSchema } from './submission.js';
 
 /** One item as the client sees it. */
@@ -40,6 +41,8 @@ export const snapshotSchema = z.strictObject({
   /** For one year. */
   premiumCents: z.int().nonnegative(),
   currentPremiumCents: yearlyPriceSchema.nullable(),
+  /** The first day of the new policy, which the agent chose. */
+  startsOn: startDaySchema,
   breakdown: z.array(z.strictObject({ label: z.string(), amountCents: z.int() })),
   endorsements: z.array(
     z.strictObject({ id: z.string(), label: z.string(), priceCents: z.int().nonnegative() }),
@@ -113,8 +116,11 @@ export const offerViewSchema = policyRefSchema.extend({
       snapshot: snapshotSchema,
       ...progress,
       openedAt: z.iso.datetime().nullable(),
-      /** Why it cannot be bound now. `quote_changed`: today's quote is not the one that was sent. */
-      blocks: z.array(z.enum(['not_signed', 'quote_changed'])),
+      /**
+       * Why it cannot be bound now. `start_passed`: the first day of the new policy is over.
+       * `quote_changed`: today's quote is not the one that was sent.
+       */
+      blocks: z.array(z.enum(['not_signed', 'start_passed', 'quote_changed'])),
     })
     .nullable(),
 });
@@ -124,6 +130,8 @@ export type Offer = NonNullable<OfferView['offer']>;
 /** `POST /policies/:id/offer` */
 export const sendRequestSchema = z.strictObject({
   carrierId: z.string().max(100),
+  /** From today up to 90 days ahead. See `startDays`. */
+  startsOn: startDaySchema,
   /** For example an answer to what the client wrote about the last offer. */
   message: textSchema(noteLength).nullable().default(null),
 });

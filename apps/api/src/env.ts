@@ -22,7 +22,8 @@ const envSchema = z
     /** Each costs money, for up to two requests. docs/deploy.md has the most that a day can cost. */
     LIVE_READINGS_PER_DAY: limit(200),
     LIVE_READINGS_PER_WORKSPACE: limit(5),
-    WORKSPACES_PER_HOUR: limit(60),
+    /** Even if each opened every sample (85 KB), a day of them fits in the 512 MB of Atlas Free. */
+    WORKSPACES_PER_HOUR: limit(240),
     /** For local use. The public demo takes only the samples, so that it never receives a real policy. */
     ALLOW_ANY_PDF: flag,
     /** For http://localhost only. Some browsers drop a `Secure` cookie there. */

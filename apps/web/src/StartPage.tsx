@@ -1,10 +1,12 @@
 import { StatusLabel } from '@parity/ui';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { addPreparedPolicy, messageOf } from './api';
+import { addPreparedPolicy, getDemo, messageOf } from './api';
 import { DemoStatus } from './DemoStatus';
 import { example } from './example';
+import { FreshDemo } from './FreshDemo';
 import { PageTitle } from './PageTitle';
+import { useOneAtATime } from './useOneAtATime';
 import { dollars, differenceText } from './wording';
 
 export function StartPage() {
@@ -54,10 +56,19 @@ export function StartPage() {
 
 function Start() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const runOne = useOneAtATime();
   const prepared = useMutation({
     mutationFn: addPreparedPolicy,
-    onSuccess: ({ id }) => navigate(`/policies/${id}/questions`),
+    onSuccess: (policy) => {
+      // The policy page may still have the bakery from before its values were filled in.
+      queryClient.setQueryData(['policy', policy.id], policy);
+      return navigate(`/policies/${policy.id}/quotes`);
+    },
   });
+  // Without an answer, nothing is said about an earlier demo.
+  const running = useQuery({ queryKey: ['demo'], queryFn: getDemo, retry: false, gcTime: 0 });
+  const hasDemo = running.data?.demo?.isEmpty === false;
   return (
     <div className="start">
       <Link to="/policies/new" className="cta">
@@ -69,16 +80,12 @@ function Start() {
           className="button"
           aria-disabled={prepared.isPending}
           aria-describedby="skip"
-          onClick={() => {
-            if (!prepared.isPending) prepared.mutate();
-          }}
+          onClick={() => void runOne(() => prepared.mutateAsync())}
         >
-          {prepared.isPending
-            ? 'Opening the bakery…'
-            : 'Skip ahead: the values are already confirmed'}
+          {prepared.isPending ? 'Opening the bakery…' : 'Skip ahead to the three quotes'}
         </button>
         <p id="skip" className="cta-note">
-          Opens a prepared bakery at step 2, the questions.
+          Opens a prepared bakery at step 3. The demo has filled in its values and answers.
         </p>
         {prepared.isError && (
           <p className="start-error" role="alert">
@@ -87,6 +94,14 @@ function Start() {
         )}
       </div>
       <p className="cta-note">No account needed. Everything is deleted after 24 hours.</p>
+      {hasDemo && (
+        <div>
+          <p className="cta-note">
+            You already have a demo in this browser. Both ways continue it.
+          </p>
+          <FreshDemo className="text-button" />
+        </div>
+      )}
       <DemoStatus />
     </div>
   );

@@ -58,8 +58,21 @@ const ref = {
   title: 'Juniper Street Bakery',
   expiresAt: '2026-12-20T12:00:00.000Z',
   sent: null,
+  prepared: { values: false, answers: false },
   revision: 18,
 };
+
+it.each([
+  [{ values: true, answers: true }, /values of the current policy and the answers about/, 1],
+  [{ values: true, answers: false }, /filled in the values of the current policy, so/, 1],
+  [{ values: false, answers: true }, /filled in the answers about the business, so/, 0],
+])('says what the demo filled in: %o', async (prepared, text, links) => {
+  formServer(carriers, { prepared });
+  open('/policies/p1/questions');
+  await screen.findByText(text);
+  expect(screen.queryAllByRole('link', { name: 'See the values' })).toHaveLength(links);
+  expect(screen.queryByRole('link', { name: 'See the answers' })).toBeNull();
+});
 
 /** Answers as the API does: the questions come from `merge`, and nothing on the page knows them. */
 function formServer(
@@ -82,7 +95,6 @@ function formServer(
         : { ...base, type: question.type };
     }),
     answers,
-    prepared: false,
     printedPremiumCents: 3_476_00,
     example: null,
     ...options,

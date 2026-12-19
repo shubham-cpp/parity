@@ -1,4 +1,5 @@
 import {
+  currentDemoSchema,
   demoSchema,
   healthSchema,
   offerViewSchema,
@@ -64,7 +65,18 @@ export async function addPolicy(source: string | File) {
   return request(policyViewSchema, 'policies', init);
 }
 
-/** Opens the sample bakery at the next step. The server confirms its values, and marks them so. */
+/** The demo of this browser, if it has one. Asking never starts one. */
+export const getDemo = ({ signal }: Signal) => request(currentDemoSchema, 'demo', { signal });
+
+/** Leaves the running demo for an empty one. `leaveOffer` says that the agent knows an offer is out. */
+export const startFreshDemo = (leaveOffer: boolean) =>
+  request(demoSchema, 'demo/fresh', json('POST', { leaveOffer }));
+
+/** A fresh demo was refused, because the agent was not asked about an offer that is out. */
+export const leavesOffer = (error: unknown) =>
+  error instanceof RequestError && error.code === 'OFFER_WOULD_BE_LEFT';
+
+/** Opens the sample bakery with its values and answers. The server fills them in, and marks them so. */
 export async function addPreparedPolicy() {
   await request(demoSchema, 'demo', { method: 'POST' });
   return request(policyViewSchema, 'policies/prepared', { method: 'POST' });

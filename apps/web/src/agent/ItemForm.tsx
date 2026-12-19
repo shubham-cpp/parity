@@ -99,7 +99,7 @@ export function ItemForm({
         >
           <Input
             className="amount"
-            inputMode="decimal"
+            inputMode="numeric"
             autoComplete="off"
             prefix={item.type === 'money' ? '$' : undefined}
             suffix={item.type === 'money' ? undefined : unit}
@@ -141,10 +141,14 @@ function toValue(item: CoverageItem, { answer, amount }: Fields): Value {
   return { status: 'stated', value } as Value;
 }
 
-/** In the item's own unit, so cents for money. Undefined when it is not a valid amount. */
+/**
+ * In the item's own unit, so cents for money. Undefined when it is not a valid amount. Policies and
+ * carriers state limits and deductibles in whole dollars, so cents are a typing mistake.
+ */
 function parseAmount(item: CoverageItem, text = ''): number | undefined {
   const amount = item.type === 'money' ? parseDollars(text, 10) : parseWhole(text, 4);
   if (amount === undefined || amount > maxOf(item)) return undefined;
+  if (item.type === 'money' && amount % 100 !== 0) return undefined;
   return amount === 0 && !allowsZero(item) ? undefined : amount;
 }
 
@@ -157,7 +161,7 @@ const allowsZero = (item: CoverageItem) => 'better' in item && item.better === '
 function amountRule(item: CoverageItem): string {
   const kind =
     item.type === 'money'
-      ? 'an amount in dollars, such as 25,000, up to 1 billion'
+      ? 'whole dollars, such as 25,000, up to 1 billion'
       : `a whole number, up to ${maxOf(item).toLocaleString('en-US')}`;
   return allowsZero(item)
     ? `Enter ${kind}. Use 0 if there is none.`

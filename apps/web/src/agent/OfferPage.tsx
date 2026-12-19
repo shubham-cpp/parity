@@ -4,16 +4,19 @@ import { Button } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { bindOffer, getOffer, isUnanswered, messageOf, sessionEnded, takeBackOffer } from '../api';
+import { Credit } from '../Credit';
+import { FreshDemo } from '../FreshDemo';
 import { OfferRecord } from '../OfferRecord';
 import { PageLoading, PageMessage } from '../PageStates';
 import { PageTitle } from '../PageTitle';
+import { useOneAtATime } from '../useOneAtATime';
 import { useFocusReturn } from './focus-return';
 import { LoadProblem } from './LoadProblem';
 import { linkOf } from './offer-link';
 import { alwaysFresh } from './queries';
 import { SharePanel } from './SharePanel';
 import { Steps } from './Steps';
-import { afterReload, dateTime, dollars, listOf } from './wording';
+import { afterReload, dateTime, dayText, dollars, listOf } from './wording';
 
 /** How often to ask whether the client did something. */
 const ASK_AGAIN_MS = 5_000;
@@ -120,9 +123,15 @@ function useSteps(
     ...follow('take back'),
   });
   const bind = useMutation({ mutationFn: () => bindOffer(policyId, revision), ...follow('bind') });
-  // `isPending` is known only after the next render, which is too late for a second quick click.
-  const isIdle = () => queryClient.isMutating() === 0;
-  return { takeBack, bind, isIdle };
+  // Only one of the two at a time.
+  const runOne = useOneAtATime();
+  return {
+    takeBack: {
+      isPending: takeBack.isPending,
+      run: () => void runOne(() => takeBack.mutateAsync()),
+    },
+    bind: { isPending: bind.isPending, run: () => void runOne(() => bind.mutateAsync()) },
+  };
 }
 
 type OutdatedProps = Pick<Props, 'view' | 'failure' | 'onFailure'> & { state: OfferState };
@@ -130,7 +139,7 @@ type OutdatedProps = Pick<Props, 'view' | 'failure' | 'onFailure'> & { state: Of
 /** Another release stored this offer in another format, so nothing of it can be shown. */
 function Outdated({ view, state, failure, onFailure }: OutdatedProps) {
   const { policyId, title, sent } = view;
-  const { takeBack, isIdle } = useSteps(view, '/quotes', onFailure);
+  const { takeBack } = useSteps(view, '/quotes', onFailure);
   const isBound = state === 'bound';
   const heading = isBound ? titles.bound : 'This offer can no longer be used';
   return (
@@ -152,17 +161,13 @@ function Outdated({ view, state, failure, onFailure }: OutdatedProps) {
         </p>
       )}
       {isBound ? (
-        <p>
-          <Link to="/policies/new">Start again with another policy</Link>
-        </p>
+        <Finished />
       ) : (
         <TakeBack
           state={state}
           isPending={takeBack.isPending}
           isBusy={takeBack.isPending}
-          onTakeBack={() => {
-            if (isIdle()) takeBack.mutate();
-          }}
+          onTakeBack={takeBack.run}
         />
       )}
     </>
@@ -173,7 +178,7 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
   const { policyId, title, sent } = view;
   const { snapshot, state, signature, bound } = offer;
   const { carrier } = snapshot;
-  const { takeBack, bind, isIdle } = useSteps(view, `/quotes/${carrier.id}`, onFailure);
+  const { takeBack, bind } = useSteps(view, `/quotes/${carrier.id}`, onFailure);
   const isBusy = takeBack.isPending || bind.isPending;
   const error = failure && !bound && (staleSince === null ? afterReload : messageOf)(failure.error);
   const isBoundAnyway = bound && failure?.step === 'bind' && isUnanswered(failure.error);
@@ -193,9 +198,7 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
       state={state}
       isPending={takeBack.isPending}
       isBusy={isBusy}
-      onTakeBack={() => {
-        if (isIdle()) takeBack.mutate();
-      }}
+      onTakeBack={takeBack.run}
     />
   );
   return (
@@ -206,8 +209,8 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">{titles[state]}</PageTitle>
         <p className="page-lede">
-          {carrier.name} for <strong>{dollars(snapshot.premiumCents)}</strong> a year.{' '}
-          {isWaiting && 'This page updates by itself.'}
+          {carrier.name} for <strong>{dollars(snapshot.premiumCents)}</strong> a year, starting on{' '}
+          {dayText(snapshot.startsOn)}. {isWaiting && 'This page updates by itself.'}
         </p>
       </header>
       <p className="visually-hidden" role="status">
@@ -240,17 +243,13 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
             </SentBack>
           )}
           {!bound && !offer.sentBack && (
-            <BindPanel
-              offer={offer}
-              isBinding={bind.isPending}
-              isBusy={isBusy}
-              onBind={() => {
-                if (isIdle()) bind.mutate();
-              }}
-            />
+            <BindPanel offer={offer} isBinding={bind.isPending} isBusy={isBusy} onBind={bind.run} />
           )}
           {bound && signature && (
-            <OfferRecord snapshot={snapshot} signature={signature} bound={bound} />
+            <>
+              <Finished />
+              <OfferRecord snapshot={snapshot} signature={signature} bound={bound} />
+            </>
           )}
         </div>
         <aside className="offer-page-aside" aria-label="This offer">
@@ -273,6 +272,20 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
         </aside>
       </div>
     </>
+  );
+}
+
+/** The demo is over, and can be run again. */
+function Finished() {
+  return (
+    <section className="finished" aria-labelledby="finished">
+      <h2 id="finished" className="aside-title">
+        That is the whole demo
+      </h2>
+      <p>Nothing about this client can be changed any more. You can run it again from the start.</p>
+      <FreshDemo />
+      <Credit />
+    </section>
   );
 }
 
@@ -344,6 +357,11 @@ interface BindProps {
 /** What stops the binding, or the last step. */
 function BindPanel({ offer: { snapshot, blocks }, isBinding, isBusy, onBind }: BindProps) {
   const { carrier, premiumCents } = snapshot;
+  const reasons: Record<(typeof blocks)[number], string> = {
+    not_signed: 'The client has not signed yet.',
+    start_passed: `The policy was to start on ${dayText(snapshot.startsOn)}, and that day is over. Take the offer back and send it again with a later day.`,
+    quote_changed: `${carrier.name}’s quote is no longer the one you sent, so this offer cannot be bound. Take it back, check the quote and send it again.`,
+  };
   if (blocks.length > 0) {
     return (
       <section aria-labelledby="blocked">
@@ -352,11 +370,7 @@ function BindPanel({ offer: { snapshot, blocks }, isBinding, isBusy, onBind }: B
         </h2>
         <ul className="blocks offer-blocks">
           {blocks.map((block) => (
-            <li key={block}>
-              {block === 'not_signed'
-                ? 'The client has not signed yet.'
-                : `${carrier.name}’s quote is no longer the one you sent, so this offer cannot be bound. Take it back, check the quote and send it again.`}
-            </li>
+            <li key={block}>{reasons[block]}</li>
           ))}
         </ul>
       </section>

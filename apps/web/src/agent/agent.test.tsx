@@ -178,6 +178,54 @@ it('does not take a second press for the item that has only just appeared', asyn
   });
 });
 
+it('takes every press that is meant, however quickly the items open', async () => {
+  await openPolicy();
+  const press = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  };
+  // The first item needs no wait, because nothing was pressed before it.
+  saved('each_occurrence');
+  press();
+  await opened(itemIds[1]);
+  skipped += 420; // since the last press, and so more than it takes to see the item
+  saved('each_occurrence', 'general_aggregate');
+  press();
+  await opened(itemIds[2]);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+
+it('does not take an impatient press that meets the next item as it opens', async () => {
+  await openPolicy();
+  let answer = () => {};
+  fetchMock.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        answer = () => {
+          resolve(Response.json(policyView({ each_occurrence: statedValue('each_occurrence') })));
+        };
+      }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  skipped += 3000; // the server is slow
+  await waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  answer();
+  await opened(itemIds[1]);
+  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it('says that values can be changed only while they can', async () => {
+  const all = Object.fromEntries(itemIds.map((itemId) => [itemId, statedValue(itemId)]));
+  await openPolicy(policyView(all));
+  screen.getByText(/You can still change each one/);
+  cleanup();
+  await openPolicy({ ...policyView(all), sent: { carrierId: 'northgale', state: 'bound' } });
+  expect(screen.queryByText(/can still change/)).toBeNull();
+});
+
 it('ignores the presses that a held key repeats', async () => {
   await openPolicy();
   const confirm = screen.getByRole('button', { name: /^Confirm/ });
@@ -226,17 +274,23 @@ it('shows why a value was refused, marks its source, and needs a choice', async 
   const amount = await screen.findByRole('textbox', { name: 'Amount in dollars' });
   fireEvent.change(amount, { target: { value: 'lots' } });
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-  const error = await screen.findByText(/Enter an amount in dollars/);
+  const error = await screen.findByText(/Enter whole dollars/);
   const errorId = error.closest('[id]')?.id ?? 'missing';
   expect(amount.getAttribute('aria-describedby')).toContain(errorId);
   expect(amount.getAttribute('aria-invalid')).toBe('true');
 
+  // A limit has no cents, so these are a typing mistake.
   fireEvent.change(amount, { target: { value: '$25,000.50' } });
-  const value = { status: 'stated', value: 25_000_50 } as const;
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  await screen.findByText(/Enter whole dollars/);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+
+  fireEvent.change(amount, { target: { value: '$25,000.00' } });
+  const value = { status: 'stated', value: 25_000_00 } as const;
   fetchMock.mockResolvedValueOnce(Response.json(policyView({ water_backup: value })));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   expect(
-    await screen.findByRole('button', { name: /^Water backup.*\$25,000\.50.*Corrected/ }),
+    await screen.findByRole('button', { name: /^Water backup.*\$25,000.*Corrected/ }),
   ).toBeTruthy();
   expect(sentBody(1)).toEqual({ itemId: 'water_backup', read: { status: 'unknown' }, value });
 });
@@ -309,7 +363,7 @@ it('says that a file without any item does not look like a policy', async () => 
 it('keeps what was typed when saving fails, and says why', async () => {
   await openPolicy();
   fireEvent.click(row(/^Business personal property/));
-  fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   const amount = await screen.findByRole<HTMLInputElement>('textbox');
   fireEvent.change(amount, { target: { value: '7' } });
   fetchMock.mockResolvedValueOnce(refusal(503, 'SERVICE_UNAVAILABLE', 'Please try again shortly.'));
@@ -344,7 +398,7 @@ it('offers "Does not apply" for a term only when its coverage is not there', asy
   ] as const) {
     await openPolicy(policyView(values));
     fireEvent.click(row(/^Spoilage deductible/));
-    fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getAllByRole('radio')).toHaveLength(count);
     expect(screen.queryAllByRole('radio', { name: 'Does not apply' })).toHaveLength(count - 2);
     cleanup();
@@ -376,7 +430,7 @@ it.for<[string, () => Promise<Response>, RegExp]>([
 ])('loads the newest values when %s, and keeps what was typed', async ([, reply, text]) => {
   await openPolicy();
   fireEvent.click(row(/^Business personal property/));
-  fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   const amount = await screen.findByRole<HTMLInputElement>('textbox');
   fireEvent.change(amount, { target: { value: '7' } });
   const contents = { status: 'stated', value: 9_00 } as const;
@@ -422,7 +476,7 @@ it('says that a value was saved although its reply got lost', async () => {
   aMomentLater();
   const contents = { status: 'stated', value: 7_00 } as const;
   fireEvent.click(row(/^Business personal property/));
-  fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   const amount = await screen.findByRole<HTMLInputElement>('textbox');
   fireEvent.change(amount, { target: { value: '7' } });
   fetchMock
@@ -462,7 +516,7 @@ it.for([
 it('takes a deductible of nothing', async () => {
   await openPolicy();
   fireEvent.click(row(/^Property deductible/));
-  fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: '0' } });
   fetchMock.mockResolvedValueOnce(Response.json(policyView()));
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));

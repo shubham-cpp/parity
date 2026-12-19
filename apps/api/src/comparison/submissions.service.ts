@@ -14,6 +14,11 @@ import type { StoredPolicy, Workspace } from '../database/models.js';
 import { InvalidRequestException } from '../http/zod.pipe.js';
 import { CARRIERS } from './carriers.js';
 
+const example = {
+  answers: juniperStreetBakery.answers as SubmissionView['answers'],
+  currentPremiumCents: juniperStreetBakery.currentPremiumCents,
+};
+
 /** The agent's answers about a client: one set for each policy, and one form for all carriers. */
 @Injectable()
 export class SubmissionsService {
@@ -35,15 +40,34 @@ export class SubmissionsService {
     const policy = await this.cases.change(workspace, policyId, revision, (policy) => {
       this.cases.clientOf(policy); // throws when there is nothing to compare yet
       this.checkAnswers(changes);
+      const saved = new Set(Object.keys(changes));
+      if (currentPremiumCents !== undefined) saved.add('currentPremiumCents');
       const answers = Object.entries({ ...policy.answers, ...changes }).filter(
         (entry): entry is [string, NonNullable<(typeof entry)[1]>] => entry[1] !== null,
       );
       return {
         answers: Object.fromEntries(answers),
         ...(currentPremiumCents !== undefined && { currentPremiumCents }),
+        ...(policy.preparedAnswers && {
+          preparedAnswers: policy.preparedAnswers.filter((id) => !saved.has(id)),
+        }),
       };
     });
     return this.viewOf(policy);
+  }
+
+  /** The example answers of the bakery, for what the agent has not answered. Null when that is nothing. */
+  prepare(policy: StoredPolicy) {
+    const missing = Object.entries(example.answers).filter(([id]) => !(id in policy.answers));
+    const filled = missing.map(([id]) => id);
+    if (policy.currentPremiumCents === null) filled.push('currentPremiumCents');
+    if (filled.length === 0) return null;
+    this.checkAnswers(Object.fromEntries(missing));
+    return {
+      answers: { ...Object.fromEntries(missing), ...policy.answers },
+      currentPremiumCents: policy.currentPremiumCents ?? example.currentPremiumCents,
+      preparedAnswers: [...(policy.preparedAnswers ?? []), ...filled],
+    };
   }
 
   private viewOf(policy: StoredPolicy): SubmissionView {
@@ -51,17 +75,10 @@ export class SubmissionsService {
     return {
       ...refOf(policy),
       carriers: this.carriers.map(({ id, name }) => ({ id, name })),
-      prepared: Object.values(policy.confirmed).some(({ how }) => how === 'prepared'),
       questions: questionsIn(form, current),
       answers: policy.answers,
       printedPremiumCents: printedPremium(policy.pages),
-      example:
-        policy.sha256 === bakerySample.sha256
-          ? {
-              answers: juniperStreetBakery.answers as SubmissionView['answers'],
-              currentPremiumCents: juniperStreetBakery.currentPremiumCents,
-            }
-          : null,
+      example: policy.sha256 === bakerySample.sha256 ? example : null,
     };
   }
 

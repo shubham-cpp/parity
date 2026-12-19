@@ -199,3 +199,21 @@ export type Samples = z.infer<typeof samplesSchema>;
 /** `POST /demo` */
 export const demoSchema = z.strictObject({ expiresAt: z.iso.datetime() });
 export type Demo = z.infer<typeof demoSchema>;
+
+/** `GET /demo`: the demo of this browser, if it has one. Asking never starts one. */
+export const currentDemoSchema = z.strictObject({
+  demo: demoSchema
+    .extend({
+      /** Whether no policy was opened in it yet. */
+      isEmpty: z.boolean(),
+    })
+    .nullable(),
+});
+export type CurrentDemo = z.infer<typeof currentDemoSchema>;
+
+/** `POST /demo/fresh` */
+export const freshDemoSchema = z.strictObject({
+  /** The agent was asked, and knows that an offer which is out can then not be bound or taken back. */
+  leaveOffer: z.boolean().default(false),
+});
+export type FreshDemo = z.infer<typeof freshDemoSchema>;

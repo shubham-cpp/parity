@@ -1,4 +1,10 @@
-import { noteLength, type AgentBlock, type ReviewItem, type ReviewView } from '@parity/contracts';
+import {
+  maxDaysAhead,
+  noteLength,
+  type AgentBlock,
+  type ReviewItem,
+  type ReviewView,
+} from '@parity/contracts';
 import { labelOf, type ItemId } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,6 +14,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { decide, getReview, messageOf, sendOffer, sessionEnded, type Decision } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
+import { useOneAtATime } from '../useOneAtATime';
 import { FindingCard } from './FindingCard';
 import { LoadProblem } from './LoadProblem';
 import { Lockable, LockedNote } from './Locked';
@@ -18,6 +25,7 @@ import { Steps } from './Steps';
 import {
   afterReload,
   changeText,
+  dayText,
   describe,
   differenceText,
   dollars,
@@ -116,16 +124,9 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
     // before it says what happened.
     onError: () => queryClient.invalidateQueries({ queryKey: key }),
   });
-  const decideNow = async (change: Made) => {
-    // A second decision would be about a state that the first one is just changing.
-    if (decision.isPending) return false;
-    try {
-      await decision.mutateAsync(change);
-      return true;
-    } catch {
-      return false; // the message is on the page
-    }
-  };
+  // A second decision, or an offer, would be about a state that the first one is just changing.
+  const runOne = useOneAtATime();
+  const decideNow = (change: Made) => runOne(() => decision.mutateAsync(change));
 
   // After every render, because the new state can arrive one render later than the reply.
   useEffect(() => {
@@ -263,7 +264,7 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
             )}
 
             {quoted.blocks.length === 0 ? (
-              <Ready view={view} quoted={quoted} isBusy={decision.isPending} />
+              <Ready view={view} quoted={quoted} isBusy={decision.isPending} runOne={runOne} />
             ) : (
               <section aria-labelledby="blocks">
                 <h2 id="blocks" className="aside-title">
@@ -325,17 +326,34 @@ interface ReadyProps {
   quoted: Quoted;
   /** A decision is being saved, so what would be sent is not known yet. */
   isBusy: boolean;
+  /** Shared with the decisions. */
+  runOne: ReturnType<typeof useOneAtATime>;
+}
+
+/** A day of the agent's own calendar, as `<input type="date">` has it. */
+function dayFromToday(days: number): string {
+  const day = new Date();
+  day.setDate(day.getDate() + days);
+  const twoDigits = (part: number) => String(part).padStart(2, '0');
+  return [day.getFullYear(), twoDigits(day.getMonth() + 1), twoDigits(day.getDate())].join('-');
 }
 
 /** What the client will have to accept, and sending it to them. */
-function Ready({ view, quoted, isBusy }: ReadyProps) {
+function Ready({ view, quoted, isBusy, runOne }: ReadyProps) {
   const { policyId, carrier, revision, sent, returned } = view;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [message, setMessage] = useState('');
+  const [startsOn, setStartsOn] = useState(() => dayFromToday(1));
+  const [startProblem, setStartProblem] = useState('');
+  const [firstDay, lastDay] = [dayFromToday(0), dayFromToday(maxDaysAhead)];
   const send = useMutation({
     mutationFn: () =>
-      sendOffer(policyId, revision, { carrierId: carrier.id, message: message.trim() || null }),
+      sendOffer(policyId, revision, {
+        carrierId: carrier.id,
+        startsOn,
+        message: message.trim() || null,
+      }),
     onSuccess: async ({ token, offer }) => {
       if (offer) rememberLink(policyId, { sentAt: offer.snapshot.sentAt, token });
       // The policy page has to load the new revision.
@@ -345,6 +363,15 @@ function Ready({ view, quoted, isBusy }: ReadyProps) {
     // If only the reply got lost, the page then says that an offer is out.
     onError: () => queryClient.invalidateQueries({ queryKey: reviewKey(policyId, carrier.id) }),
   });
+  const sendNow = () => {
+    // Empty while the date is incomplete. The server checks it too.
+    if (startsOn < firstDay || startsOn > lastDay) {
+      setStartProblem(`Choose a day from ${dayText(firstDay)} to ${dayText(lastDay)}.`);
+      document.getElementById('starts-on')?.focus();
+      return;
+    }
+    void runOne(() => send.mutateAsync());
+  };
   const accepted = quoted.items.filter(({ acceptedBecause }) => acceptedBecause !== null);
   return (
     <section id="ready" tabIndex={-1} className="ready" aria-labelledby="ready-title">
@@ -374,8 +401,29 @@ function Ready({ view, quoted, isBusy }: ReadyProps) {
       )}
       {sent === null && (
         <>
+          <div className="send-field">
+            <label htmlFor="starts-on">New policy starts</label>
+            <Input
+              id="starts-on"
+              type="date"
+              required
+              min={firstDay}
+              max={lastDay}
+              value={startsOn}
+              aria-invalid={startProblem !== ''}
+              aria-describedby="starts-on-help"
+              onChange={(event) => {
+                setStartsOn(event.target.value);
+                setStartProblem('');
+              }}
+            />
+            <p id="starts-on-help" className={startProblem ? 'field-error' : 'section-note'}>
+              {startProblem ||
+                'Today or later, up to 90 days ahead. The client signs for this day.'}
+            </p>
+          </div>
           {returned && (
-            <div className="answer-client">
+            <div className="send-field">
               <label htmlFor="message">Answer to the client (optional)</label>
               <Input.TextArea
                 id="message"
@@ -393,15 +441,7 @@ function Ready({ view, quoted, isBusy }: ReadyProps) {
               </p>
             </div>
           )}
-          <Button
-            type="primary"
-            loading={send.isPending}
-            disabled={isBusy}
-            onClick={() => {
-              // Asked of the client itself, because a second quick click comes before the next render.
-              if (queryClient.isMutating() === 0) send.mutate();
-            }}
-          >
+          <Button type="primary" loading={send.isPending} disabled={isBusy} onClick={sendNow}>
             Send to the client
           </Button>
           <p className="section-note">

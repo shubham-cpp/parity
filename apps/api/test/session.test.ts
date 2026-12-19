@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { getConnectionToken } from '@nestjs/mongoose';
-import { readPolicySchema } from '@parity/contracts';
+import { currentDemoSchema, readPolicySchema } from '@parity/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -96,6 +96,7 @@ describe('starting a demo', () => {
     const { value } = items.contents;
     for (const send of [
       visitor.patch(`policies/${id}`, { itemId: 'contents', read: value, value }),
+      visitor.startFresh(),
       visitor.post('policies', { sampleId: 'juniper-street-bakery' }),
       visitor.read(id),
       visitor.patch(`policies/${id}/submission`, { currentPremiumCents: 1 }),
@@ -112,6 +113,98 @@ describe('starting a demo', () => {
     }
     const policy = readPolicySchema.parse((await visitor.get(`policies/${id}`)).body);
     expect(policy.items.contents.confirmed).toBeNull();
+  });
+});
+
+describe('a fresh demo', () => {
+  const bakery = { sampleId: 'juniper-street-bakery' };
+  const workspaces = () => database.collection('workspaces').countDocuments();
+  const running = async (visitor: Visitor) =>
+    currentDemoSchema.parse((await visitor.get('demo').expect(200)).body).demo;
+
+  it('starts empty beside the old one, which nobody can reach any more', async () => {
+    const visitor = await Visitor.withDemo(app);
+    const { id } = await visitor.addSample(bakery.sampleId);
+    const old = visitor.on(app);
+    expect(await running(visitor)).toMatchObject({ isEmpty: false });
+    expect(cookieOf(await visitor.startFresh().expect(201))).toMatch(/^__Host-session=/);
+    expect(await running(visitor)).toMatchObject({ isEmpty: true });
+    await visitor.get(`policies/${id}`).expect(404);
+    // The same bakery again, which one demo has only once.
+    expect((await visitor.addSample(bakery.sampleId)).id).not.toBe(id);
+    // Nothing of the old one was deleted or changed.
+    await old.get(`policies/${id}`).expect(200);
+  });
+
+  it('costs nothing again and again', async () => {
+    const visitor = await Visitor.withDemo(app);
+    for (let time = 0; time < 8; time++) {
+      expect(cookieOf(await visitor.startFresh().expect(201))).toBe('');
+    }
+    await visitor.addSample(bakery.sampleId);
+    for (let time = 0; time < 8; time++) await visitor.startFresh().expect(201);
+    expect(await workspaces()).toBe(2);
+  });
+
+  it('keeps the limit for new demos', async () => {
+    const visitor = await Visitor.withDemo(app);
+    await visitor.addSample(bakery.sampleId);
+    await database
+      .collection('counters')
+      .updateMany({ _id: /^workspaces/ }, { $set: { count: 5 } });
+    const response = await visitor.startFresh();
+    expect(response.status).toBe(429);
+    // And the visitor still has the demo they had.
+    expect(cookieOf(response)).toBe('');
+    expect(await running(visitor)).toMatchObject({ isEmpty: false });
+  });
+
+  it('asks first while an offer is out, and leaves the link of the client alone', async () => {
+    const visitor = await Visitor.withDemo(app);
+    const { id, revision } = readPolicySchema.parse(
+      (await visitor.post('policies/prepared', {})).body,
+    );
+    const at = (rest: string) => `policies/${id}/reviews/northgale/${rest}`;
+    await visitor.put(`${at('endorsements/spoilage_50k')}?revision=${revision}`).expect(200);
+    await visitor.put(at('endorsements/property_deductible_1k')).expect(200);
+    const reason = { reason: 'The inventory stands above the floor.' };
+    const ready = await visitor.put(at('acceptances/water_backup'), reason).expect(200);
+    const sent = await visitor
+      .post(`policies/${id}/offer?revision=${(ready.body as { revision: number }).revision}`, {
+        carrierId: 'northgale',
+        startsOn: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+      })
+      .expect(201);
+    const asClient = (rest = '', by: object = {}) =>
+      request(app.getHttpServer())
+        .post(`/api/v1/client-offer${rest}`)
+        .set('Authorization', `Bearer ${(sent.body as { token: string }).token}`)
+        .send(by);
+
+    const refused = await visitor.startFresh();
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ error: { code: 'OFFER_WOULD_BE_LEFT' } });
+    expect(await running(visitor)).toMatchObject({ isEmpty: false });
+
+    const offerBefore = (await asClient().expect(200)).body as { fingerprint: string };
+    await visitor.startFresh({ leaveOffer: true }).expect(201);
+    await visitor.get(`policies/${id}`).expect(404);
+    const signature = {
+      name: 'June Park',
+      fingerprint: offerBefore.fingerprint,
+      acknowledged: ['water_backup'],
+      agreed: true,
+    };
+    const signed = await asClient('/signature', signature).expect(200);
+    expect(signed.body).toMatchObject({ state: 'signed' });
+  });
+
+  it('says when there is none, without starting one', async () => {
+    const visitor = new Visitor(app);
+    expect(await running(visitor)).toBeNull();
+    expect(await workspaces()).toBe(0);
+    await visitor.startFresh().expect(201);
+    expect(await running(visitor)).toMatchObject({ isEmpty: true });
   });
 });
 

@@ -7,6 +7,10 @@ import { useNavigate } from 'react-router';
 import { addPolicy, getSamples, messageOf } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
+import { useOneAtATime } from '../useOneAtATime';
+
+/** The sample that the README and the start page tell about. */
+const FIRST_SAMPLE = 'juniper-street-bakery';
 
 export function NewPolicyPage() {
   const navigate = useNavigate();
@@ -19,6 +23,8 @@ export function NewPolicyPage() {
       return navigate(`/policies/${policy.id}`);
     },
   });
+  const runOne = useOneAtATime();
+  const open = (source: string | File) => void runOne(() => add.mutateAsync(source));
   const picked = typeof add.variables === 'string' ? add.variables : undefined;
 
   return (
@@ -66,11 +72,12 @@ export function NewPolicyPage() {
                   </a>
                   <Button
                     id={`${id}-read`}
+                    type={id === FIRST_SAMPLE ? 'primary' : 'default'}
                     aria-labelledby={`${id}-read ${id}-name`}
                     loading={add.isPending && picked === id}
                     disabled={add.isPending && picked !== id}
                     onClick={() => {
-                      add.mutate(id);
+                      open(id);
                     }}
                   >
                     Read policy
@@ -93,9 +100,7 @@ export function NewPolicyPage() {
           busy={add.isPending}
           uploading={add.isPending && !picked}
           error={add.isError && !picked ? messageOf(add.error) : undefined}
-          onFile={(file) => {
-            add.mutate(file);
-          }}
+          onFile={open}
         />
       )}
       {/* Always on the page, because a screen reader announces only what changes inside it. */}

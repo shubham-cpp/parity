@@ -3,6 +3,7 @@ import { colors } from '@parity/ui/tokens';
 import { ConfigProvider } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { FreshDemo } from '../FreshDemo';
 
 const reasons: Record<OfferState, string> = {
   sent: 'An offer is out with the client, so nothing here can be changed. Take it back first.',
@@ -16,9 +17,12 @@ const reasons: Record<OfferState, string> = {
 export function LockedNote({ policyId, sent }: { policyId: string; sent: Sent }) {
   if (!sent) return null;
   return (
-    <p className="locked">
-      {reasons[sent.state]} <Link to={`/policies/${policyId}/offer`}>Go to the offer</Link>
-    </p>
+    <div className="locked">
+      <p>
+        {reasons[sent.state]} <Link to={`/policies/${policyId}/offer`}>Go to the offer</Link>
+      </p>
+      <FreshDemo className="text-button" isOfferOut={sent.state !== 'bound'} />
+    </div>
   );
 }
 

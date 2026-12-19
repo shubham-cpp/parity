@@ -17,7 +17,7 @@ import {
 import { catalogue, explanations } from '@parity/coverage';
 import { Types, type Connection } from 'mongoose';
 import request, { type Response, type Test } from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { Cases } from '../src/cases/cases.js';
 import { OFFER_FORMAT } from '../src/database/models.js';
@@ -26,6 +26,11 @@ import { startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
 
 const { answers, currentPremiumCents } = juniperStreetBakery;
+/** The day after today, by the calendar of UTC, which every place on earth accepts. */
+const inDays = (days: number) =>
+  new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const startsOn = inDays(1);
+const northgale = { carrierId: 'northgale', startsOn };
 const reason = 'Your inventory stands well above the floor, so a backup would damage little.';
 
 let mongod: TestMongod;
@@ -68,7 +73,7 @@ const post = async (rest: string, body: object = {}, by = visitor) =>
   by.post(path(`/offer${rest}?revision=${await revision(by)}`), body);
 
 async function send(): Promise<string> {
-  const response = await post('', { carrierId: 'northgale' });
+  const response = await post('', northgale);
   expect(response.status, JSON.stringify(response.body)).toBe(201);
   return sentViewSchema.parse(response.body).token;
 }
@@ -123,6 +128,7 @@ describe('sending', () => {
       premiumCents: 2_901_00,
       currentPremiumCents: 3_476_00,
       endorsements: [{ id: 'spoilage_50k' }, { id: 'property_deductible_1k' }],
+      startsOn,
     });
     expect(snapshot.breakdown.reduce((sum, { amountCents }) => sum + amountCents, 0)).toBe(
       2_901_00,
@@ -161,7 +167,7 @@ describe('sending', () => {
         .put(path(`/reviews/ferrowick/acceptances/${block.itemId}`), { reason })
         .expect(200);
     }
-    const response = await post('', { carrierId: 'ferrowick' });
+    const response = await post('', { carrierId: 'ferrowick', startsOn });
     const { snapshot } = sentViewSchema.parse(response.body).offer ?? {};
     const item = (id: string) => snapshot?.items.find(({ finding }) => finding.itemId === id);
     expect(item('medical_expenses')).toMatchObject({ currentFrom: 'agent', quoteFrom: 'carrier' });
@@ -171,27 +177,59 @@ describe('sending', () => {
     });
   });
 
-  it('is refused while something is open, without a quote or with an old page', async () => {
-    refused(await post('', { carrierId: 'ferrowick' }), 'NOT_READY');
-    const old = (await revision()) - 1;
-    refused(
-      await visitor.post(path(`/offer?revision=${old}`), { carrierId: 'northgale' }),
-      'CASE_CHANGED',
+  it('never says that the agent gave a value that the demo filled in', async () => {
+    const other = await Visitor.withDemo(app);
+    const { id } = readPolicySchema.parse((await other.post('policies/prepared', {})).body);
+    policyId = id;
+    visitor = other;
+    await other.get(path('')).expect(200);
+    await resolve();
+    const { snapshot } = await opened(await send());
+    expect(new Set(snapshot.items.map(({ currentFrom }) => currentFrom))).toEqual(
+      new Set(['policy']),
     );
+  });
+
+  it('takes a start from today up to 90 days ahead, wherever the agent is', async () => {
+    // Half an hour before noon in UTC it is still yesterday in some places, and tomorrow in others.
+    const now = new Date(`${inDays(0)}T11:30:00Z`);
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    try {
+      const seen = await revision();
+      const start = (day: unknown) =>
+        visitor.post(path(`/offer?revision=${seen}`), { carrierId: 'northgale', startsOn: day });
+      for (const day of [inDays(-2), inDays(92), inDays(400)]) {
+        refused(await start(day), 'START_NOT_POSSIBLE', 400);
+      }
+      for (const day of [undefined, null, '', '2027-02-30', '2027-3-11', '2027-03-11T00:00:00Z']) {
+        refused(await start(day), 'BAD_REQUEST', 400);
+      }
+      for (const day of [inDays(-1), inDays(1), inDays(91)]) {
+        const response = await post('', { carrierId: 'northgale', startsOn: day });
+        expect(sentViewSchema.parse(response.body).offer?.snapshot.startsOn).toBe(day);
+        await visitor.delete(path('/offer')).expect(200);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is refused while something is open, without a quote or with an old page', async () => {
+    refused(await post('', { carrierId: 'ferrowick', startsOn }), 'NOT_READY');
+    const old = (await revision()) - 1;
+    refused(await visitor.post(path(`/offer?revision=${old}`), northgale), 'CASE_CHANGED');
     await visitor.delete(at('/acceptances/water_backup')).expect(200);
-    refused(await post('', { carrierId: 'northgale' }), 'NOT_READY');
+    refused(await post('', northgale), 'NOT_READY');
     await visitor.patch(path('/submission'), { answers: { sells_alcohol: true } }).expect(200);
-    refused(await post('', { carrierId: 'northgale' }), 'NOT_READY');
-    expect((await post('', { carrierId: 'nobody' })).status).toBe(404);
+    refused(await post('', northgale), 'NOT_READY');
+    expect((await post('', { carrierId: 'nobody', startsOn })).status).toBe(404);
     expect(await stored()).not.toHaveProperty('offer');
   });
 
   it('gives one link when several requests arrive together', async () => {
     const seen = await revision();
     const replies = await Promise.all(
-      Array.from({ length: 5 }, () =>
-        visitor.post(path(`/offer?revision=${seen}`), { carrierId: 'northgale' }),
-      ),
+      Array.from({ length: 5 }, () => visitor.post(path(`/offer?revision=${seen}`), northgale)),
     );
     expect(replies.map(({ status }) => status).sort()).toEqual([201, 409, 409, 409, 409]);
   });
@@ -249,7 +287,7 @@ describe('the lock', () => {
         expect(response.body, name).toMatchObject({ error: { code } });
         expect(response.status).toBe(409);
       }
-      refused(await post('', { carrierId: 'northgale' }), code);
+      refused(await post('', northgale), code);
       expect(await stored()).toEqual(before);
     };
     await refuseAll('OFFER_IS_OUT');
@@ -275,6 +313,55 @@ describe('the lock', () => {
     for (const page of ['', '/submission', '/quotes', '/reviews/ferrowick', '/offer']) {
       expect((await visitor.get(path(page))).body, page).toMatchObject({ sent });
     }
+  });
+});
+
+describe('the first day of the new policy', () => {
+  const clock = (time: string) => {
+    vi.useFakeTimers({ now: new Date(time), toFake: ['Date'] });
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is signed for, and binds until that day is over everywhere on earth', async () => {
+    const day = inDays(0);
+    const response = await post('', { carrierId: 'northgale', startsOn: day });
+    const { token } = sentViewSchema.parse(response.body);
+    const offer = await opened(token);
+    expect(offer.snapshot.startsOn).toBe(day);
+    expect(fingerprint({ ...offer.snapshot, startsOn: inDays(1) })).not.toBe(offer.fingerprint);
+    await sign(token);
+    await database
+      .collection('policies')
+      .updateOne({ _id: idOf(policyId) }, { $set: { expiresAt: new Date(Date.now() + 1e9) } });
+    await database
+      .collection('workspaces')
+      .updateMany({}, { $set: { expiresAt: new Date(Date.now() + 1e9) } });
+
+    // It ends last at UTC-12, which is noon of the next day in UTC.
+    clock(`${inDays(1)}T12:00:01Z`);
+    expect((await offerNow()).blocks).toEqual(['start_passed']);
+    const late = await post('/binding');
+    refused(late, 'START_PASSED');
+    expect(late.text).toContain('Take the offer back');
+    expect((await stored())?.offer).not.toHaveProperty('bound');
+
+    vi.useRealTimers();
+    clock(`${inDays(1)}T11:59:00Z`);
+    expect((await offerNow()).blocks).toEqual([]);
+    expect((await post('/binding')).status).toBe(200);
+  });
+
+  it('leaves taking back as the way out', async () => {
+    const token = await send();
+    await sign(token);
+    await database
+      .collection('policies')
+      .updateOne({ _id: idOf(policyId) }, { $set: { 'offer.snapshot.startsOn': inDays(-3) } });
+    expect((await offerNow()).blocks).toContain('start_passed');
+    await visitor.delete(path('/offer')).expect(200);
+    await opened(await send());
   });
 });
 
@@ -405,7 +492,7 @@ describe('the link', () => {
       const response = await anyone[method](`/api/v1/${path(`/offer${rest}`)}?revision=0`)
         .set('Authorization', `Bearer ${token}`)
         .set('Cookie', cookies)
-        .send({ carrierId: 'northgale' });
+        .send(northgale);
       refused(response, 'SESSION_ENDED', 401);
     }
   });
@@ -542,7 +629,7 @@ describe('sending back', () => {
       expect(await returned(carrierId)).toEqual({ ...refusal, carrier: 'Northgale' });
     }
     // Nothing is to be answered while an offer is out.
-    expect((await post('', { carrierId: 'brindlemoor' })).status).toBe(201);
+    expect((await post('', { carrierId: 'brindlemoor', startsOn })).status).toBe(201);
     expect(await returned('northgale')).toBeNull();
     expect(await returned('brindlemoor')).toBeNull();
   });
@@ -557,7 +644,7 @@ describe('after a refusal', () => {
   }
   const change = (text: string) =>
     visitor.put(at('/acceptances/water_backup'), { reason: text }).expect(200);
-  const again = (message?: string) => post('', { carrierId: 'northgale', message });
+  const again = (message?: string) => post('', { ...northgale, message });
 
   it('does not send the same offer again', async () => {
     await refuse(await send());
@@ -628,7 +715,9 @@ describe('after a refusal', () => {
 
     // Brindlemoor covers it, so the same item is settled there.
     await visitor.delete(path('/offer')).expect(200);
-    const other = sentViewSchema.parse((await post('', { carrierId: 'brindlemoor' })).body);
+    const other = sentViewSchema.parse(
+      (await post('', { carrierId: 'brindlemoor', startsOn })).body,
+    );
     expect(other.offer?.snapshot.previous?.items).toMatchObject([
       { was: 'Not covered', now: '$25,000, the same as today' },
     ]);
@@ -694,7 +783,7 @@ describe('an offer that another release stored in another format', () => {
   it('has another number whenever the shape of a snapshot changes', () => {
     const shape = createHash('sha256').update(JSON.stringify(z.toJSONSchema(snapshotSchema)));
     // If this fails, raise `OFFER_FORMAT`, and put both new values here.
-    expect([OFFER_FORMAT, shape.digest('hex').slice(0, 12)]).toEqual([1, '2219cac2c345']);
+    expect([OFFER_FORMAT, shape.digest('hex').slice(0, 12)]).toEqual([2, 'bdb3fc5d266d']);
   });
 });
 
@@ -706,7 +795,9 @@ describe('what the client reads', () => {
       `the ${snapshot.answers.length} answers about my business are correct`,
     );
     await visitor.delete(path('/offer')).expect(200);
-    const other = sentViewSchema.parse((await post('', { carrierId: 'brindlemoor' })).body);
+    const other = sentViewSchema.parse(
+      (await post('', { carrierId: 'brindlemoor', startsOn })).body,
+    );
     expect(other.offer?.snapshot.statement).not.toMatch(/accept|check/);
     expect(other.offer?.snapshot.statement).toContain('answers about my business are correct');
   });
@@ -888,6 +979,7 @@ describe('binding', () => {
     ['the explanation that was shown', { 'offer.snapshot.items.0.words.explanation': 'Nothing.' }],
     ['the sentence that was agreed to', { 'offer.snapshot.statement': 'I agree.' }],
     ['what was said about the last offer', { 'offer.snapshot.message': 'Sign here.' }],
+    ['the first day that was shown', { 'offer.snapshot.startsOn': inDays(5) }],
     ['the price that was shown', { 'offer.snapshot.premiumCents': 1_00 }],
     ['what the client checked', { 'offer.signature.acknowledged': [] }],
     ['the name', { 'offer.signature.name': '' }],

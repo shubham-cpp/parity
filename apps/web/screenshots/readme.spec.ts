@@ -26,15 +26,14 @@ test('the pictures in the README', async ({ page, browser }) => {
 
   await page.goto('/');
   await button(page, /^Skip ahead/).click();
-  await button(page, 'Use example answers').click();
-  await button(page, 'See the quotes').click();
-  await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
-  await expect(button(page, 'Add: Spoilage increased to $50,000')).toBeVisible();
   // The README names these.
-  for (const text of ['$900 less than today', '$50,000', '$10,000', '$25,000']) {
-    await expect(page.getByText(text).first()).toBeVisible();
+  const northgale = page.getByRole('listitem').filter({ hasText: 'Open Northgale’s quote' });
+  for (const text of ['$900 less than today', '$50,000', '$10,000', 'Water backup']) {
+    await expect(northgale).toContainText(text);
   }
-  await save(page, 'quote');
+  await scrollTo(page, '3 quotes beside today’s policy');
+  await save(page, 'quotes');
+  await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
 
   await button(page, 'Add: Spoilage increased to $50,000').click();
   await button(page, 'Ask the client to accept this: Water backup').click();

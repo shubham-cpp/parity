@@ -11,6 +11,7 @@ import {
   resultTone,
   unchangedText,
 } from '../wording';
+import { useOneAtATime } from '../useOneAtATime';
 import { openOffer, refuseOffer, signOffer } from './client-offer';
 import type { LostAnswer } from './Lost';
 import { Previous } from './Previous';
@@ -53,7 +54,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
   const [isChecked, setIsChecked] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState('');
-  const isBusy = useRef(false);
+  const runOne = useOneAtATime();
 
   const idsOf = (choice: Choice | undefined) =>
     asked.map(({ finding }) => finding.itemId).filter((itemId) => choices[itemId] === choice);
@@ -69,8 +70,6 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
     isSame: (now: ClientOffer) => boolean,
     lost: LostAnswer,
   ) {
-    if (isBusy.current) return; // a second tap
-    isBusy.current = true;
     setIsSending(true);
     setError('');
     try {
@@ -87,7 +86,6 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
         );
       }
     }
-    isBusy.current = false;
     setIsSending(false);
   }
 
@@ -117,11 +115,13 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
     }
     const acknowledged = idsOf('accept');
     const signer = name.trim();
-    void answer(
-      () => signOffer(token, { name, fingerprint, acknowledged, agreed: true }),
-      ({ signature }) =>
-        signature?.name === signer && isSameSet(signature.acknowledged, acknowledged),
-      { kind: 'signature', name: signer },
+    void runOne(() =>
+      answer(
+        () => signOffer(token, { name, fingerprint, acknowledged, agreed: true }),
+        ({ signature }) =>
+          signature?.name === signer && isSameSet(signature.acknowledged, acknowledged),
+        { kind: 'signature', name: signer },
+      ),
     );
   }
 
@@ -133,10 +133,12 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
       return;
     }
     const written = note.trim() || null;
-    void answer(
-      () => refuseOffer(token, { items: kept, note: written }),
-      ({ sentBack }) => sentBack?.note === written && isSameSet(sentBack.items, kept),
-      { kind: 'refusal', labels: keptLabels, note: written },
+    void runOne(() =>
+      answer(
+        () => refuseOffer(token, { items: kept, note: written }),
+        ({ sentBack }) => sentBack?.note === written && isSameSet(sentBack.items, kept),
+        { kind: 'refusal', labels: keptLabels, note: written },
+      ),
     );
   }
 
@@ -355,11 +357,14 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
               type="button"
               className="button"
               onClick={() => {
-                if (isBusy.current) return;
-                setWantsToSendBack(true);
-                setIsChecked(false);
-                setError('');
-                focusSoon('answer');
+                // Not while a signature is on its way.
+                void runOne(() => {
+                  setWantsToSendBack(true);
+                  setIsChecked(false);
+                  setError('');
+                  focusSoon('answer');
+                  return Promise.resolve();
+                });
               }}
             >
               Send it back instead
@@ -415,7 +420,7 @@ function Summary({ offer: { snapshot }, asked }: { offer: ClientOffer; asked: Of
         Read what changes, then sign it or send it back.
       </p>
       <p className="offer-start">
-        <strong>When does the new policy start?</strong> {startText}
+        <strong>When does the new policy start?</strong> {startText(snapshot.startsOn, false)}
       </p>
       <dl className="offer-prices">
         {currentPremiumCents !== null && (

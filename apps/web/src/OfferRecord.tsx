@@ -1,7 +1,7 @@
 import './offer-record.css';
 import type { Offer } from '@parity/contracts';
 import { dollars, itemIds } from '@parity/coverage';
-import { dateTime } from './wording';
+import { dateTime, dayText } from './wording';
 
 interface Props {
   snapshot: Offer['snapshot'];
@@ -11,8 +11,8 @@ interface Props {
 
 /** What was signed, and the policy that came of it. The agent and the client see and print the same. */
 export function OfferRecord({ snapshot, signature, bound }: Props) {
-  const { business, carrier, premiumCents, items, endorsements, answers, statement, message } =
-    snapshot;
+  const { business, carrier, premiumCents, startsOn, items, endorsements, answers } = snapshot;
+  const { statement, message } = snapshot;
   const accepted = items.filter(({ acceptedBecause }) => acceptedBecause !== null);
   // A list to look things up in, so it has the order of a policy and not that of the offer.
   const rest = items
@@ -45,7 +45,7 @@ export function OfferRecord({ snapshot, signature, bound }: Props) {
         </div>
         <div>
           <dt>Starts</dt>
-          <dd>On the day that the agent confirms</dd>
+          <dd>{dayText(startsOn)}</dd>
         </div>
         {bound && (
           <div>

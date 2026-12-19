@@ -4,6 +4,11 @@
   "globalPassThroughEnv": ["PLAYWRIGHT_*", "E2E_PORT", "MONGODB_URI", "PORT", "API_ORIGIN"],
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "@parity/web#build": {
+      "dependsOn": ["^build"],
+      "env": ["SOURCE_URL"],
+      "outputs": ["dist/**"]
+    },
     "lint": { "dependsOn": ["^build"] },
     "typecheck": { "dependsOn": ["^build"] },
     "test": { "dependsOn": ["^build"] },

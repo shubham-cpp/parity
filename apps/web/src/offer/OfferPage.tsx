@@ -3,6 +3,7 @@ import type { ClientOffer } from '@parity/contracts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { dateTime } from '../wording';
 import { isUnanswered, messageOf } from '../request';
+import { useOneAtATime } from '../useOneAtATime';
 import { Answered } from './Answered';
 import { openOffer } from './client-offer';
 import type { LostAnswer } from './Lost';
@@ -37,12 +38,13 @@ export function OfferPage({ token }: { token: string }) {
     moved.current = true;
     setPage(next);
   };
-  const reload = async () => {
-    if (isLoading) return;
-    setIsLoading(true);
-    show(await load());
-    setIsLoading(false);
-  };
+  const runOne = useOneAtATime();
+  const reload = () =>
+    void runOne(async () => {
+      setIsLoading(true);
+      show(await load());
+      setIsLoading(false);
+    });
   useEffect(() => {
     if (page.name !== 'answered') return;
     const { state, expiresAt } = page.offer;
@@ -71,7 +73,7 @@ export function OfferPage({ token }: { token: string }) {
         error={page.error}
         wasSigned={wasSigned(token)}
         isLoading={isLoading}
-        onRetry={() => void reload()}
+        onRetry={reload}
       />
     );
   }
@@ -91,7 +93,7 @@ export function OfferPage({ token }: { token: string }) {
           }}
         />
       ) : (
-        <Answered offer={offer} lost={lost} isLoading={isLoading} onReload={() => void reload()} />
+        <Answered offer={offer} lost={lost} isLoading={isLoading} onReload={reload} />
       )}
       <p className="offer-demo">
         This is a demo. The offer and your answer are deleted on{' '}

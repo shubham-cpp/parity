@@ -2,9 +2,10 @@ import type { FormQuestion, SubmissionView } from '@parity/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useState } from 'react';
-import { Link, useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router';
+import { useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router';
 import { getSubmission, saveSubmission, sessionEnded } from '../api';
 import { PageTitle } from '../PageTitle';
+import { useOneAtATime } from '../useOneAtATime';
 import { DraftSaver, type SaveState } from './drafts';
 import { ExampleAnswers } from './ExampleAnswers';
 import {
@@ -20,6 +21,7 @@ import {
 } from './form-state';
 import { Lockable, LockedNote } from './Locked';
 import { OneForm } from './OneForm';
+import { PreparedNote } from './PreparedNote';
 import { isBlank, isInvalid, QuestionField, toAnswer, toEntry, type Entry } from './QuestionField';
 import { HeldAnswers, NotSaved } from './SaveProblems';
 import { Steps } from './Steps';
@@ -53,6 +55,7 @@ export function QuestionForm({
   const [save, setSave] = useState<SaveState>({ name: 'saved' });
   const [showMissing, setShowMissing] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const runOne = useOneAtATime();
 
   const [saver] = useState(
     () =>
@@ -220,13 +223,7 @@ export function QuestionForm({
           Answer for the business. Your answers are saved as you go, and each carrier gets only the
           ones it asks for.
         </p>
-        {view.prepared && (
-          <p className="prepared">
-            <strong>Prepared example.</strong> The values of the current policy were confirmed for
-            this demo, so that you can start here.{' '}
-            <Link to={`/policies/${policyId}`}>See the values</Link>
-          </p>
-        )}
+        <PreparedNote policyId={policyId} prepared={view.prepared} isAnswers />
         <LockedNote policyId={policyId} sent={view.sent} />
       </header>
 
@@ -320,10 +317,17 @@ export function QuestionForm({
                   <strong>{plural(missing.length, 'question')} without an answer.</strong> A carrier
                   that needs one cannot give a quote yet. The others can.
                 </p>
-                <Button onClick={() => void seeQuotes(true)}>See the quotes without them</Button>
+                <Button onClick={() => void runOne(() => seeQuotes(true))}>
+                  See the quotes without them
+                </Button>
               </div>
             )}
-            <Button type="primary" size="large" loading={leaving} onClick={() => void seeQuotes()}>
+            <Button
+              type="primary"
+              size="large"
+              loading={leaving}
+              onClick={() => void runOne(() => seeQuotes())}
+            >
               See the quotes
             </Button>
           </section>

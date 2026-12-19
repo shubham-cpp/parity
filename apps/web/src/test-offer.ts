@@ -69,6 +69,7 @@ export const snapshot: Snapshot = {
   business: 'Juniper Street Bakery',
   carrier: { id: 'northgale', name: 'Northgale' },
   premiumCents: 290_100,
+  startsOn: '2027-01-15',
   currentPremiumCents: 347_600,
   breakdown: [{ label: 'Base price', amountCents: 290_100 }],
   endorsements: [],
@@ -128,6 +129,7 @@ export function offerView(changes: Partial<Offer> = {}, revision = 20): OfferVie
     revision,
     currentPremiumCents: snapshot.currentPremiumCents,
     sent: { carrierId: 'northgale', state: offer.state },
+    prepared: { values: false, answers: false },
     offer,
   };
 }

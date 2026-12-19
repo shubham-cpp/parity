@@ -407,15 +407,16 @@ it('says the same about a withdrawn link when there were too many wrong ones', a
 
 it('says when the new policy starts, and not to cancel the old one', async () => {
   const bound = { policyNumber: 'DEMO-12345678', at: '2026-12-19T14:00:00.000Z' };
-  for (const offer of [
-    clientOffer(),
-    clientOffer(signedByClient),
-    clientOffer({ ...signedByClient, state: 'bound', bound }),
-  ]) {
+  const before =
+    /starts on January 15, 2027.*Do not cancel your current policy before the new one is/;
+  const after = /starts on January 15, 2027.*do not cancel it for an earlier day/;
+  for (const [offer, text] of [
+    [clientOffer(), before],
+    [clientOffer(signedByClient), before],
+    [clientOffer({ ...signedByClient, state: 'bound', bound }), after],
+  ] as const) {
     await open(offer);
-    screen.getByText(
-      /Your agent will confirm the day it starts. Do not cancel your current policy/,
-    );
+    screen.getByText(text);
     cleanup();
   }
 });

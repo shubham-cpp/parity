@@ -2,7 +2,13 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Carrier } from '@parity/carriers';
-import type { Offer, OfferView, SendRequest, SentView } from '@parity/contracts';
+import {
+  startDays,
+  type Offer,
+  type OfferView,
+  type SendRequest,
+  type SentView,
+} from '@parity/contracts';
 import { canBind } from '@parity/coverage';
 import type { Model } from 'mongoose';
 import { caseChanged, Cases, locked, ownedBy, refOf } from '../cases/cases.js';
@@ -47,14 +53,24 @@ export class OffersService {
   }
 
   /** Stores what the client will see, and returns the secret of the link this one time. */
-  async send(shown: Shown, { carrierId, message }: SendRequest): Promise<SentView> {
+  async send(shown: Shown, request: SendRequest): Promise<SentView> {
+    const { carrierId, startsOn, message } = request;
     const { workspace, policyId, revision } = shown;
     const carrier = carrierIn(this.carriers, carrierId);
     const policy = await this.cases.find(workspace, policyId);
     if (policy.offer) throw locked(policy.offer);
     if (policy.revision !== revision) throw caseChanged();
+    const { first, last } = startDays();
+    if (startsOn < first || startsOn > last) {
+      throw new ApiException(
+        400,
+        'START_NOT_POSSIBLE',
+        'The new policy can start today or up to 90 days from now. Choose another day.',
+      );
+    }
     const client = this.cases.clientOf(policy);
     const now = describeNow(policy, client, carrier, {
+      startsOn,
       sentAt: new Date().toISOString(),
       message,
       previous: null,
@@ -160,6 +176,7 @@ export class OffersService {
     const carrier = this.carriers.find(({ id }) => id === snapshot.carrier.id);
     const now = carrier && this.tryDescribe(policy, carrier, snapshot);
     const blocks: Offer['blocks'] = [];
+    if (snapshot.startsOn < startDays().first) blocks.push('start_passed');
     if (!signature) blocks.push('not_signed');
     if (!now || now.review.fingerprint !== fingerprint(snapshot)) blocks.push('quote_changed');
     else if (signature && !canBind({ ...now.review, signature }).allowed) {
@@ -226,6 +243,8 @@ function isRefused(refusals: Refusal[], content: string, message: string | null)
 
 const blockMessages: Record<Offer['blocks'][number], string> = {
   not_signed: 'The client has not signed this yet.',
+  start_passed:
+    'The day on which the new policy starts is over, so it cannot be bound. Take the offer back and send it again with a later day.',
   quote_changed:
     'The quote is no longer the one that was sent, so it cannot be bound. Take the offer back, check the quote and send it again.',
 };

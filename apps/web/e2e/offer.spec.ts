@@ -86,6 +86,8 @@ test('the bakery goes from a ready review to a bound policy, on two devices', as
   await expect(page.getByText('The client has not signed yet.')).toBeVisible();
   await expect(button(page, /bind/i)).toHaveCount(0);
   await widths(page);
+  const day = await page.getByText(/starting on/).textContent();
+  const starts = /starting on (\w+ \d+, \d{4})/.exec(day ?? '')?.[1] ?? 'missing';
 
   const client = await phone(browser);
   const asked: string[] = [];
@@ -93,6 +95,7 @@ test('the bakery goes from a ready review to a bound policy, on two devices', as
   await client.goto(link);
   await expect(title(client)).toHaveText('You would pay $575 less a year and give up 1 thing');
   await expect(client.getByText('$2,901 a year').first()).toBeVisible();
+  await expect(client.getByText(`It starts on ${starts}`)).toBeVisible();
   const water = card(client, 'Water backup');
   await expect(water).toContainText('Today$25,000New policyNot covered');
   await expect(water).toContainText(
@@ -151,6 +154,7 @@ test('the bakery goes from a ready review to a bound policy, on two devices', as
   await expect(record).toContainText('Before: $25,000. Now: Not covered.');
   await expect(record).toContainText('Spoilage increased to $50,000');
   await expect(record).toContainText('Maria Lopez');
+  await expect(record).toContainText(`Starts${starts}`);
   await expect(button(page, 'Take the offer back')).toHaveCount(0);
   await widths(page);
   await checkPrint(page);
@@ -168,6 +172,52 @@ test('the bakery goes from a ready review to a bound policy, on two devices', as
   expect(asked.length).toBeGreaterThan(5);
   expect(asked.filter((url) => url.includes(secret))).toEqual([]);
   expect(asked.filter((url) => !url.startsWith(new URL(link).origin))).toEqual([]);
+
+  // The same bakery can be run again at once, and the client keeps what they signed.
+  await button(page, 'Start a fresh demo').click();
+  await widths(page);
+  await button(page, 'Start fresh').click();
+  await button(page, 'Read policy Juniper Street Bakery').click();
+  await expect(page.getByText('0 of 18 values confirmed')).toBeVisible();
+  await client.goto('about:blank');
+  await client.goto(link);
+  await expect(client.getByText(number ?? '')).toBeVisible();
+});
+
+test('the agent chooses the first day, and is asked before they leave an offer behind', async ({
+  page,
+  browser,
+}) => {
+  const policy = await readyReview(page);
+  const field = page.getByLabel('New policy starts');
+  const [first, last] = [await field.getAttribute('min'), await field.getAttribute('max')];
+  await field.fill('2020-01-01');
+  await button(page, 'Send to the client').click();
+  await expect(page.getByText(/^Choose a day from/)).toBeVisible();
+  await expect(field).toBeFocused();
+  await widths(page);
+  expect(Date.parse(last ?? '') - Date.parse(first ?? '')).toBe(90 * 24 * 60 * 60 * 1000);
+  await field.fill(last ?? '');
+  const link = await send(page);
+
+  await page.goto(`${policy}/quotes`);
+  await button(page, 'Start a fresh demo').click();
+  await expect(page.getByRole('group', { name: /An offer is still out/ })).toBeFocused();
+  await widths(page);
+  await button(page, 'Keep this demo').click();
+  await expect(button(page, 'Start a fresh demo')).toBeFocused();
+  await button(page, 'Start a fresh demo').click();
+  await button(page, 'Leave the offer and start fresh').click();
+  await expect(title(page)).toHaveText('Choose a policy to read');
+
+  // The link still works, and the offer can be signed.
+  const client = await phone(browser);
+  await client.goto(link);
+  await client.getByRole('radio', { name: 'I accept this' }).check();
+  await client.getByRole('textbox', { name: 'Your full name' }).fill('Maria Lopez');
+  await client.getByRole('checkbox').check();
+  await client.getByRole('button', { name: 'Sign', exact: true }).click();
+  await expect(title(client)).toHaveText('You signed');
 });
 
 test('the client sends it back, the agent changes it, and only the new link can be signed', async ({

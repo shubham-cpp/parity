@@ -49,6 +49,11 @@ export const dateTime = new Intl.DateTimeFormat('en-US', {
   timeZoneName: 'short',
 });
 
+const dayFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+
+/** A day on the calendar, "2027-03-01", as "March 1, 2027". It is the same day in every time zone. */
+export const dayText = (day: string) => dayFormat.format(new Date(day));
+
 export const isWorse = (result: Result) => result === 'lost' || result === 'reduced';
 
 /** The price of an offer, said to the client. */

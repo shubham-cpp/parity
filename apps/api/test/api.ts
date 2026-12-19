@@ -54,6 +54,8 @@ export class Visitor {
   }
 
   startDemo = () => this.send('post', 'demo').on('response', this.keepCookie);
+  startFresh = (body: object = {}) =>
+    this.send('post', 'demo/fresh').send(body).on('response', this.keepCookie);
   get = (path: string) => this.send('get', path);
   post = (path: string, body: object) => this.send('post', path).send(body);
   patch = (path: string, body: object) => this.send('patch', path).send(body);

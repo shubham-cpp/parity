@@ -15,7 +15,10 @@ import {
 import { ApiException } from '../http/api.exception.js';
 
 /** What an agent changes, and what is locked while an offer is out. All of it is in one document, so that one update can check all of it. */
-type Contents = Pick<StoredPolicy, 'confirmed' | 'answers' | 'currentPremiumCents' | 'reviews'>;
+type Contents = Pick<
+  StoredPolicy,
+  'confirmed' | 'answers' | 'currentPremiumCents' | 'preparedAnswers' | 'reviews'
+>;
 
 /**
  * A case is one client's policy, the answers about them and the decisions about each quote. It is one
@@ -39,6 +42,16 @@ export class Cases {
     return policy;
   }
 
+  async isEmpty(workspace: Workspace): Promise<boolean> {
+    return (await this.policies.exists({ workspaceId: workspace._id })) === null;
+  }
+
+  /** Whether a client has an offer that is not bound yet. */
+  async hasOfferOut(workspace: Workspace): Promise<boolean> {
+    const out = { offer: { $exists: true }, 'offer.bound': { $exists: false } };
+    return (await this.policies.exists({ workspaceId: workspace._id, ...out })) !== null;
+  }
+
   /**
    * Changes a case that is still at `revision`, the one that the page showed. `change` gets the case
    * as it is, returns what is new, and throws when that is not allowed. Nothing changes while an offer
@@ -53,7 +66,10 @@ export class Cases {
     const policy = await this.find(workspace, id);
     if (policy.offer) throw locked(policy.offer);
     if (policy.revision !== revision) throw caseChanged();
-    const { confirmed, answers, currentPremiumCents, reviews } = { ...policy, ...change(policy) };
+    const { confirmed, answers, currentPremiumCents, preparedAnswers, reviews } = {
+      ...policy,
+      ...change(policy),
+    };
     const next = { confirmed, answers, currentPremiumCents };
     const client = this.tryClientOf(next);
     const stored = await this.policies
@@ -63,6 +79,7 @@ export class Cases {
         {
           $set: {
             ...next,
+            ...(preparedAnswers && { preparedAnswers }),
             reviews: client ? settle(this.carriers, client, reviews) : reviews,
             revision: revision + 1,
           },
@@ -86,7 +103,9 @@ export class Cases {
     );
   }
 
-  private tryClientOf(policy: Omit<Contents, 'reviews'>): Client | null {
+  private tryClientOf(
+    policy: Pick<Contents, 'confirmed' | 'answers' | 'currentPremiumCents'>,
+  ): Client | null {
     const { answers, currentPremiumCents } = policy;
     const current = confirmedPolicy(policy);
     return current && { current, form: merge(this.carriers, answers), currentPremiumCents };
@@ -149,7 +168,7 @@ export const refOf = (
   policy: StoredPolicy,
 ): Pick<
   SubmissionView,
-  'policyId' | 'revision' | 'title' | 'expiresAt' | 'sent' | 'currentPremiumCents'
+  'policyId' | 'revision' | 'title' | 'expiresAt' | 'sent' | 'currentPremiumCents' | 'prepared'
 > => ({
   policyId: policy._id.toString(),
   revision: policy.revision,
@@ -157,4 +176,8 @@ export const refOf = (
   expiresAt: policy.expiresAt.toISOString(),
   sent: sentOf(policy),
   currentPremiumCents: policy.currentPremiumCents,
+  prepared: {
+    values: Object.values(policy.confirmed).some(({ how }) => how === 'prepared'),
+    answers: (policy.preparedAnswers ?? []).length > 0,
+  },
 });

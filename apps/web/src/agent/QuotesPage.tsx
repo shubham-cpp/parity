@@ -10,6 +10,7 @@ import { CoverStrip } from './CoverStrip';
 import { LoadProblem } from './LoadProblem';
 import { LockedNote } from './Locked';
 import { NoQuote } from './NoQuote';
+import { PreparedNote } from './PreparedNote';
 import { alwaysFresh } from './queries';
 import { Steps } from './Steps';
 import {
@@ -38,7 +39,7 @@ export function QuotesPage() {
 }
 
 function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
-  const { policyId, title, sent, currentPremiumCents, quotes } = view;
+  const { policyId, title, sent, prepared, currentPremiumCents, quotes } = view;
   const quoted = quotes.filter(({ result }) => result.status === 'quoted').length;
   const isWaiting = quotes.some(({ result }) => result.status === 'incomplete');
   return (
@@ -67,8 +68,10 @@ function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
               The client pays <strong>{dollars(currentPremiumCents)}</strong> a year today.
             </>
           )}{' '}
-          Carriers are listed by name. Open a quote to see every difference and deal with it.
+          Carriers are listed in alphabetical order, not by price. Open a quote to see every
+          difference and deal with it.
         </p>
+        <PreparedNote policyId={policyId} prepared={prepared} />
         <LockedNote policyId={policyId} sent={sent} />
       </header>
       <ul className="quotes">

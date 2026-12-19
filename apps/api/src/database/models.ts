@@ -42,6 +42,11 @@ export interface StoredPolicy {
   /** The agent's answers about the client, by question. */
   answers: Record<string, boolean | number | string>;
   currentPremiumCents: number | null;
+  /**
+   * What the prepared example filled in and the agent did not change since: ids of questions, and
+   * `currentPremiumCents`. Missing without it.
+   */
+  preparedAnswers?: string[];
   /** By carrier id. A carrier that nothing was decided about is missing. */
   reviews: Record<string, Decisions>;
   /** What is out with the client. While it is there, nothing above can change. */
@@ -58,7 +63,7 @@ export interface StoredPolicy {
  * longer be read, signed or bound as it is stored. Such an offer is then `isOutdated`. Nothing is
  * converted, because the client answers exactly what they were shown.
  */
-export const OFFER_FORMAT = 1;
+export const OFFER_FORMAT = 2;
 
 /** Whether another release stored this in a format of its own. Its snapshot must not be read then. */
 export const isOutdated = ({ format }: StoredOffer) => format !== OFFER_FORMAT;
@@ -138,6 +143,7 @@ export const models = MongooseModule.forFeature([
         confirmed: { type: Mixed, required },
         answers: { type: Mixed, required },
         currentPremiumCents: { type: Number, default: null },
+        preparedAnswers: { type: [String], default: undefined },
         reviews: { type: Mixed, required },
         offer: Mixed,
         refusals: Mixed,

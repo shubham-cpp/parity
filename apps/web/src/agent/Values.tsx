@@ -2,7 +2,7 @@ import type { ReadPolicy, Source } from '@parity/contracts';
 import { itemIds, type ItemId, type Value } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import { ItemRow } from './ItemRow';
 import { hasCoverage } from './wording';
@@ -36,6 +36,7 @@ export function Values({
   const nothingFound = itemIds.every((itemId) => items[itemId].failure === 'not_found');
   const isPrepared = itemIds.some((itemId) => items[itemId].confirmed?.how === 'prepared');
   const [byHand, setByHand] = useState(false);
+  const isMeant = useIsMeant(openId);
 
   if (nothingFound && left === itemIds.length && !byHand) {
     return (
@@ -79,9 +80,10 @@ export function Values({
             </h2>
             <p>
               {isPrepared
-                ? 'You skipped this step, so the demo confirmed the values for you. You can still check or change each one.'
-                : 'Only these confirmed values count as the current policy. You can still change them.'}{' '}
-              Next, answer one form for all carriers.
+                ? 'You skipped this step, so the demo confirmed the values for you.'
+                : 'Only these confirmed values count as the current policy.'}{' '}
+              {policy.sent === null && 'You can still change each one.'} Next, answer one form for
+              all carriers.
             </p>
             <p>
               <Link to={`/policies/${policy.id}/questions`} className="cta">
@@ -118,13 +120,41 @@ export function Values({
             }}
             onShowInText={props.onShowInText}
             onConfirm={(value) => {
-              props.onConfirm(itemId, value);
+              if (isMeant(itemId)) props.onConfirm(itemId, value);
             }}
           />
         ))}
       </ul>
     </>
   );
+}
+
+/** The second press of a double click or a double Enter comes sooner than this. */
+const DOUBLE_PRESS_MS = 400;
+/** Nobody can see a new item and react to it sooner than this. */
+const UNSEEN_MS = 200;
+
+/**
+ * Whether a press is for the item that is open now. The next item opens under the same finger, so the
+ * rest of a double press, or an impatient one while saving takes long, would confirm that one unseen.
+ */
+function useIsMeant(openId: ItemId | null) {
+  const last = useRef<{ itemId: ItemId; at: number }>(null);
+  const openedAt = useRef(0);
+  useEffect(() => {
+    openedAt.current = performance.now();
+  }, [openId]);
+  return (itemId: ItemId) => {
+    const now = performance.now();
+    const { current } = last;
+    // After a failed save, the same item can be confirmed again at once.
+    const isNext = current !== null && current.itemId !== itemId;
+    if (isNext && (now - current.at < DOUBLE_PRESS_MS || now - openedAt.current < UNSEEN_MS)) {
+      return false;
+    }
+    last.current = { itemId, at: now };
+    return true;
+  };
 }
 
 /** A key that is held down repeats itself, and would confirm one item after the other. */

@@ -12,6 +12,8 @@ export const policyRefSchema = z.strictObject({
   sent: sentSchema,
   /** What the client pays now for a year. Null when the agent has not said. */
   currentPremiumCents: yearlyPriceSchema.nullable(),
+  /** What the prepared example still has from the demo itself, and not from the agent. */
+  prepared: z.strictObject({ values: z.boolean(), answers: z.boolean() }),
 });
 
 export const carrierNameSchema = z.strictObject({ id: z.string(), name: z.string() });
@@ -40,8 +42,6 @@ export type FormQuestion = z.infer<typeof questionSchema>;
 /** `GET /policies/:id/submission` */
 export const submissionViewSchema = policyRefSchema.extend({
   carriers: z.array(carrierNameSchema),
-  /** Whether the demo confirmed values of the current policy itself, and no agent did. */
-  prepared: z.boolean(),
   /** What to ask now. It changes with the answers. */
   questions: z.array(questionSchema),
   /** Every stored answer, also those to questions that are not asked now. */

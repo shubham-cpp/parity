@@ -7,6 +7,8 @@ export const colors = {
   paper: '#f3f7f6',
   surface: '#ffffff',
   line: '#c5d2d0',
+  /** The edge of a control, which needs 3:1 against the paper and the surface. */
+  control: '#728583',
   accent: '#0a5a60',
   good: '#1b6a43',
   bad: '#9e3a1a',
@@ -27,7 +29,7 @@ export const antTheme: ThemeConfig = {
     colorTextSecondary: colors.muted,
     colorBgLayout: colors.paper,
     colorBgContainer: colors.surface,
-    colorBorder: colors.line,
+    colorBorder: colors.control,
     fontFamily,
     fontSize: 16,
     borderRadius: 3,

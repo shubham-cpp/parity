@@ -8,3 +8,4 @@ export * from './offer.js';
 export * from './policy.js';
 export * from './review.js';
 export * from './submission.js';
+export * from './start-day.js';

@@ -72,7 +72,7 @@ export function Answered({ offer, lost, isLoading, onReload }: Props) {
           your agent before that.
         </p>
       )}
-      <p>{startText}</p>
+      <p>{startText(snapshot.startsOn, bound !== null)}</p>
       {!bound && (
         <button type="button" className="button" aria-disabled={isLoading} onClick={onReload}>
           {isLoading ? 'Checking…' : 'Check if it is complete'}

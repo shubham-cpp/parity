@@ -7,19 +7,12 @@ import type { ItemProps } from './ItemRow';
 import { surroundingsOf } from './surroundings';
 import { describe, failureText } from './wording';
 
-/** A second press this soon after an item appeared belongs to the item before it. */
-const TOO_SOON_MS = 400;
-
 /** The value of one item with its source, and what the agent can do with it. */
 export function ItemPanel(props: ItemProps) {
   const { itemId, item, pages, hasCoverage, saving, error, wasSaved } = props;
   const { onShowInText, onConfirm } = props;
   const { value, failure, claimed, source, mentions, confirmed } = item;
   const [correcting, setCorrecting] = useState(false);
-  const shownAt = useRef(Infinity);
-  useEffect(() => {
-    shownAt.current = performance.now();
-  }, []);
 
   // Enter can only accept a value that stands in the policy. To call something unknown or not covered,
   // the agent has to choose that, because a wrong "Not covered" would hide a loss.
@@ -90,7 +83,7 @@ export function ItemPanel(props: ItemProps) {
                 loading={saving}
                 onFocus={showWholeItem}
                 onClick={() => {
-                  if (performance.now() - shownAt.current > TOO_SOON_MS) onConfirm(value);
+                  onConfirm(value);
                 }}
               >
                 Confirm {describe(itemId, value)}
@@ -102,7 +95,7 @@ export function ItemPanel(props: ItemProps) {
                 setCorrecting(true);
               }}
             >
-              {confirmed ? 'Change' : 'Correct'}
+              Change
             </Button>
             {error && (
               <p className="field-error" role="alert">

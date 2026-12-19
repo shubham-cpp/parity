@@ -20,7 +20,7 @@ function statementOf({ items, answers }: Pick<Snapshot, 'items' | 'answers'>): s
 }
 
 /** The parts of a snapshot that are not worked out from the case as it is now. */
-type Sent = Pick<Snapshot, 'sentAt' | 'message' | 'previous'>;
+type Sent = Pick<Snapshot, 'startsOn' | 'sentAt' | 'message' | 'previous'>;
 
 /**
  * What the stored case says now: as the client would see it, and as `canBind` checks it. Sending
@@ -51,7 +51,7 @@ export function describeNow(
     };
   });
   const answers = answersOf(client.form);
-  const { sentAt, message, previous } = sent;
+  const { startsOn, sentAt, message, previous } = sent;
   const snapshot: Snapshot = {
     policyId: policy._id.toString(),
     policySha256: policy.sha256,
@@ -59,6 +59,7 @@ export function describeNow(
     carrier: { id: carrier.id, name: carrier.name },
     premiumCents,
     currentPremiumCents: client.currentPremiumCents,
+    startsOn,
     breakdown: breakdown.map(({ label, amountCents }) => ({ label, amountCents })),
     endorsements: endorsements.map(({ id, label, priceCents }) => ({ id, label, priceCents })),
     items,
