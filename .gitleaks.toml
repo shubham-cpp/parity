@@ -1,0 +1,17 @@
+title = "Parity"
+
+[extend]
+useDefault = true
+
+# The default rules miss passwords inside MongoDB connection strings.
+[[rules]]
+id = "mongodb-uri-password"
+description = "MongoDB connection string with a password"
+regex = '''mongodb(?:\+srv)?://[^\s:/@"'`<>]+:([^\s/@"'`<>]+)@'''
+secretGroup = 1
+keywords = ["mongodb://", "mongodb+srv://"]
+
+[[rules.allowlists]]
+description = "Placeholders and variables"
+regexTarget = "secret"
+regexes = ['''^(?i:password|pass|…|\.{3}|\*+|\$\{?\w+\}?)$''']
