@@ -39,17 +39,32 @@ Everything else comes from `apps/api/vercel.json`. Check
 
 Optional variables:
 
-| Variable                      | Default                 | What it does                                                                                                                    |
-| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GEMINI_API_KEY` (secret)     | none                    | Reads samples live. Without it, every sample shows its recorded result.                                                         |
-| `GEMINI_MODEL`                | `gemini-3.5-flash-lite` | The model to use.                                                                                                               |
-| `LIVE_READINGS_PER_DAY`       | 200                     | For all visitors. A reading can take two requests, so stay below half of the model's daily quota, which Google AI Studio shows. |
-| `LIVE_READINGS_PER_WORKSPACE` | 5                       | For one demo.                                                                                                                   |
-| `WORKSPACES_PER_HOUR`         | 60                      | New demos, for all visitors.                                                                                                    |
+| Variable                      | Default | What it does                                                                          |
+| ----------------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `OPENROUTER_API_KEY` (secret) | none    | Reads samples live. Without it, or when it fails, samples show their recorded result. |
+| `LIVE_READINGS_PER_DAY`       | 200     | For all visitors, from midnight UTC. It caps the cost, see below.                     |
+| `LIVE_READINGS_PER_WORKSPACE` | 5       | For one demo.                                                                         |
+| `WORKSPACES_PER_HOUR`         | 60      | New demos, for all visitors.                                                          |
 
 Set a limit to 0 to switch it off completely, for example `LIVE_READINGS_PER_DAY=0` to stop live reading.
 `ALLOW_ANY_PDF` and `INSECURE_COOKIE` are for local use, and the API refuses to start with them on
-Vercel. Use a Gemini key without billing, so that the limits can never cost money.
+Vercel.
+
+**What live reading costs.** A reading of a sample normally costs about 0.05 cents, so 200 a day cost about
+10 cents. The worst case is 200 readings that each take two requests, with the longest answer allowed:
+
+| Per day, at most                           | Tokens      | Price per million | Cost      |
+| ------------------------------------------ | ----------- | ----------------- | --------- |
+| Text in: 400 requests of 2,800 (a sample)  | 1.1 million | $0.105            | $0.12     |
+| Text out: 400 requests of 16,000 (our cap) | 6.4 million | $0.30             | $1.92     |
+| **Together**                               |             |                   | **$2.04** |
+
+These are OpenRouter's prices on 19 December 2026 for the provider that served us. They are listed with a
+discount of 50%, so without it a day could cost $4.08.
+
+Give the key its own credit limit in OpenRouter and leave automatic top-up off. That is the limit that
+holds even when the key leaks or prices change. When the credit is used up, samples show their recorded
+results.
 
 The API makes its own database indexes, including those that delete data after 24 hours. The database user
 needs no extra rights for this.
