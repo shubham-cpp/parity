@@ -9,6 +9,11 @@ describe('loadEnv', () => {
     expect(loadEnv({ MONGODB_URI }).PORT).toBe(3000);
   });
 
+  it('treats an empty variable as unset', () => {
+    expect(loadEnv({ MONGODB_URI, PORT: '', HOST: ' ' })).toEqual({ MONGODB_URI, PORT: 3000 });
+    expect(() => loadEnv({ MONGODB_URI: '' })).toThrow(/is required/);
+  });
+
   it('names a missing or wrong variable without printing its value', () => {
     expect(() => loadEnv({})).toThrow(/MONGODB_URI/);
     expect(() => loadEnv({ MONGODB_URI: 'postgres://user:hunter2@host' })).toThrow(

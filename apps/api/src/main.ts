@@ -10,7 +10,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(env));
   configureApp(app, env);
   app.enableShutdownHooks();
-  await app.listen(env.PORT);
+  await (env.HOST ? app.listen(env.PORT, env.HOST) : app.listen(env.PORT));
 }
 
 await bootstrap();
