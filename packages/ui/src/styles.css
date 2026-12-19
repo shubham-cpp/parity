@@ -1,0 +1,58 @@
+@import '@fontsource-variable/public-sans';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.parity {
+  min-height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1rem/1.6 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.parity :is(h1, h2, h3) {
+  margin: 0;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.parity :is(p, ol, dl, dd) {
+  margin: 0;
+}
+
+.parity a {
+  color: var(--accent);
+}
+
+.parity :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.parity-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.parity-status-good {
+  color: var(--good);
+}
+
+.parity-status-bad {
+  color: var(--bad);
+}
+
+.parity-status-unknown {
+  color: var(--muted);
+}

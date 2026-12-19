@@ -1,0 +1,41 @@
+import type { ThemeConfig } from 'antd';
+
+/** The palette. Ant Design and our own CSS both read it, so a colour is defined once. */
+export const colors = {
+  ink: '#15292c',
+  muted: '#4b5f61',
+  paper: '#f3f7f6',
+  surface: '#ffffff',
+  line: '#c5d2d0',
+  accent: '#0a5a60',
+  good: '#1b6a43',
+  bad: '#9e3a1a',
+} as const;
+
+const fontFamily = "'Public Sans Variable', system-ui, sans-serif";
+
+export const antTheme: ThemeConfig = {
+  token: {
+    colorPrimary: colors.accent,
+    colorLink: colors.accent,
+    colorSuccess: colors.good,
+    colorError: colors.bad,
+    colorText: colors.ink,
+    colorTextSecondary: colors.muted,
+    colorBgLayout: colors.paper,
+    colorBgContainer: colors.surface,
+    colorBorder: colors.line,
+    fontFamily,
+    fontSize: 16,
+    borderRadius: 3,
+    controlHeight: 44,
+  },
+  components: {
+    Button: { fontWeight: 600, defaultShadow: 'none', primaryShadow: 'none' },
+  },
+};
+
+export const cssVariables: Record<`--${string}`, string> = {
+  ...Object.fromEntries(Object.entries(colors).map(([name, value]) => [`--${name}`, value])),
+  '--font': fontFamily,
+};
