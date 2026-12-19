@@ -18,9 +18,10 @@ async function confirmedPolicy(page: Page, sampleId: string) {
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const card = (page: Page, name: string) =>
   page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+/** The phone run checks the narrow width and the desktop run the others. */
 const fits = async (page: Page) => {
   const before = page.viewportSize();
-  for (const width of [360, 768, 1280]) {
+  for (const width of before && before.width < 768 ? [360] : [768, 1280]) {
     await page.setViewportSize({ width, height: 740 });
     await checkPage(page);
   }

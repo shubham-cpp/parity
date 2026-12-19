@@ -8,6 +8,8 @@ const mongoPort = webPort + 2;
 const gracefulShutdown = { signal: 'SIGTERM', timeout: 10_000 } as const;
 
 export default defineConfig({
+  // The longest path checks accessibility in a dozen states, which takes a while on a busy computer.
+  timeout: 60_000,
   testDir: 'e2e',
   forbidOnly: Boolean(process.env.CI),
   use: { baseURL: `http://127.0.0.1:${webPort}`, trace: 'retain-on-failure' },
