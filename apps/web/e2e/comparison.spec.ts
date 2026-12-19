@@ -18,9 +18,10 @@ async function confirmedPolicy(page: Page, sampleId: string) {
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const card = (page: Page, name: string) =>
   page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+/** The phone run checks the narrow width and the desktop run the others. */
 const fits = async (page: Page) => {
   const before = page.viewportSize();
-  for (const width of [360, 768, 1280]) {
+  for (const width of before && before.width < 768 ? [360] : [768, 1280]) {
     await page.setViewportSize({ width, height: 740 });
     await checkPage(page);
   }
@@ -32,7 +33,10 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
 }) => {
   const policy = await confirmedPolicy(page, 'juniper-street-bakery');
   await page.goto(policy);
-  await page.getByRole('link', { name: 'Answer the questions' }).click();
+  const next = page.getByRole('link', { name: 'Answer the questions' });
+  await next.hover();
+  await checkPage(page);
+  await next.click();
   await expect(
     page.getByRole('heading', { level: 1, name: 'One form for 3 carriers' }),
   ).toBeFocused();

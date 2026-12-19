@@ -56,6 +56,8 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   await expect(amount).toHaveAccessibleDescription(/Enter an amount in dollars/);
   await checkPage(page);
   await amount.fill('45,000');
+  // The button moves up while the message folds away, and a press in that moment can miss it.
+  await expect(page.getByText('Enter an amount in dollars', { exact: false })).toHaveCount(0);
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(row(page, /^Spoilage \$45,000 Corrected/)).toBeVisible();
 
