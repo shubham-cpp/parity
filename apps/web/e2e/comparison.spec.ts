@@ -178,3 +178,25 @@ test('the pages say what is wrong when there is nothing to compare', async ({ pa
   await expect(page.getByRole('heading', { name: 'Confirm the policy first' })).toBeVisible();
   await checkPage(page);
 });
+
+test('forms for refused values fit a small phone', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/policies/new');
+  await button(page, /^Read policy Wren/).click();
+  const item = page.locator('.item-open');
+  let forms = 0;
+  for (let count = 0; count < 18; count++) {
+    await expect(page.getByText(`${count} of 18 values confirmed`)).toBeVisible();
+    await page.waitForTimeout(450); // an item takes no press in the moment after it appears
+    const unknown = item.getByRole('radio', { name: 'I cannot tell from this policy' });
+    if (await unknown.count()) {
+      forms++;
+      await expect(item.locator('.item-row')).toBeInViewport({ ratio: 0.99 });
+      await expect(item.locator('.ant-btn-primary')).toBeInViewport({ ratio: 0.99 });
+      await unknown.check();
+    }
+    await item.locator('.ant-btn-primary').click();
+  }
+  expect(forms).toBeGreaterThan(1);
+});

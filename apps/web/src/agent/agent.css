@@ -1202,3 +1202,24 @@ main:has(.page-head) {
     display: none;
   }
 }
+
+/* On a small phone the source, the notes and the form's button have to fit on one screen. */
+@media (max-width: 30rem) {
+  .item-panel:not([hidden]),
+  .item-about,
+  .item-panel .answers {
+    gap: 0.5rem;
+  }
+
+  .item-failure,
+  .item-about,
+  .notes,
+  .excerpt blockquote {
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .item-panel .ant-form-item {
+    margin-bottom: 0.5rem;
+  }
+}
