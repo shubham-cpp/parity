@@ -180,6 +180,29 @@ describe('a detailed question replaces the simple one', () => {
     }
   });
 
+  it('when the need follows from a simple question that stays', () => {
+    for (const group of both([asksSimple, asksAfterYes, tripsIfStock])) {
+      expect(ids(group, { keeps_perishables: true }).sort()).toEqual([
+        'keeps_perishables',
+        'perishable_stock_value',
+        'staff_trips_per_week',
+      ]);
+    }
+  });
+
+  it('when two replacements wait for each other but a third carrier settles one', () => {
+    const always = carrierWith({
+      id: 'stock',
+      questions: [{ ask: shared.perishable_stock_value }],
+    });
+    for (const group of both([stockIfDriving, tripsIfStock, always])) {
+      expect(ids(group, { perishable_stock_value: 5_000_00 }).sort()).toEqual([
+        'perishable_stock_value',
+        'staff_trips_per_week',
+      ]);
+    }
+  });
+
   it('not when two replacements wait for each other, and it still finishes', () => {
     for (const group of both([stockIfDriving, tripsIfStock])) {
       expect(ids(group, {}).sort()).toEqual(['keeps_perishables', 'staff_drive']);
