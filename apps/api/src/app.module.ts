@@ -1,5 +1,11 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { carriers as registered, type Carrier } from '@parity/carriers';
+import { CARRIERS } from './comparison/carriers.js';
+import { ReviewsController } from './comparison/reviews.controller.js';
+import { ReviewsService } from './comparison/reviews.service.js';
+import { SubmissionsController } from './comparison/submissions.controller.js';
+import { SubmissionsService } from './comparison/submissions.service.js';
 import { DatabaseModule } from './database/database.module.js';
 import { models } from './database/models.js';
 import { ENV, type Env } from './env.js';
@@ -16,21 +22,31 @@ import { Workspaces } from './session/workspaces.js';
 
 @Module({})
 export class AppModule {
-  static register(env: Env): DynamicModule {
+  static register(env: Env, carriers: readonly Carrier[] = registered): DynamicModule {
     return {
       module: AppModule,
       // Global, so that any module can inject ENV.
       global: true,
       imports: [DatabaseModule.register(env), models],
-      controllers: [HealthController, DemoController, SamplesController, PoliciesController],
+      controllers: [
+        HealthController,
+        DemoController,
+        SamplesController,
+        PoliciesController,
+        SubmissionsController,
+        ReviewsController,
+      ],
       providers: [
         { provide: ENV, useValue: env },
+        { provide: CARRIERS, useValue: carriers },
         { provide: APP_GUARD, useClass: SameOriginGuard },
         Limits,
         Workspaces,
         PageText,
         PolicyReading,
         PoliciesService,
+        SubmissionsService,
+        ReviewsService,
       ],
       exports: [ENV],
     };

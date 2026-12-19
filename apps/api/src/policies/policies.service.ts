@@ -173,6 +173,21 @@ export class PoliciesService {
     return viewOf(policy);
   }
 
+  /** The policy to compare with quotes: one with every value confirmed. */
+  async findConfirmed(
+    workspace: Workspace,
+    id: string,
+  ): Promise<{ policy: StoredPolicy; current: Policy }> {
+    const policy = await this.find(workspace, id);
+    const current = confirmedPolicy(policy);
+    if (current) return { policy, current };
+    throw new ApiException(
+      409,
+      'POLICY_NOT_CONFIRMED',
+      'Confirm every value of the current policy first. Only confirmed values are compared.',
+    );
+  }
+
   private async find(workspace: Workspace, id: string): Promise<StoredPolicy> {
     const policy = /^[0-9a-f]{24}$/.test(id)
       ? await this.policies.findOne(ownedBy(workspace, id)).lean<StoredPolicy>()

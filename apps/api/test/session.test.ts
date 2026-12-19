@@ -24,10 +24,13 @@ afterAll(async () => {
 });
 // `deleteMany` keeps the indexes, which the API makes only once.
 beforeEach(async () => {
-  for (const name of ['workspaces', 'policies', 'counters']) {
+  for (const name of [...collections, 'counters']) {
     await database.collection(name).deleteMany({});
   }
 });
+
+/** Everything that belongs to a workspace. */
+const collections = ['workspaces', 'policies', 'submissions', 'reviews'];
 
 const cookieOf = (response: request.Response) => response.get('Set-Cookie')?.[0] ?? '';
 
@@ -87,13 +90,16 @@ describe('starting a demo', () => {
     await new Visitor(app).startDemo().set('Sec-Fetch-Site', 'same-origin').expect(201);
   });
 
-  it('refuses a change to a policy that another site sent', async () => {
+  it('refuses a change that another site sent', async () => {
     const visitor = await Visitor.withDemo(app);
     const { id, items } = await visitor.addSample('juniper-street-bakery');
     const { value } = items.contents;
     for (const send of [
       visitor.patch(`policies/${id}`, { itemId: 'contents', read: value, value }),
       visitor.post('policies', { sampleId: 'juniper-street-bakery' }),
+      visitor.patch(`policies/${id}/submission`, { currentPremiumCents: 1 }),
+      visitor.put(`policies/${id}/reviews/northgale/endorsements/spoilage_50k`),
+      visitor.delete(`policies/${id}/reviews/northgale/acceptances/spoilage`),
     ]) {
       await send.set('Sec-Fetch-Site', 'cross-site').expect(403);
     }
@@ -110,6 +116,16 @@ describe('the end of a demo', () => {
       visitor.post('policies', { sampleId: 'juniper-street-bakery' }),
       visitor.get(`policies/${id}`),
       visitor.patch(`policies/${id}`, {}),
+      visitor.get(`policies/${id}/submission`),
+      visitor.patch(`policies/${id}/submission`, {}),
+      visitor.get(`policies/${id}/quotes`),
+      visitor.get(`policies/${id}/reviews/northgale`),
+      ...['endorsements/spoilage_50k', 'acceptances/spoilage', 'supplied/spoilage'].flatMap(
+        (path) => [
+          visitor.put(`policies/${id}/reviews/northgale/${path}`),
+          visitor.delete(`policies/${id}/reviews/northgale/${path}`),
+        ],
+      ),
     ]);
     for (const { status, body } of responses) {
       expect(status).toBe(401);
@@ -133,15 +149,19 @@ describe('the end of a demo', () => {
 
   it('has MongoDB delete everything within 24 hours', async () => {
     const visitor = await Visitor.withDemo(app);
-    await visitor.addSample('juniper-street-bakery');
-    for (const name of ['workspaces', 'policies', 'counters']) {
+    const id = await visitor.confirmSample('juniper-street-bakery');
+    await visitor
+      .patch(`policies/${id}/submission`, { answers: { contents_value: 1 } })
+      .expect(200);
+    await visitor.delete(`policies/${id}/reviews/northgale/acceptances/spoilage`).expect(200);
+    for (const name of [...collections, 'counters']) {
       const indexes = await database.collection(name).indexes();
       expect(indexes).toContainEqual(
         expect.objectContaining({ key: { expiresAt: 1 }, expireAfterSeconds: 0 }),
       );
     }
     const day = 24 * 60 * 60 * 1000;
-    for (const name of ['workspaces', 'policies']) {
+    for (const name of collections) {
       const { expiresAt } = (await database.collection(name).findOne({})) as unknown as {
         expiresAt: Date;
       };

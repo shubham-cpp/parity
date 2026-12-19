@@ -2,7 +2,8 @@
    Mongoose types a field's options as a class, but is meant to be given plain objects. */
 import { MongooseModule } from '@nestjs/mongoose';
 import type { Confirmed, Extracted, Origin } from '@parity/contracts';
-import type { ItemId } from '@parity/coverage';
+import type { SuppliedValues } from '@parity/carriers';
+import type { ItemId, Review } from '@parity/coverage';
 import { Schema, type Types } from 'mongoose';
 
 // Our own Zod schemas check this data on the way in, so Mongoose only stores it. `Mixed` also keeps
@@ -31,6 +32,32 @@ export interface StoredPolicy {
   extracted: Extracted;
   /** What the agent confirmed, how and when. Only this counts as the policy. */
   confirmed: { [I in ItemId]?: Confirmed<I> };
+  expiresAt: Date;
+}
+
+/** The agent's answers about the client. One for each policy. */
+export interface StoredSubmission {
+  _id: Types.ObjectId;
+  workspaceId: Types.ObjectId;
+  policyId: string;
+  answers?: Record<string, boolean | number | string>;
+  currentPremiumCents?: number;
+  expiresAt: Date;
+}
+
+/**
+ * The agent's decisions about one carrier's quote. Prices and findings are never stored: they are
+ * worked out from this, the answers and the policy each time.
+ */
+export interface StoredReview {
+  _id: Types.ObjectId;
+  workspaceId: Types.ObjectId;
+  policyId: string;
+  carrierId: string;
+  /** Objects and not lists, so that one operation can add one and remove another. */
+  endorsements?: Record<string, true>;
+  supplied?: SuppliedValues;
+  accepted?: Review['accepted'];
   expiresAt: Date;
 }
 
@@ -64,6 +91,28 @@ export const models = MongooseModule.forFeature([
       { minimize: false }, // keeps `confirmed: {}`
       // A demo has each PDF once, also when two requests for it arrive together.
     ).index({ workspaceId: 1, sha256: 1 }, { unique: true }),
+  },
+  {
+    name: 'Submission',
+    schema: new Schema<StoredSubmission>({
+      workspaceId: { type: ObjectId, required },
+      policyId: { type: String, required },
+      answers: Mixed,
+      currentPremiumCents: Number,
+      expiresAt,
+    }).index({ workspaceId: 1, policyId: 1 }, { unique: true }),
+  },
+  {
+    name: 'Review',
+    schema: new Schema<StoredReview>({
+      workspaceId: { type: ObjectId, required },
+      policyId: { type: String, required },
+      carrierId: { type: String, required },
+      endorsements: Mixed,
+      supplied: Mixed,
+      accepted: Mixed,
+      expiresAt,
+    }).index({ workspaceId: 1, policyId: 1, carrierId: 1 }, { unique: true }),
   },
   {
     name: 'Counter',

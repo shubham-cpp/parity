@@ -2,6 +2,8 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { DynamicModule, Type } from '@nestjs/common';
 import { policyViewSchema, type PolicyView } from '@parity/contracts';
+import type { Carrier } from '@parity/carriers';
+import { itemIds } from '@parity/coverage';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
@@ -12,9 +14,10 @@ export async function startTestApi(
   mongoUri: string,
   overrides: Partial<Env> = {},
   features: Type[] = [],
+  carriers?: readonly Carrier[],
 ): Promise<NestExpressApplication> {
   const env: Env = { ...loadEnv({ MONGODB_URI: mongoUri }), ...overrides };
-  const base = AppModule.register(env);
+  const base = AppModule.register(env, carriers);
   const root: DynamicModule = { ...base, imports: [...(base.imports ?? []), ...features] };
   const app = await NestFactory.create<NestExpressApplication>(root);
   configureApp(app, env);
@@ -38,6 +41,8 @@ export class Visitor {
   get = (path: string) => this.send('get', path);
   post = (path: string, body: object) => this.send('post', path).send(body);
   patch = (path: string, body: object) => this.send('patch', path).send(body);
+  put = (path: string, body: object = {}) => this.send('put', path).send(body);
+  delete = (path: string) => this.send('delete', path);
   upload = (pdf: Buffer) =>
     this.send('post', 'policies').attach('file', pdf, {
       filename: 'policy.pdf',
@@ -49,7 +54,18 @@ export class Visitor {
     return policyViewSchema.parse(response.body);
   }
 
-  private send(method: 'get' | 'post' | 'patch', path: string) {
+  /** Confirms every value as it was read, except the ones given here. Returns the policy id. */
+  async confirmSample(sampleId: string, corrected: Record<string, unknown> = {}): Promise<string> {
+    const { id, items } = await this.addSample(sampleId);
+    for (const itemId of itemIds) {
+      const read = items[itemId].value;
+      const value = corrected[itemId] ?? read;
+      await this.patch(`policies/${id}`, { itemId, read, value }).expect(200);
+    }
+    return id;
+  }
+
+  private send(method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string) {
     const test = request(this.app.getHttpServer())[method](`/api/v1/${path}`);
     return this.cookie ? test.set('Cookie', this.cookie) : test;
   }
