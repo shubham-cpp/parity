@@ -95,7 +95,7 @@ export function OfferPage({ token }: { token: string }) {
       ) : (
         <Answered offer={offer} lost={lost} isLoading={isLoading} onReload={reload} />
       )}
-      <p className="offer-demo">
+      <p className="meta offer-demo">
         This is a demo. The offer and your answer are deleted on{' '}
         {dateTime.format(new Date(offer.expiresAt))}.
       </p>

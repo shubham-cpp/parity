@@ -12,7 +12,7 @@ export function Lost({ lost, offer }: { lost: LostAnswer; offer: ClientOffer }) 
   const tried = lost.kind === 'signature' ? `sign as ${lost.name}` : 'send this offer back';
   const came = signature ? `signed as ${signature.name}` : 'sent back';
   return (
-    <div role="alert" className="offer-lost">
+    <div role="alert" className="card offer-lost">
       <h2>Your answer was not recorded</h2>
       <p>
         You tried to {tried}, but the offer had already been {came}

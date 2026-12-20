@@ -5,7 +5,7 @@ import { dateTime } from '../wording';
 export function Previous({ snapshot: { previous, message } }: { snapshot: Snapshot }) {
   if (!previous && !message) return null;
   return (
-    <section aria-labelledby="previous" className="offer-section offer-previous">
+    <section aria-labelledby="previous" className="card offer-section">
       <h2 id="previous">{previous ? 'You sent an offer back' : 'A message from your agent'}</h2>
       {previous && (
         <p>

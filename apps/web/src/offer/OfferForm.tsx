@@ -1,5 +1,6 @@
 import type { ClientOffer, OfferItem } from '@parity/contracts';
 import type { ItemId } from '@parity/coverage';
+import { StatusLabel } from '@parity/ui/plain';
 import { useEffect, useRef, useState } from 'react';
 import { isUnanswered, messageOf, RequestError } from '../request';
 import {
@@ -151,7 +152,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
       {asked.length > 0 && (
         <section aria-labelledby="asked" className="offer-section">
           <h2 id="asked">{plural(asked.length, 'thing')} to decide</h2>
-          <ul className="offer-items">
+          <ul className="rows offer-items">
             {asked.map((item) => (
               <AskedItem
                 key={item.finding.itemId}
@@ -171,7 +172,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
       {better.length > 0 && (
         <section aria-labelledby="better" className="offer-section">
           <h2 id="better">What gets better</h2>
-          <ul className="offer-list">
+          <ul className="rows offer-list">
             {better.map(({ finding: { itemId }, words }) => (
               <li key={itemId}>
                 <strong>{words.label}</strong>
@@ -217,7 +218,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
       {answers.length > 0 && (
         <section aria-labelledby="answers" className="offer-section">
           <h2 id="answers">{plural(answers.length, 'answer')} about your business</h2>
-          <p>
+          <p className="offer-intro">
             Your agent gave these to {carrier.name}. The price and the coverage depend on them, and
             you confirm them when you sign. If one is wrong, send the offer back and say which.
           </p>
@@ -237,7 +238,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
 
       {/* Sending it back must be as easy to find as signing. */}
       {isSendingBack ? (
-        <form className="offer-answer" aria-labelledby="answer" noValidate onSubmit={sendBack}>
+        <form className="card offer-answer" aria-labelledby="answer" noValidate onSubmit={sendBack}>
           <h2 id="answer" tabIndex={-1}>
             Send it back to your agent
           </h2>
@@ -262,7 +263,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
                 setNote(event.target.value);
               }}
             />
-            <p id="note-error" className="offer-error">
+            <p id="note-error" className="field-error">
               {isChecked && kept.length === 0 && !note.trim() && 'Write what should change.'}
             </p>
           </div>
@@ -287,11 +288,11 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
             )}
           </div>
           {kept.length > 0 && (
-            <p className="offer-hint">To sign instead, accept everything listed above.</p>
+            <p className="meta">To sign instead, accept everything listed above.</p>
           )}
         </form>
       ) : (
-        <form className="offer-answer" aria-labelledby="answer" noValidate onSubmit={sign}>
+        <form className="card offer-answer" aria-labelledby="answer" noValidate onSubmit={sign}>
           <h2 id="answer" tabIndex={-1}>
             Sign, or send it back
           </h2>
@@ -309,7 +310,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
                 setName(event.target.value);
               }}
             />
-            <p id="name-error" className="offer-error">
+            <p id="name-error" className="field-error">
               {isChecked && !name.trim() && 'Enter your full name.'}
             </p>
           </div>
@@ -318,7 +319,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
               You confirm the answers about your business too.{' '}
               <button
                 type="button"
-                className="offer-link"
+                className="text-button"
                 onClick={() => {
                   const list = answersList.current;
                   if (!list) return;
@@ -344,7 +345,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
               />
               <span>{snapshot.statement}</span>
             </label>
-            <p id="agreed-error" className="offer-error">
+            <p id="agreed-error" className="field-error">
               {isChecked && !agreed && 'Check this box if you agree.'}
             </p>
           </div>
@@ -370,7 +371,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
               Send it back instead
             </button>
           </div>
-          <p className="offer-hint">
+          <p className="meta">
             Take your time. Nothing changes until you sign and your agent completes the switch.
           </p>
         </form>
@@ -395,7 +396,7 @@ const focusSoon = (id: string) => {
 };
 
 function Failure({ error }: { error: string }) {
-  return <div role="alert">{error && <p className="offer-error offer-failure">{error}</p>}</div>;
+  return <div role="alert">{error && <p className="field-error">{error}</p>}</div>;
 }
 
 /** The price and what is given up for it, in one look. */
@@ -461,10 +462,10 @@ function AskedItem({ item, carrierName, choice, isMissing, onChoose }: AskedProp
     <li className="offer-item">
       <div className="offer-item-head">
         <h3>{label}</h3>
-        <span className={`offer-result offer-result-${resultTone[result]}`}>{words.result}</span>
+        <StatusLabel tone={resultTone[result]}>{words.result}</StatusLabel>
       </div>
       <p className="offer-what">{words.explanation}</p>
-      <dl className="offer-values">
+      <dl className="values">
         <div>
           <dt>Today</dt>
           <dd>
@@ -510,7 +511,7 @@ function AskedItem({ item, carrierName, choice, isMissing, onChoose }: AskedProp
           </label>
         ))}
       </fieldset>
-      <p id={`error-${itemId}`} className="offer-error">
+      <p id={`error-${itemId}`} className="field-error">
         {isMissing && `Choose one for ${label}.`}
       </p>
     </li>

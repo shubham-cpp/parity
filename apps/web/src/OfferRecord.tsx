@@ -19,7 +19,7 @@ export function OfferRecord({ snapshot, signature, bound }: Props) {
     .filter(({ acceptedBecause }) => acceptedBecause === null)
     .sort((a, b) => itemIds.indexOf(a.finding.itemId) - itemIds.indexOf(b.finding.itemId));
   return (
-    <article className="record" aria-labelledby="record">
+    <article className="card record" aria-labelledby="record">
       <p className="record-demo">
         Demo only. This is not a real policy, and no real payment was made.
       </p>

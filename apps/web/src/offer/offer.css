@@ -1,17 +1,12 @@
 /* The client's page. It is read on a phone first, so one column is the normal case. */
 
 .layout:has(.offer-summary, .offer-done, .offer-problem) {
-  max-width: 50rem;
   /* Large text or a long address breaks inside a word before the page scrolls sideways. */
   overflow-wrap: anywhere;
 }
 
-main:has(.offer-summary, .offer-done, .offer-problem) {
-  padding-top: 0.5rem;
-}
-
-.offer-summary .lede {
-  margin-top: 0.875rem;
+.frame {
+  max-width: 47rem;
 }
 
 .offer-prices {
@@ -27,123 +22,91 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
   gap: 0.25rem 1rem;
 }
 
+.offer-prices dt {
+  color: var(--body);
+}
+
 .offer-prices dd {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--medium);
 }
 
 /* The two bars of the mark, as long as the prices are high. */
 .offer-bar {
   flex-basis: 100%;
-  height: 0.75rem;
+  height: 0.5rem;
 }
 
 .offer-bar i {
   display: block;
   height: 100%;
-  background: var(--muted);
+  border-radius: 0.1875rem;
+  background: var(--control);
 }
 
 .offer-price-new .offer-bar i {
-  background: var(--accent);
+  background: var(--teal);
 }
 
 .offer-section {
   margin-top: 2.5rem;
 }
 
-.offer-items,
-.offer-list {
-  display: grid;
-  gap: 1.25rem;
-  margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
+:is(.offer-items, .offer-list).rows {
+  margin-top: 0.75rem;
 }
 
 .offer-item {
-  padding: 1.25rem 1rem 1rem;
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--ink);
-  background: var(--surface);
+  padding: 1.25rem 1rem;
+}
+
+.offer-list li {
+  padding: 0.875rem 1rem;
 }
 
 .offer-item-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.25rem 0.75rem;
 }
 
 .offer-item h3 {
-  font-size: 1.25rem;
-  font-weight: 720;
+  font-size: 1.125rem;
+  letter-spacing: -0.012em;
+  line-height: 1.625rem;
 }
 
-.offer-result {
-  font-weight: 650;
-}
-
-.offer-result-bad {
-  color: var(--bad);
-}
-
-.offer-result-unknown {
-  color: var(--muted);
-}
-
-.offer-what {
-  margin-top: 0.375rem;
-  color: var(--muted);
-}
-
-.offer-values {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 1rem;
-  border-block: 1px solid var(--line);
-}
-
-.offer-values > div {
-  padding-block: 0.625rem;
-}
-
-.offer-values > div + div {
-  padding-inline-start: 1rem;
-  border-inline-start: 1px solid var(--line);
+.offer-what,
+.offer-intro {
+  margin-top: 0.25rem;
+  color: var(--body);
 }
 
 /* Very large text on a phone. */
 @media (max-width: 15rem) {
-  .offer-values {
+  .values {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
   }
 
-  .offer-values > div + div {
-    padding-inline-start: 0;
+  .values > div + div {
+    padding: 0.5rem 0 0;
     border-block-start: 1px solid var(--line);
     border-inline-start: 0;
   }
 }
 
-.offer-values dt,
 .offer-why dt {
-  color: var(--muted);
-  font-size: 0.9375rem;
+  color: var(--soft);
+  font: var(--small);
 }
 
-.offer-values dd {
-  font-size: 1.125rem;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.offer-values small,
 .offer-list small {
   display: block;
-  color: var(--muted);
-  font-size: 0.9375rem;
-  font-weight: 400;
+  color: var(--soft);
+  font: var(--small);
+  letter-spacing: normal;
 }
 
 .offer-why {
@@ -158,26 +121,17 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
   margin-top: 1rem;
 }
 
-.offer-previous,
 .offer-lost {
-  padding: 1rem;
-  border-inline-start: 3px solid var(--ink);
-  background: var(--surface);
-}
-
-.offer-lost {
-  max-width: 40rem;
   margin-top: 1.25rem;
-  border-color: var(--bad);
 }
 
 .offer-lost h2 {
-  font-size: 1.25rem;
+  color: var(--bad);
 }
 
 .offer-lost p,
-.offer-section > h2 + p {
-  margin-top: 0.5rem;
+.card > h2 + p {
+  margin-top: 0.25rem;
 }
 
 /* Each choice is a whole row, so a thumb cannot miss it. */
@@ -193,22 +147,13 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
 
 .offer-choice label {
   display: flex;
-  align-items: center;
   gap: 0.75rem;
-  min-height: 3rem;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--muted);
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 
-.offer-choice label:has(:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
 .offer-choice label:has(:focus-visible) {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--teal);
   outline-offset: 3px;
 }
 
@@ -219,24 +164,10 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
 .offer-choice input,
 .offer-check input {
   flex: none;
-  width: 1.375rem;
-  height: 1.375rem;
+  width: 1.25rem;
+  height: 1.25rem;
   margin: 0;
-  accent-color: var(--accent);
-}
-
-@media (min-width: 40rem) {
-  .offer-item {
-    padding: 1.5rem;
-  }
-
-  .offer-choice {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.offer-list {
-  gap: 1rem;
+  accent-color: var(--teal);
 }
 
 .offer-list strong,
@@ -245,49 +176,39 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
 }
 
 .offer-fold {
-  margin-top: 1rem;
-  padding-bottom: 1rem;
+  padding-block: 0.375rem;
   border-bottom: 1px solid var(--line);
 }
 
+h2 + .offer-fold {
+  margin-top: 0.375rem;
+}
+
 .offer-fold summary {
-  padding-block: 0.375rem;
-  font-weight: 600;
-  cursor: pointer;
+  padding-block: 0.5625rem;
+  font-weight: 500;
 }
 
-.offer-fold > p {
-  margin-top: 0.5rem;
-}
-
-.offer-facts {
-  margin-top: 0.5rem;
+.offer-fold .offer-list li {
+  padding-inline: 0;
+  border-top: 1px solid var(--line);
 }
 
 .offer-facts > div {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 1rem;
-  padding-block: 0.5rem;
+  padding-block: 0.625rem;
   border-top: 1px solid var(--line);
 }
 
-.offer-facts dd {
-  font-weight: 600;
-  text-align: end;
+.offer-facts dt {
+  color: var(--body);
 }
 
-/* A button that reads like a link, inside a sentence. */
-.offer-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  text-align: start;
-  text-decoration: underline;
-  cursor: pointer;
+.offer-facts dd {
+  font-weight: 500;
+  text-align: end;
 }
 
 .offer-answer {
@@ -296,35 +217,32 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
   gap: 1rem;
   margin-block: 2.5rem 1.5rem;
   padding: 1.25rem 1rem;
-  border: 2px solid var(--ink);
-  background: var(--surface);
-}
-
-@media (min-width: 40rem) {
-  .offer-answer {
-    padding: 1.5rem;
-  }
 }
 
 .offer-field label {
-  font-weight: 600;
+  font-weight: var(--medium);
 }
 
 .offer-field :is(input[type='text'], textarea) {
   display: block;
-  width: 100%;
+  min-height: 2.75rem;
   margin-top: 0.375rem;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--muted);
-  border-radius: 3px;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
+  padding-block: 0.5625rem;
+  transition: border-color var(--fast);
+}
+
+.offer-field :is(input[type='text'], textarea):hover {
+  border-color: var(--ink);
+}
+
+.offer-field :is(input[type='text'], textarea):focus {
+  border-color: var(--teal);
+  outline: none;
+  box-shadow: var(--focused);
 }
 
 .offer-field [aria-invalid='true'] {
   border-color: var(--bad);
-  box-shadow: inset 0 0 0 1px var(--bad);
 }
 
 .offer-field .offer-check {
@@ -335,38 +253,43 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
   cursor: pointer;
 }
 
-.offer-error:not(:empty) {
-  margin-top: 0.375rem;
-  color: var(--bad);
-  font-weight: 600;
+.offer-check input {
+  margin-top: 0.125rem;
+}
+
+.field-error:empty {
+  margin: 0;
 }
 
 .offer-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: 0.625rem;
 }
 
 @media (min-width: 40rem) {
+  .offer-item,
+  .offer-answer {
+    padding: 1.5rem;
+  }
+
+  .offer-list.rows li {
+    padding-inline: 1.5rem;
+  }
+
+  .offer-choice,
   .offer-actions {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.offer-hint,
 .offer-demo {
-  color: var(--muted);
-  font-size: 0.9375rem;
-}
-
-.offer-demo {
-  margin-block: 1.5rem;
+  margin-top: 1.5rem;
 }
 
 .offer-done > p:not(.case-name),
 .offer-problem > p {
-  max-width: 40rem;
-  margin-top: 0.875rem;
+  margin-top: 0.75rem;
 }
 
 .offer-done > .button,
@@ -381,5 +304,10 @@ main:has(.offer-summary, .offer-done, .offer-problem) {
 
   .offer-price-new .offer-bar i {
     background: Highlight;
+  }
+
+  /* The shadow around a field is gone. */
+  .offer-field :is(input[type='text'], textarea):focus {
+    outline: 2px solid Highlight;
   }
 }

@@ -28,12 +28,14 @@ createRoot(root).render(
     </style>
     <div className="layout">
       <header className="header">
-        <span className="wordmark">
-          <span className="mark" aria-hidden />
-          Parity
-        </span>
+        <div className="frame">
+          <span className="wordmark">
+            <span className="mark" aria-hidden />
+            Parity
+          </span>
+        </div>
       </header>
-      <main>
+      <main className="frame">
         <OfferPage token={token} />
       </main>
       <Disclaimer />
