@@ -51,6 +51,7 @@ export function Values({
   const [byHand, setByHand] = useState(false);
   const isMeant = useIsMeant(step);
   const groups = groupsOf(policy);
+  const main = [...groups.closer, ...groups.same].find((itemId) => !items[itemId].confirmed);
 
   if (nothingFound && left === itemIds.length && !byHand) {
     return (
@@ -152,6 +153,7 @@ export function Values({
                         (id) => items[id].confirmed?.value ?? items[id].value,
                       )}
                       isMarked={shown?.itemId === itemId}
+                      isMain={itemId === main}
                       saving={save?.state === 'sending'}
                       isSaved={save?.state === 'saved'}
                       wasLost={save?.state === 'saved' && save.wasLost === true}

@@ -9,7 +9,7 @@ import { describe } from './wording';
 
 /** Confirms the value of one item as it was read, or another one. */
 export function ItemAnswer(props: ItemProps & { about: string }) {
-  const { itemId, item, hasCoverage, isMarked, saving, error, isSaved, wasLost } = props;
+  const { itemId, item, hasCoverage, isMain, saving, error, isSaved, wasLost } = props;
   const { about, onConfirm } = props;
   const { value, confirmed } = item;
 
@@ -85,7 +85,7 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
             </>
           }
           submitLabel={<>Confirm{ofItem}</>}
-          isMain={isMarked}
+          isMain={isMain}
           cancelLabel={
             <span>
               {confirmed?.value.status === 'stated'
@@ -109,7 +109,7 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
         <>
           {!confirmed && (
             <Button
-              type={isMarked ? 'primary' : 'default'}
+              type={isMain ? 'primary' : 'default'}
               className="item-confirm"
               data-first
               aria-describedby={about}

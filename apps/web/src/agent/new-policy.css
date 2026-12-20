@@ -10,11 +10,6 @@
   padding: 1rem 1.25rem;
 }
 
-.sample-about {
-  color: var(--body);
-  font: var(--text);
-}
-
 .sample-actions {
   display: flex;
   align-items: center;

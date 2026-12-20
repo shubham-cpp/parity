@@ -16,6 +16,8 @@ export interface ItemProps {
   hasCoverage: boolean;
   /** Whether its source is marked in the text. */
   isMarked: boolean;
+  /** The next one to confirm, so its button stands out. */
+  isMain: boolean;
   saving: boolean;
   error: string | undefined;
   /** The last change from this page is stored. */
@@ -93,8 +95,10 @@ export function Item(props: ItemProps) {
                   setIsOpen(!isOpen);
                 }}
               >
-                {quote ? <mark>{quote}</mark> : 'No words found'}
-                <Icon name="right" />
+                <span>
+                  {quote ? <mark>{quote}</mark> : 'No words found'}
+                  <Icon name="right" />
+                </span>
               </button>
               <div id={`${itemId}-context`} hidden={!isOpen} className="item-context">
                 {isOpen && <ItemContext {...props} />}

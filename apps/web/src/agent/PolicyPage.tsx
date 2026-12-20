@@ -78,6 +78,7 @@ interface Props {
 /** The text beside the values. While there are none, it shows what is being looked for. */
 function PolicyCheck({ policy, query }: Props) {
   const read = policy.state === 'read' ? policy : null;
+  const hasValues = read && itemIds.some((itemId) => read.items[itemId].failure !== 'not_found');
   const queryClient = useQueryClient();
   const reading = useReading(policy, query);
 
@@ -214,10 +215,12 @@ function PolicyCheck({ policy, query }: Props) {
           <Link to="/policies/new">All sample policies</Link>
         </p>
         <PageTitle className="page-title">Check each value</PageTitle>
-        <p className="lede">
-          The AI suggests the values. Compare each one with the policy’s words beside it. Press
-          those words to read what stands around them.
-        </p>
+        {hasValues && !step?.late && (
+          <p className="lede">
+            The AI suggests the values. Compare each one with the policy’s words beside it. Press
+            those words to read what stands around them.
+          </p>
+        )}
         <About
           {...(read ? originText(read.origin) : reading)}
           onRetry={

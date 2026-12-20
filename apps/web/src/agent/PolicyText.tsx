@@ -18,6 +18,20 @@ interface Props {
   onBack: (itemId: ItemId) => void;
 }
 
+/**
+ * How far to scroll for a line that is `down` from the top of the box, or a little less, so that the box
+ * never starts in the middle of a line.
+ */
+function wholeLine(box: HTMLElement, mark: HTMLElement, down: number): number {
+  const text = mark.closest('.sheet-text') ?? mark;
+  const first = text.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  const height = parseFloat(getComputedStyle(text).lineHeight);
+  const most = Math.min(box.scrollTop + down, box.scrollHeight - box.clientHeight);
+  // Above the text is only the number of its page.
+  if (most < first) return first;
+  return first + Math.floor((most - first) / height) * height;
+}
+
 /** The text of the policy, with the source of one item marked. */
 export function PolicyText({ pages, shown, onBack }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -33,7 +47,7 @@ export function PolicyText({ pages, shown, onBack }: Props) {
       const { top, bottom } = mark.getBoundingClientRect();
       const { top: start } = box.getBoundingClientRect();
       const isInView = top >= start && bottom <= start + box.clientHeight;
-      if (!isInView) box.scrollTop += top - start - box.clientHeight / 3;
+      if (!isInView) box.scrollTop = wholeLine(box, mark, top - start - box.clientHeight / 3);
     } else if (shown?.jump) {
       mark.scrollIntoView({ block: 'center' });
       mark.focus({ preventScroll: true });
@@ -75,7 +89,7 @@ export function PolicyText({ pages, shown, onBack }: Props) {
         ))}
       </div>
       {shown && (
-        <div className="back-to-item">
+        <div className="bottom-bar back-to-item">
           <Button
             onClick={() => {
               onBack(shown.itemId);
