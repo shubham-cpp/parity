@@ -1,6 +1,6 @@
 import type { PolicyView } from '@parity/contracts';
 import { expect, test } from '@playwright/test';
-import { button, card, confirmedPolicy, fits } from './agent-steps.ts';
+import { button, card, confirmedPolicy, fits, openChapter } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 test.beforeEach(({ page }) => watchCsp(page));
@@ -20,20 +20,29 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   await fits(page);
 
   // A follow-up comes and goes, and the typed text stays.
-  const employees = page.getByRole('textbox', { name: 'How many people work for the business?' });
-  await employees.fill('8');
   await page.getByRole('radio', { name: 'Bakery' }).check();
+  const food = page.getByRole('button', { name: /^Food and kitchen/ });
+  await expect(food).toHaveText('Food and kitchen 0 of 4, 1 new');
+  await openChapter(page, 'Food and kitchen');
+  await expect(page.getByText('Because the business sells food')).toBeVisible();
+  const inventory = page.getByRole('textbox', { name: /refrigerated and frozen/ });
+  await inventory.fill('8');
   const frying = page.getByRole('radiogroup', { name: 'Is food deep-fried on site?' });
   const followUp = page.getByText('automatic fire suppression system over the fryers?', {
     exact: false,
   });
   await frying.getByText('Yes').click();
   await expect(followUp.last()).toBeVisible();
+  await fits(page);
   await frying.getByText('No').click();
   await expect(page.getByRole('radiogroup', { name: /fire suppression/ })).toHaveCount(0);
-  await expect(employees).toHaveValue('8');
+  await expect(inventory).toHaveValue('8');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.reload();
-  await expect(employees).toHaveValue('8');
+  // Back where the first answer is missing.
+  await expect(page.getByRole('heading', { level: 2, name: 'The business' })).toBeVisible();
+  await openChapter(page, 'Food and kitchen');
+  await expect(inventory).toHaveValue('8');
 
   await button(page, 'See the quotes').click();
   await expect(page.getByText(/questions without an answer/)).toBeVisible();
@@ -112,11 +121,13 @@ test('declines and missing answers stay with their own carrier', async ({ page }
   const policy = await confirmedPolicy(page, 'juniper-street-bakery');
   await page.goto(`${policy}/questions`);
   await button(page, 'Use example answers').click();
+  await openChapter(page, 'Food and kitchen');
   await page
     .getByRole('radiogroup', { name: 'Is alcohol sold or served?' })
     .getByText('Yes')
     .click();
   const checks = page.getByRole('textbox', { name: 'How many insurance claims' });
+  await openChapter(page, 'The business');
   await checks.fill('');
   await button(page, 'See the quotes').click();
   await expect(checks).toBeFocused();
@@ -132,6 +143,54 @@ test('declines and missing answers stay with their own carrier', async ({ page }
   await page.getByRole('link', { name: 'Quotes' }).click();
   await expect(card(page, 'Brindlemoor')).toContainText('$3,714');
   await expect(card(page, 'Northgale')).toContainText('that sell or serve alcohol');
+});
+
+test('each carrier says what it still needs, for a mouse, a keyboard and a finger', async ({
+  page,
+  isMobile,
+}) => {
+  const policy = await confirmedPolicy(page, 'juniper-street-bakery');
+  await page.goto(`${policy}/questions#contents_value`);
+  await expect(page.getByRole('textbox', { name: 'What would it cost' })).toBeFocused();
+  await button(page, 'Same as the policy: $180,000').click();
+  await expect(page.getByRole('textbox', { name: 'What would it cost' })).toHaveValue('180,000');
+
+  const ferrowick = button(page, /^Ferrowick/);
+  const list = page.locator('.carrier-list');
+  const marked = page.locator('.question-marked');
+  const employees = page.getByRole('textbox', { name: 'How many people work for the business?' });
+  if (isMobile) {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await ferrowick.tap();
+  } else {
+    await ferrowick.hover();
+    await expect(list).toContainText('It is a fictional carrier');
+    await expect(marked).toHaveCount(3);
+    await page.mouse.move(0, 0);
+    await expect(list).toHaveCount(0);
+    await expect(marked).toHaveCount(0);
+
+    // Tabbing past it does not lead through every question. A press does.
+    await button(page, /^Brindlemoor/).focus();
+    await page.keyboard.press('Tab');
+    await expect(ferrowick).toBeFocused();
+    await expect(list).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(ferrowick).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Tab');
+    await expect(list.getByRole('button').first()).toBeFocused();
+  }
+  await expect(list).toContainText('Answered');
+  await expect(list).toContainText('$180,000');
+  await expect(list).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.carrier-popover')).toHaveCSS('opacity', '1'); // it fades in
+  await checkPage(page);
+  await list.getByRole('button', { name: 'How many people work' }).click();
+  await expect(employees).toBeFocused();
+  await expect(employees).toBeInViewport({ ratio: 1 });
+  await expect(list).toHaveCount(0);
 });
 
 test('a corrected policy value opens an accepted loss again, also for an old window', async ({
@@ -190,21 +249,21 @@ test('a policy that is silent about a value can still become ready', async ({ pa
   );
   await fill('How many full years has the client been in business?', '6');
   await fill('What were total sales in the last 12 months?', '410,000');
-  await fill('What would it cost to replace all equipment', '90,000');
   await fill('How many insurance claims', '1');
+  await choose('Does the business rent all of its premises?', 'Yes');
+  await choose(/card payments/, 'No');
+  await button(page, 'Next: Property').click();
+  await fill('What would it cost to replace all equipment', '90,000');
+  await choose(/below ground/, 'No');
+  await choose(/markets/, 'No');
+  await button(page, 'Next: Food and kitchen').click();
+  await choose(/alcohol/, 'No');
+  await choose(/Would work stop/, 'No');
+  await fill(/refrigerated and frozen/, '0');
+  await button(page, 'Next: People and driving').click();
   await fill('How many trips a week', '0');
   await fill('How many people work for the business?', '4');
-  await choose('Does the business rent all of its premises?', 'Yes');
-  for (const question of [
-    /card payments/,
-    /alcohol/,
-    /Would work stop/,
-    /below ground/,
-    /markets/,
-  ]) {
-    await choose(question, 'No');
-  }
-  await fill(/refrigerated and frozen/, '0');
+  await expect(button(page, /✓ All answered$/)).toHaveCount(3);
   await button(page, 'See the quotes').click();
   await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
 

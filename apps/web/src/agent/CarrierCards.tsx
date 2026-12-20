@@ -1,0 +1,156 @@
+import type { CarrierName, FormQuestion } from '@parity/contracts';
+import { Popover } from 'antd';
+import { useRef, useState, type ComponentProps } from 'react';
+
+export interface Asked {
+  question: FormQuestion;
+  /** In words. Undefined while there is no answer. */
+  answer: string | undefined;
+}
+
+interface Props {
+  carriers: readonly CarrierName[];
+  /** Every question of the form, in the order it is shown. */
+  asked: readonly Asked[];
+  /** The carrier whose questions are shown. */
+  shown: string | undefined;
+  onShow: (id: string | undefined) => void;
+  onGo: (questionId: string) => void;
+}
+
+/** What each carrier still needs. The same answers fill all of them. */
+export function CarrierCards({ carriers, asked, shown, onShow, onGo }: Props) {
+  return (
+    <ul className="carriers" aria-label="What each carrier still needs">
+      {carriers.map((carrier) => (
+        <CarrierCard
+          key={carrier.id}
+          carrier={carrier}
+          asked={asked.filter(({ question }) => question.neededBy.includes(carrier.id))}
+          isShown={shown === carrier.id}
+          onShow={(isShown) => {
+            onShow(isShown ? carrier.id : undefined);
+          }}
+          onGo={onGo}
+        />
+      ))}
+    </ul>
+  );
+}
+
+interface CardProps {
+  carrier: CarrierName;
+  asked: readonly Asked[];
+  isShown: boolean;
+  onShow: (isShown: boolean) => void;
+  onGo: (questionId: string) => void;
+}
+
+function CarrierCard({ carrier, asked, isShown, onShow, onGo }: CardProps) {
+  /** Pressed, so it stays until the agent closes it. Pointing at it or tabbing to it only looks. */
+  const [isKept, setIsKept] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const isStaying = isShown && isKept;
+  const open = asked.filter(({ answer }) => answer === undefined);
+  const done = asked.filter(({ answer }) => answer !== undefined);
+
+  const show = (isShown: boolean, isKept = false) => {
+    setIsKept(isKept);
+    onShow(isShown);
+  };
+
+  const list = (
+    // It can take the focus, so that a press on its text does not count as leaving it.
+    <div className="carrier-list" tabIndex={-1}>
+      <p>
+        <strong>What {carrier.name} asks.</strong> It is a fictional carrier, made for this demo.
+      </p>
+      {open.length > 0 && (
+        <>
+          <h3>Still open</h3>
+          <ul>
+            {open.map(({ question }) => (
+              <li key={question.id}>
+                <button
+                  type="button"
+                  className="carrier-question"
+                  tabIndex={isStaying ? 0 : -1}
+                  onClick={() => {
+                    show(false);
+                    onGo(question.id);
+                  }}
+                >
+                  {question.text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {done.length > 0 && (
+        <>
+          <h3>Answered</h3>
+          <ul>
+            {done.map(({ question, answer }) => (
+              <li key={question.id} className="carrier-answer">
+                {question.text} <strong>{answer}</strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+
+  return (
+    <li
+      onBlur={({ currentTarget, relatedTarget }) => {
+        if (isShown && !currentTarget.contains(relatedTarget)) show(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !isShown) return;
+        show(false);
+        button.current?.focus();
+      }}
+    >
+      <Popover
+        open={isShown}
+        content={list}
+        trigger="hover"
+        placement="bottomLeft"
+        mouseEnterDelay={0.15}
+        destroyOnHidden
+        classNames={{ root: 'carrier-popover' }}
+        // Right after the button, so that the next Tab goes into it.
+        getPopupContainer={(trigger) => trigger.parentElement ?? document.body}
+        onOpenChange={(isHovered) => {
+          if (!isStaying) show(isHovered);
+        }}
+      >
+        <CardButton
+          ref={button}
+          type="button"
+          className="carrier"
+          aria-expanded={isStaying}
+          onFocus={({ currentTarget }) => {
+            if (!isShown && currentTarget.matches(':focus-visible')) show(true);
+          }}
+          onClick={() => {
+            show(!isStaying, !isStaying);
+          }}
+        >
+          <span className="carrier-name">{carrier.name}</span>{' '}
+          <span className="carrier-state">
+            {open.length === 0 ? '✓ All answered' : `Needs ${open.length} more`}
+          </span>
+          <progress max={asked.length} value={done.length} aria-hidden />
+        </CardButton>
+      </Popover>
+    </li>
+  );
+}
+
+/** Without the description that Ant Design adds, which would read the whole list with the name. */
+const CardButton = ({ 'aria-describedby': _, ...props }: ComponentProps<'button'>) => (
+  <button {...props} />
+);

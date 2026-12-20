@@ -53,7 +53,7 @@
   color: var(--accent);
 }
 
-.progress progress {
+:is(.progress, .carrier) progress {
   display: block;
   width: 100%;
   height: 0.3125rem;
@@ -63,15 +63,15 @@
   background: var(--line);
 }
 
-.progress ::-webkit-progress-bar {
+:is(.progress, .carrier) ::-webkit-progress-bar {
   background: var(--line);
 }
 
-.progress ::-webkit-progress-value {
+:is(.progress, .carrier) ::-webkit-progress-value {
   background: var(--accent);
 }
 
-.progress ::-moz-progress-bar {
+:is(.progress, .carrier) ::-moz-progress-bar {
   background: var(--accent);
 }
 
@@ -211,15 +211,15 @@
     forced-color-adjust: none;
   }
 
-  .progress progress {
+  :is(.progress, .carrier) progress {
     border: 1px solid CanvasText;
   }
 
-  .progress ::-webkit-progress-value {
+  :is(.progress, .carrier) ::-webkit-progress-value {
     background: Highlight;
   }
 
-  .progress ::-moz-progress-bar {
+  :is(.progress, .carrier) ::-moz-progress-bar {
     background: Highlight;
   }
 

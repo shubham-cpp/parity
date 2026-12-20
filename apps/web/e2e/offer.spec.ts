@@ -1,5 +1,5 @@
 import { devices, expect, test, type Browser, type Page } from '@playwright/test';
-import { button, card, confirmedPolicy } from './agent-steps.ts';
+import { button, card, confirmedPolicy, openChapter } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 test.beforeEach(({ page, isMobile }) => {
@@ -137,6 +137,7 @@ test('the bakery goes from a ready review to a bound policy, on two devices', as
   await expect(button(page, 'Remove: Spoilage increased to $50,000')).toBeDisabled();
   await checkPage(page);
   await page.getByRole('link', { name: 'Questions' }).click();
+  await openChapter(page, 'People and driving');
   await expect(page.getByRole('textbox', { name: /How many people work/ })).toBeDisabled();
   await checkPage(page);
   await page.goto(`${policy}#spoilage`);

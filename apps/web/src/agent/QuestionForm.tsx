@@ -7,11 +7,15 @@ import { getSubmission, saveSubmission, sessionEnded } from '../api';
 import { PageTitle } from '../PageTitle';
 import { useOneAtATime } from '../useOneAtATime';
 import { DraftSaver, type SaveState } from './drafts';
+import { CarrierCards } from './CarrierCards';
+import { Chapters } from './Chapters';
+import { chaptersOf } from './chapters';
 import { ExampleAnswers } from './ExampleAnswers';
 import {
   changeOf,
   neededByText,
   PREMIUM,
+  PREMIUM_CHAPTER,
   premiumQuestion,
   questionOf,
   replied,
@@ -20,9 +24,16 @@ import {
   type FormState,
 } from './form-state';
 import { Lockable, LockedNote } from './Locked';
-import { OneForm } from './OneForm';
 import { PreparedNote } from './PreparedNote';
-import { isBlank, isInvalid, QuestionField, toAnswer, toEntry, type Entry } from './QuestionField';
+import {
+  answerText,
+  isBlank,
+  isInvalid,
+  QuestionField,
+  toAnswer,
+  toEntry,
+  type Entry,
+} from './QuestionField';
 import { HeldAnswers, NotSaved } from './SaveProblems';
 import { Steps } from './Steps';
 import { useSlide } from './useSlide';
@@ -40,10 +51,12 @@ export function QuestionForm({
 }) {
   const { policyId } = loaded;
   const navigate = useNavigate();
-  const { hash } = useLocation();
+  const { hash, key: visit } = useLocation();
   const queryClient = useQueryClient();
-  const [{ view, news, fromBefore, isReloaded }, setForm] = useState<FormState>({
+  const [{ view, chapter, unseen, news, fromBefore, isReloaded }, setForm] = useState<FormState>({
     view: loaded,
+    chapter: startOf(loaded, hash.slice(1)),
+    unseen: new Set(),
     news: '',
     fromBefore: new Set(),
     isExample: false,
@@ -54,6 +67,10 @@ export function QuestionForm({
    */
   const [entered, setEntered] = useState<Record<string, Entry>>({});
   const [save, setSave] = useState<SaveState>({ name: 'saved' });
+  /** Where the focus goes once it is on the page. A question, or the heading of a chapter. */
+  const [target, setTarget] = useState<{ id: string } | null>(hash ? { id: hash.slice(1) } : null);
+  const [seenVisit, setSeenVisit] = useState(visit);
+  const [shownCarrier, setShownCarrier] = useState<string>();
   const [showMissing, setShowMissing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const runOne = useOneAtATime();
@@ -110,10 +127,34 @@ export function QuestionForm({
     if (isStopped) document.activeElement?.scrollIntoView({ block: 'nearest' });
   }, [isStopped]);
 
+  function openChapter(chapter: string) {
+    setForm((before) => {
+      const here = new Set(
+        before.view.questions.filter((each) => each.chapter === chapter).map(({ id }) => id),
+      );
+      return {
+        ...before,
+        chapter,
+        unseen: new Set([...before.unseen].filter((id) => !here.has(id))),
+      };
+    });
+  }
+
+  function goTo(id: string) {
+    const question = questionOf(saver.view, id) ?? questionOf(view, id);
+    if (question) openChapter(question.chapter);
+    setTarget({ id });
+  }
+
   // A link from a quote names the question that it still needs.
+  if (visit !== seenVisit) {
+    setSeenVisit(visit);
+    if (hash) goTo(hash.slice(1));
+  }
+
   useEffect(() => {
-    if (hash) focusQuestion(hash.slice(1));
-  }, [hash]);
+    if (target) focusOn(target.id);
+  }, [target]);
 
   const saved = (question: FormQuestion) => savedIn(view, question.id);
   const entryOf = (question: FormQuestion) =>
@@ -168,12 +209,14 @@ export function QuestionForm({
       );
     }
     void saver.settle(keepTyped);
-    if (first) focusQuestion(first.id); // the buttons go away
+    if (first) goTo(first.id); // the buttons go away
   }
 
   function fillExample({ answers, currentPremiumCents }: NonNullable<SubmissionView['example']>) {
     setEntered({});
-    setForm(({ view }) => ({
+    setForm(({ view, chapter }) => ({
+      chapter,
+      unseen: new Set(),
       view: { ...view, currentPremiumCents, answers: { ...view.answers, ...answers } },
       news: 'The example answers are filled in.',
       fromBefore: new Set(),
@@ -190,22 +233,44 @@ export function QuestionForm({
     if (!isSaved) return;
     const [wrong] = invalid;
     if (wrong) {
-      focusQuestion(wrong.id);
+      goTo(wrong.id);
       return;
     }
     // The last answer may have brought new questions, which this render does not know yet.
-    const [first] = withoutAnswer(saver.view.questions);
+    const [first] = withoutAnswer(
+      chaptersOf(saver.view).flatMap(({ questions }) => questions.map(({ question }) => question)),
+    ).filter(({ id }) => id !== PREMIUM);
     if (!first || evenIfMissing) {
       await navigate(`/policies/${policyId}/quotes`);
       return;
     }
     setShowMissing(true);
-    focusQuestion(first.id);
+    goTo(first.id);
+  }
+
+  /** From the end of a chapter, so the agent has to start at the top of the next one. */
+  function turnTo(chapter: string) {
+    openChapter(chapter);
+    setTarget({ id: 'chapter' });
   }
 
   const { questions, carriers, example } = view;
+  const chapters = chaptersOf(view);
+  const place = Math.max(
+    chapters.findIndex(({ id }) => id === chapter),
+    0,
+  );
+  const current = chapters[place];
+  const next = chapters[place + 1];
+  const previous = chapters[place - 1];
+  const shown = current?.questions ?? [];
   const main = useRef<HTMLDivElement>(null);
-  useSlide(main, '.question, .form-today > h2, .form-end', questions.map(({ id }) => id).join());
+  useSlide(
+    main,
+    '.question, .form-end',
+    current?.id ?? '',
+    shown.map(({ question }) => question.id).join(),
+  );
   const missing = withoutAnswer(questions);
   const answered = questions.length - missing.length;
   const hasAnswers =
@@ -230,86 +295,107 @@ export function QuestionForm({
         <LockedNote policyId={policyId} sent={view.sent} />
       </header>
 
+      <div className="form-start">
+        <p>
+          <strong>
+            {questions.length} questions instead of{' '}
+            {questions.reduce((sum, { neededBy }) => sum + neededBy.length, 0)}.
+          </strong>{' '}
+          The carriers ask for many of the same facts. You enter each one once.
+        </p>
+        {example && view.sent === null && (
+          <ExampleAnswers
+            hasAnswers={hasAnswers}
+            onUse={() => {
+              fillExample(example);
+            }}
+          />
+        )}
+      </div>
+
       <div className="form-layout">
-        <aside className="form-aside" aria-label="About this form">
-          <OneForm carriers={carriers} questions={questions} />
-          {example && view.sent === null && (
-            <ExampleAnswers
-              hasAnswers={hasAnswers}
-              onUse={() => {
-                fillExample(example);
-              }}
-            />
+        <div className="form-top">
+          <p className="form-progress">
+            <span>
+              <strong>{answered}</strong> of {questions.length} questions answered
+            </span>
+            <span className="save-state">
+              {save.name === 'saved' && invalid.length > 0
+                ? `${plural(invalid.length, 'answer')} not saved`
+                : saveText[save.name]}
+            </span>
+          </p>
+          <CarrierCards
+            carriers={carriers}
+            asked={chapters.flatMap(({ questions }) =>
+              questions.map(({ question }) => {
+                const answer = toAnswer(question, entryOf(question));
+                return {
+                  question,
+                  answer: answer === undefined ? undefined : answerText(question, answer),
+                };
+              }),
+            )}
+            shown={shownCarrier}
+            onShow={setShownCarrier}
+            onGo={goTo}
+          />
+        </div>
+        <p className="visually-hidden" role="status">
+          {news}
+        </p>
+        <div role="status">
+          {isReloaded && save.name !== 'held' && (
+            <p className="form-reloaded">
+              This client was changed in another window. The form now shows the newest answers.
+            </p>
           )}
-        </aside>
+        </div>
+
+        <Chapters
+          chapters={chapters}
+          current={current?.id ?? ''}
+          open={new Set(withoutAnswer([...questions, premiumQuestion]).map(({ id }) => id))}
+          unseen={unseen}
+          onOpen={openChapter}
+        />
 
         <div ref={main} className="form-main">
-          <div className="progress form-progress">
-            <p>
-              <strong>{answered}</strong> of {questions.length} questions answered
-              <span className="save-state">
-                {save.name === 'saved' && invalid.length > 0
-                  ? `${plural(invalid.length, 'answer')} not saved`
-                  : saveText[save.name]}
-              </span>
-            </p>
-            <progress max={questions.length} value={answered} aria-hidden />
-          </div>
-          <p className="visually-hidden" role="status">
-            {news}
-          </p>
-          <div role="status">
-            {isReloaded && save.name !== 'held' && (
-              <p className="form-reloaded">
-                This client was changed in another window. The form now shows the newest answers.
-              </p>
-            )}
-          </div>
-
           <Lockable sent={view.sent}>
-            <section aria-labelledby="business">
-              <h2 id="business" className="section-title">
-                About the business
+            <section aria-labelledby="chapter">
+              <h2 id="chapter" className="section-title" tabIndex={-1}>
+                {current?.title}
               </h2>
-              {questions.map((question) => (
+              {shown.map(({ question, isUnder }) => (
                 <QuestionField
                   key={question.id}
                   question={question}
                   entry={entryOf(question)}
                   saved={saved(question)}
+                  policyAmount={policyAmountFor(question, view)}
+                  isUnder={isUnder}
+                  isMarked={shownCarrier !== undefined && question.neededBy.includes(shownCarrier)}
                   isFromBefore={fromBefore.has(question.id)}
-                  isMissing={showMissing}
+                  isMissing={showMissing && question.id !== PREMIUM}
                   onChange={(entry) => {
                     change(question, entry);
                   }}
                 >
-                  <p>{neededByText(question, carriers)}</p>
+                  {question.id === PREMIUM ? (
+                    <>
+                      {view.printedPremiumCents !== null && (
+                        <p>
+                          Annual premium printed on the current policy:{' '}
+                          <strong>{dollars(view.printedPremiumCents)}</strong>
+                        </p>
+                      )}
+                      <p>Optional. Only shows how much each quote differs. No carrier sees it.</p>
+                    </>
+                  ) : (
+                    <p>{neededByText(question, carriers)}</p>
+                  )}
                 </QuestionField>
               ))}
-            </section>
-
-            <section aria-labelledby="today" className="form-today">
-              <h2 id="today" className="section-title">
-                What the client has now
-              </h2>
-              <QuestionField
-                question={premiumQuestion}
-                entry={entryOf(premiumQuestion)}
-                saved={saved(premiumQuestion)}
-                isFromBefore={false}
-                isMissing={false}
-                onChange={(entry) => {
-                  change(premiumQuestion, entry);
-                }}
-              >
-                {view.printedPremiumCents !== null && (
-                  <p>
-                    Annual premium printed on the current policy:{' '}
-                    <strong>{dollars(view.printedPremiumCents)}</strong>
-                  </p>
-                )}
-                <p>Optional. Only shows how much each quote differs. No carrier sees it.</p>
-              </QuestionField>
             </section>
           </Lockable>
 
@@ -325,14 +411,37 @@ export function QuestionForm({
                 </Button>
               </div>
             )}
-            <Button
-              type="primary"
-              size="large"
-              loading={leaving}
-              onClick={() => void runOne(() => seeQuotes())}
-            >
-              See the quotes
-            </Button>
+            <div className="form-turn">
+              {previous && (
+                <Button
+                  size="large"
+                  onClick={() => {
+                    turnTo(previous.id);
+                  }}
+                >
+                  Back
+                </Button>
+              )}
+              {next && (
+                <Button
+                  type={missing.length > 0 ? 'primary' : 'default'}
+                  size="large"
+                  onClick={() => {
+                    turnTo(next.id);
+                  }}
+                >
+                  Next: {next.title}
+                </Button>
+              )}
+              <Button
+                type={missing.length > 0 && next ? 'default' : 'primary'}
+                size="large"
+                loading={leaving}
+                onClick={() => void runOne(() => seeQuotes())}
+              >
+                See the quotes
+              </Button>
+            </div>
           </section>
 
           {save.name === 'held' && (
@@ -351,7 +460,7 @@ export function QuestionForm({
                   },
                   onStay: () => {
                     blocker.reset();
-                    if (invalid[0]) focusQuestion(invalid[0].id);
+                    if (invalid[0]) goTo(invalid[0].id);
                   },
                 },
               })}
@@ -372,8 +481,22 @@ const saveText: Record<SaveState['name'], string> = {
 
 const isTyped = ({ type }: FormQuestion) => type === 'money' || type === 'count';
 
-function focusQuestion(id: string) {
-  const question = document.getElementById(id);
-  question?.scrollIntoView({ block: 'center' });
-  question?.querySelector('input')?.focus({ preventScroll: true });
+/** The chapter of the question that a link names, or the first one that still needs an answer. */
+function startOf(view: SubmissionView, linked: string): string {
+  const question =
+    questionOf(view, linked) ?? view.questions.find(({ id }) => view.answers[id] === undefined);
+  return question?.chapter ?? view.chapters[0]?.id ?? PREMIUM_CHAPTER;
+}
+
+/** Only when the policy states the very amount that the question asks for. */
+function policyAmountFor({ id, hint }: FormQuestion, view: SubmissionView): number | undefined {
+  if (id === PREMIUM) return view.printedPremiumCents ?? undefined;
+  if (!hint?.isSameAmount || hint.value.status !== 'stated') return undefined;
+  return typeof hint.value.value === 'number' ? hint.value.value : undefined;
+}
+
+function focusOn(id: string) {
+  const part = document.getElementById(id);
+  part?.scrollIntoView({ block: id === 'chapter' ? 'start' : 'center' });
+  (part?.querySelector('input') ?? part)?.focus({ preventScroll: true });
 }

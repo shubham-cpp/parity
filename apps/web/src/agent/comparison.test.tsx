@@ -1,4 +1,13 @@
-import { carriers, isAnswerTo, merge, questionsOf, shared, type Carrier } from '@parity/carriers';
+import {
+  carriers,
+  chapters,
+  isAnswerTo,
+  juniperStreetBakery,
+  merge,
+  questionsOf,
+  shared,
+  type Carrier,
+} from '@parity/carriers';
 import type { QuotesView, ReviewItem, ReviewView, SubmissionView } from '@parity/contracts';
 import type { Finding, ItemId, Value } from '@parity/coverage';
 import { ParityTheme } from '@parity/ui';
@@ -88,8 +97,12 @@ function formServer(
     revision,
     currentPremiumCents,
     carriers: asked.map(({ id, name }) => ({ id, name })),
-    questions: merge(asked, answers).questions.map(({ question, neededBy }) => {
-      const base = { id: question.id, text: question.text, neededBy, hint: null };
+    chapters: chapters.filter(({ id }) =>
+      merge(asked, answers).questions.some(({ question }) => question.chapter === id),
+    ),
+    questions: merge(asked, answers).questions.map(({ question, neededBy, followUp }) => {
+      const { id, text, chapter } = question;
+      const base = { id, text, chapter, neededBy, followUp, hint: null };
       return question.type === 'choice'
         ? { ...base, type: question.type, options: [...question.options] }
         : { ...base, type: question.type };
@@ -196,6 +209,12 @@ describe('the form', () => {
   const suppression = 'Is there an automatic fire suppression system over the fryers?';
   const employees = 'How many people work for the business?';
 
+  const inventory =
+    'At the busiest time of year, what is the refrigerated and frozen inventory worth?';
+  const answerAfter = (group: HTMLElement) =>
+    fireEvent.click(within(group).getByRole('radio', { name: 'Bakery' }));
+  const chapter = (title: string) => screen.getByRole('button', { name: new RegExp(`^${title} `) });
+
   it('shows a fourth carrier and its questions without any change here', async () => {
     const fourth: Carrier = {
       ...(carriers[0] as Carrier),
@@ -208,6 +227,7 @@ describe('the form', () => {
             id: 'has_generator',
             text: 'Is there a generator?',
             clientText: 'Do you have a generator?',
+            chapter: 'property',
             type: 'yes_no',
           },
         },
@@ -216,6 +236,7 @@ describe('the form', () => {
             id: 'fuel',
             text: 'Which fuel does it use?',
             clientText: 'Which fuel does it use?',
+            chapter: 'property',
             type: 'choice',
             options: [
               { value: 'diesel', label: 'Diesel' },
@@ -223,16 +244,20 @@ describe('the form', () => {
             ],
           },
           when: { question: 'has_generator', is: true },
+          because: 'Because there is a generator',
         },
       ],
     };
     const { saved } = formServer([...carriers, fourth]);
     open('/policies/p1/questions');
     await screen.findByRole('heading', { level: 1, name: 'One form for 4 carriers' });
-    expect(screen.getByText(/^Fourth \d+$/)).toBeTruthy();
+    expect(button(/^Fourth Needs \d+ more$/)).toBeTruthy();
+    fireEvent.click(chapter('Property'));
     expect(screen.getAllByText('Asked by Fourth')).toHaveLength(1);
     answerYes('Is there a generator?');
-    await screen.findByRole('radiogroup', { name: 'Which fuel does it use?' });
+    const fuel = await screen.findByRole('radiogroup', { name: 'Which fuel does it use?' });
+    expect(fuel.closest('.question')?.textContent).toMatch(/^Because there is a generator/);
+    expect(screen.getByText('1 new question: Which fuel does it use?')).toBeTruthy();
     answerYes('Which fuel does it use?', 'Gas');
     await waitFor(() => {
       expect(saved.at(-1)).toEqual({ answers: { fuel: 'gas' } });
@@ -250,29 +275,29 @@ describe('the form', () => {
 
   it('brings and removes a follow-up, says so, and keeps the focus and the typed text', async () => {
     formServer(carriers);
-    open('/policies/p1/questions');
-    const count = await screen.findByRole('textbox', { name: employees });
+    open('/policies/p1/questions#deep_frying');
+    const count = await screen.findByRole('textbox', { name: inventory });
     answerYes(deepFrying);
     // The agent has gone on typing before the reply arrives.
     count.focus();
-    fireEvent.change(count, { target: { value: '12' } });
+    fireEvent.change(count, { target: { value: '0' } });
     await screen.findByRole('radiogroup', { name: suppression });
     expect(screen.getByText(`1 new question: ${suppression}`)).toBeTruthy();
     expect(document.activeElement).toBe(count);
-    expect(screen.getByRole('textbox', { name: employees })).toBe(count);
-    expect((count as HTMLInputElement).value).toBe('12');
+    expect(screen.getByRole('textbox', { name: inventory })).toBe(count);
+    expect((count as HTMLInputElement).value).toBe('0');
 
     answerYes(deepFrying, 'No');
     await waitFor(() => {
       expect(screen.queryByRole('radiogroup', { name: suppression })).toBeNull();
     });
     expect(screen.getByText('1 question no longer needed.')).toBeTruthy();
-    expect((count as HTMLInputElement).value).toBe('12');
+    expect((count as HTMLInputElement).value).toBe('0');
   });
 
   it('never has two requests under way, and drops the reply to an older answer', async () => {
     const { saved, save } = formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     const finishFirst = heldBack(save);
     const calls = () => fetchMock.mock.calls.length;
@@ -282,8 +307,8 @@ describe('the form', () => {
       expect(calls()).toBe(before + 1);
     });
     answerYes(deepFrying, 'No');
-    const count = screen.getByRole('textbox', { name: employees });
-    fireEvent.change(count, { target: { value: '8' } });
+    const count = screen.getByRole('textbox', { name: inventory });
+    fireEvent.change(count, { target: { value: '0' } });
     await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
     expect(calls(), 'the second waits for the first').toBe(before + 1);
 
@@ -300,15 +325,15 @@ describe('the form', () => {
     await screen.findByText('Saved');
     expect(saved).toEqual([
       { answers: { deep_frying: true } },
-      { answers: { deep_frying: false, employees: 8 } },
+      { answers: { deep_frying: false, perishable_stock_value: 0 } },
     ]);
-    expect((count as HTMLInputElement).value).toBe('8');
+    expect((count as HTMLInputElement).value).toBe('0');
   });
 
   it('keeps the saved answer while the text is not one, and says so', async () => {
     const { saved, store } = formServer(carriers);
     store({ answers: { employees: 8 } });
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     // "12" is still waiting to be saved when the text becomes wrong.
     fireEvent.change(count, { target: { value: '12' } });
@@ -332,7 +357,7 @@ describe('the form', () => {
 
   it('stays on the page until an answer is right, or the agent gives it up', async () => {
     formServer(carriers);
-    const router = open('/policies/p1/questions');
+    const router = open('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     fireEvent.change(count, { target: { value: '35k' } });
     await act(() => router.navigate('/policies/p1'));
@@ -350,7 +375,7 @@ describe('the form', () => {
 
   it('stays on the page after a failed save, and leaves once it is saved', async () => {
     const { saved } = formServer(carriers);
-    const router = open('/policies/p1/questions');
+    const router = open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockResolvedValueOnce(refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
     answerYes(deepFrying, 'No');
@@ -370,7 +395,7 @@ describe('the form', () => {
 
   it('sends nothing more when the agent leaves without saving', async () => {
     const { saved } = formServer(carriers);
-    const router = open('/policies/p1/questions');
+    const router = open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockResolvedValueOnce(refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
     answerYes(deepFrying, 'No');
@@ -382,7 +407,7 @@ describe('the form', () => {
 
   it('names the revision of the reply before it, so one person never competes with themselves', async () => {
     const { saved } = formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     for (const answer of ['Yes', 'No', 'Yes']) {
       answerYes(deepFrying, answer);
@@ -398,7 +423,7 @@ describe('the form', () => {
   it('never saves over an answer from another window without asking', async () => {
     const { saved, store } = formServer(carriers);
     store({ answers: { employees: 8 } });
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     store({ answers: { employees: 80, deep_frying: false } });
     fireEvent.change(count, { target: { value: '12' } });
@@ -406,11 +431,15 @@ describe('the form', () => {
     expect(alert.textContent).toContain('You entered: 12. Saved now: 80.');
     expect((count as HTMLInputElement).value).toBe('12');
     // What nobody entered here is the newest.
+    fireEvent.click(chapter('Food and kitchen'));
     const group = within(screen.getByRole('radiogroup', { name: deepFrying }));
     expect(group.getByRole<HTMLInputElement>('radio', { name: 'No' }).checked).toBe(true);
 
-    // Typing on saves nothing either.
-    fireEvent.change(count, { target: { value: '13' } });
+    // Typing on saves nothing either. What was entered is still there.
+    fireEvent.click(chapter('People and driving'));
+    const again = screen.getByRole<HTMLInputElement>('textbox', { name: employees });
+    expect(again.value).toBe('12');
+    fireEvent.change(again, { target: { value: '13' } });
     await pause(600);
     expect(saved).toEqual([]);
     expect(screen.getByRole('alert').textContent).toContain('You entered: 13.');
@@ -418,12 +447,12 @@ describe('the form', () => {
     await waitFor(() => {
       expect(saved).toEqual([{ answers: { employees: 13 } }]);
     });
-    expect(document.activeElement).toBe(count);
+    expect(document.activeElement).toBe(again);
   });
 
   it('drops what was entered when the agent prefers the newer answers', async () => {
     const { saved, store } = formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     store({ answers: { employees: 80 } });
     fireEvent.change(count, { target: { value: '12' } });
@@ -436,7 +465,7 @@ describe('the form', () => {
 
   it('loads the true state after a lost reply, and sees that it was saved', async () => {
     const { saved, save } = formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockImplementationOnce((url, init) => {
       save(url, init); // the request arrived, and the reply did not
@@ -452,7 +481,7 @@ describe('the form', () => {
 
   it('lets a save that was lost and arrives late lose', async () => {
     const { saved, save } = formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     let late: Parameters<typeof fetch> | undefined;
     fetchMock.mockImplementationOnce((...request) => {
@@ -469,7 +498,7 @@ describe('the form', () => {
 
   it('keeps the newest entry when an older one could not be saved', async () => {
     const { saved } = formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     const fail = heldBack(() => refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
     answerYes(deepFrying);
@@ -486,7 +515,7 @@ describe('the form', () => {
 
   it('saves the last words when the page is closed, also behind a request under way', async () => {
     const { save } = formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     fireEvent.change(count, { target: { value: '8' } });
     const finish = heldBack(save);
@@ -506,7 +535,7 @@ describe('the form', () => {
 
   it('shows that an answer from before counts again when its question comes back', async () => {
     formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     answerYes(deepFrying);
     await screen.findByRole('radiogroup', { name: suppression });
@@ -525,7 +554,7 @@ describe('the form', () => {
 
   it('keeps what could not be saved, and sends it again', async () => {
     const { saved } = formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockResolvedValueOnce(refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
     answerYes(deepFrying, 'No');
@@ -541,7 +570,7 @@ describe('the form', () => {
 
   it('saves the last words before it shows the quotes', async () => {
     const { saved, save } = formServer(carriers);
-    const router = open('/policies/p1/questions');
+    const router = open('/policies/p1/questions#current_premium');
     const pays = await screen.findByRole('textbox', {
       name: 'What does the client pay now for a year?',
     });
@@ -579,12 +608,13 @@ describe('the form', () => {
       currentPremiumCents: 3_476_00,
     };
     const { saved } = formServer(carriers, { example }, {});
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     expect((count as HTMLInputElement).value).toBe('');
     expect(screen.getByText('Example data')).toBeTruthy();
     fireEvent.click(button('Use example answers'));
     expect((count as HTMLInputElement).value).toBe('8');
+    fireEvent.click(chapter('Food and kitchen'));
     await screen.findByRole('radiogroup', { name: suppression });
     expect(saved).toEqual([example]);
     expect(screen.queryByText(/your answer from before/)).toBeNull();
@@ -593,7 +623,7 @@ describe('the form', () => {
   it('asks before example answers replace what was typed', async () => {
     const example = { answers: { employees: 8 }, currentPremiumCents: 3_476_00 };
     formServer(carriers, { example });
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#employees');
     const count = await screen.findByRole<HTMLInputElement>('textbox', { name: employees });
     fireEvent.change(count, { target: { value: '80' } });
     fireEvent.click(button('Use example answers'));
@@ -605,6 +635,7 @@ describe('the form', () => {
     fireEvent.click(button('Replace my answers'));
     expect(count.value).toBe('8');
     expect(document.activeElement).toBe(button('Use example answers'));
+    fireEvent.click(chapter('What the client has now'));
     expect(screen.getByText(/^Annual premium printed on/).textContent).toContain('$3,476');
   });
 
@@ -616,19 +647,108 @@ describe('the form', () => {
           text: 'Value?',
           type: 'money',
           neededBy: ['northgale'],
-          hint: { itemId: 'contents', value: money(180_000) },
+          chapter: 'property',
+          followUp: null,
+          hint: { itemId: 'spoilage', value: money(50_000), isSameAmount: false },
         },
       ],
     });
     open('/policies/p1/questions');
     const field = await screen.findByRole('textbox', { name: 'Value?' });
     expect((field as HTMLInputElement).value).toBe('');
-    expect(screen.getByText('$180,000')).toBeTruthy();
+    expect(screen.getByText('$50,000')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Same as the policy/ })).toBeNull();
+  });
+
+  it('takes over the amount of the policy only when the agent says so', async () => {
+    const { view } = formServer(carriers);
+    const questions = view().questions.map((question) =>
+      question.id === 'contents_value'
+        ? {
+            ...question,
+            hint: { itemId: 'contents' as const, value: money(180_000), isSameAmount: true },
+          }
+        : question,
+    );
+    const { saved } = formServer(carriers, { questions });
+    open('/policies/p1/questions#contents_value');
+    const field = await screen.findByRole<HTMLInputElement>('textbox', {
+      name: shared.contents_value.text,
+    });
+    expect(field.value).toBe('');
+    fireEvent.click(button('Same as the policy: $180,000'));
+    expect(field.value).toBe('180,000');
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByRole('button', { name: /Same as the policy/ })).toBeNull();
+    await waitFor(() => {
+      expect(saved).toEqual([{ answers: { contents_value: 180_000_00 } }]);
+    });
+  });
+
+  it('says where a follow-up is when it belongs to another chapter', async () => {
+    formServer(carriers, {}, { rents_premises: true });
+    open('/policies/p1/questions');
+    answerAfter(await screen.findByRole('radiogroup', { name: 'What kind of business is it?' }));
+    await screen.findByText(`1 new question in “Food and kitchen”: ${deepFrying}`);
+    const food = chapter('Food and kitchen');
+    expect(food.textContent).toBe('Food and kitchen 0 of 4, 1 new');
+    expect(screen.queryByRole('radiogroup', { name: deepFrying })).toBeNull();
+    fireEvent.click(food);
+    const frying = screen.getByRole('radiogroup', { name: deepFrying });
+    expect(frying.closest('.question')?.textContent).toMatch(/^Because the business sells food/);
+    expect(food.textContent).toBe('Food and kitchen 0 of 4');
+
+    answerYes(deepFrying);
+    const follow = (await screen.findByRole('radiogroup', { name: suppression })).closest(
+      '.question',
+    );
+    expect(follow?.className).toContain('question-under');
+    expect(follow?.previousElementSibling).toBe(frying.closest('.question'));
+  });
+
+  it('opens a chapter at its top from the end of the one before', async () => {
+    formServer(carriers);
+    open('/policies/p1/questions');
+    fireEvent.click(await screen.findByRole('button', { name: 'Next: Property' }));
+    const heading = screen.getByRole('heading', { level: 2, name: 'Property' });
+    expect(document.activeElement).toBe(heading);
+    expect(chapter('Property').getAttribute('aria-current')).toBe('step');
+    fireEvent.click(button('Back'));
+    expect(screen.getByRole('heading', { level: 2, name: 'The business' })).toBeTruthy();
+  });
+
+  it('shows what a carrier still needs, marks it, and goes there', async () => {
+    formServer(carriers);
+    open('/policies/p1/questions');
+    const card = await screen.findByRole('button', { name: /^Ferrowick Needs \d+ more$/ });
+    fireEvent.click(card);
+    expect(card.getAttribute('aria-expanded')).toBe('true');
+    expect(await screen.findByText(/It is a fictional carrier/)).toBeTruthy();
+    const marked = () =>
+      [...document.querySelectorAll('.question-marked')].map((question) => question.id);
+    expect(marked()).toEqual(['rents_premises', 'business_type', 'years_trading', 'annual_sales']);
+    expect(document.querySelector('.carrier-answer')?.textContent).toContain('Bakery');
+
+    fireEvent.click(button(employees));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: employees }));
+    expect(marked()).toEqual([]);
+
+    fireEvent.click(card);
+    fireEvent.keyDown(card, { key: 'Escape' });
+    expect(card.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(card);
+  });
+
+  it('says that everything is answered, and not that the carrier will quote', async () => {
+    formServer(carriers, {}, juniperStreetBakery.answers as SubmissionView['answers']);
+    open('/policies/p1/questions');
+    expect(await screen.findAllByRole('button', { name: /✓ All answered$/ })).toHaveLength(3);
+    expect(chapter('What the client has now').textContent).toContain('Optional');
   });
 
   it('shows the page for an ended demo when an answer comes too late', async () => {
     formServer(carriers);
-    open('/policies/p1/questions');
+    open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockImplementation(() =>
       Promise.resolve(refusal(401, 'SESSION_ENDED', 'This demo has ended.')),
@@ -964,7 +1084,7 @@ describe('a review', () => {
 
   it('waits for an answer that is still being saved', async () => {
     const { save } = formServer(carriers);
-    const router = open('/policies/p1/questions');
+    const router = open('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: 'Is food deep-fried on site?' });
     const finish = heldBack(save);
     answerYes('Is food deep-fried on site?');

@@ -5,18 +5,24 @@ const SLIDE: KeyframeAnimationOptions = { duration: 260, easing: 'cubic-bezier(0
 /**
  * When a question comes or goes, what is below it slides to its new place and the new one fades in.
  * Everything stands at its final place at once, so a click or a screen reader never has to wait.
+ * @param place changes when the box shows something else altogether. Then nothing moves.
  * @param shown changes when the parts of the box change.
  */
-export function useSlide(box: RefObject<HTMLElement | null>, selector: string, shown: string) {
-  const before = useRef<{ shown: string; tops: Map<Element, number> }>(null);
+export function useSlide(
+  box: RefObject<HTMLElement | null>,
+  selector: string,
+  place: string,
+  shown: string,
+) {
+  const before = useRef<{ place: string; shown: string; tops: Map<Element, number> }>(null);
 
   // After every render, because an answer can also change the height of a question.
   useLayoutEffect(() => {
     const parts = [...(box.current?.querySelectorAll<HTMLElement>(selector) ?? [])];
     const last = before.current;
     const tops = new Map<Element, number>(parts.map((part) => [part, part.offsetTop]));
-    before.current = { shown, tops };
-    if (!last || last.shown === shown) return;
+    before.current = { place, shown, tops };
+    if (!last || last.place !== place || last.shown === shown) return;
     if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
 
     const changed = parts.filter((part) => last.tops.get(part) !== part.offsetTop);

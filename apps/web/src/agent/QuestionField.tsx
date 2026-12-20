@@ -1,7 +1,7 @@
 import type { FormQuestion } from '@parity/contracts';
 import { labelOf } from '@parity/coverage';
-import { Radio } from 'antd';
-import { useState, type ReactNode } from 'react';
+import { Button, Radio } from 'antd';
+import { useRef, useState, type ReactNode } from 'react';
 import { AmountInput } from './AmountInput';
 import { parseDollars, parseWhole } from './amounts';
 import { describe } from './wording';
@@ -47,6 +47,12 @@ interface Props {
   saved: Answer | undefined;
   /** Whether the question went away and came back with the answer it had. */
   isFromBefore: boolean;
+  /** The same amount from the policy, which the agent may take over. */
+  policyAmount?: number | undefined;
+  /** Whether it stands under the question that brought it up. */
+  isUnder?: boolean;
+  /** Whether the carrier that the agent looks at asks this. */
+  isMarked?: boolean;
   /** Who needs the answer, and other help. */
   children: ReactNode;
   /** Whether to say that the answer is missing. */
@@ -57,7 +63,9 @@ interface Props {
 /** Shows any question by its type. It knows no question and no carrier by name. */
 export function QuestionField(props: Props) {
   const { question, entry, saved, isFromBefore, children, isMissing, onChange } = props;
-  const { id, text, type, hint } = question;
+  const { policyAmount, isUnder = false, isMarked = false } = props;
+  const { id, text, type, hint, followUp } = question;
+  const field = useRef<HTMLDivElement>(null);
   const [isTyping, setIsTyping] = useState(false);
   const isEmpty = isBlank(entry);
   const isWrong = !isTyping && isInvalid(question, entry);
@@ -71,10 +79,21 @@ export function QuestionField(props: Props) {
         : 'Choose an answer.'
       : undefined;
   const isText = type === 'money' || type === 'count';
-  const described = `${id}-help${error ? ` ${id}-error` : ''}`;
+  const described = `${followUp ? `${id}-because ` : ''}${id}-help${error ? ` ${id}-error` : ''}`;
+
+  const canTakeOver = policyAmount !== undefined && toAnswer(question, entry) !== policyAmount;
 
   return (
-    <div id={id} className="question">
+    <div
+      ref={field}
+      id={id}
+      className={`question${isUnder ? ' question-under' : ''}${isMarked ? ' question-marked' : ''}`}
+    >
+      {followUp && (
+        <p id={`${id}-because`} className="question-because">
+          {followUp.because}
+        </p>
+      )}
       {isText ? (
         <label htmlFor={`${id}-input`} className="question-text">
           {text}
@@ -84,60 +103,74 @@ export function QuestionField(props: Props) {
           {text}
         </p>
       )}
-      {isText ? (
-        <AmountInput
-          id={`${id}-input`}
-          inputMode={type === 'money' ? 'decimal' : 'numeric'}
-          prefix={type === 'money' ? '$' : undefined}
-          value={String(entry ?? '')}
-          status={error ? 'error' : ''}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={described}
-          onChange={(text) => {
-            setIsTyping(true);
-            onChange(text);
-          }}
-          onBlur={() => {
-            setIsTyping(false);
-            const answer = toAnswer(question, entry);
-            const tidy = toEntry(question, answer);
-            if (answer !== undefined && tidy !== entry) onChange(tidy);
-          }}
-        />
-      ) : (
-        <Radio.Group
-          aria-labelledby={`${id}-label`}
-          aria-describedby={described}
-          className={type === 'choice' ? 'choices' : 'yes-no'}
-          value={entry ?? null}
-          options={
-            type === 'choice'
-              ? question.options
-              : [
-                  { value: true, label: 'Yes' },
-                  { value: false, label: 'No' },
-                ]
-          }
-          onChange={({ target }) => {
-            onChange(target.value as Entry);
-          }}
-        />
-      )}
-      {error && (
-        <p id={`${id}-error`} className="field-error">
-          {error}
-          {isWrong && saved !== undefined && (
-            <> Until then, the saved answer is still {answerText(question, saved)}.</>
-          )}
-        </p>
-      )}
+      <div className="question-answer">
+        {isText ? (
+          <AmountInput
+            id={`${id}-input`}
+            inputMode={type === 'money' ? 'decimal' : 'numeric'}
+            prefix={type === 'money' ? '$' : undefined}
+            value={String(entry ?? '')}
+            status={error ? 'error' : ''}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={described}
+            onChange={(text) => {
+              setIsTyping(true);
+              onChange(text);
+            }}
+            onBlur={() => {
+              setIsTyping(false);
+              const answer = toAnswer(question, entry);
+              const tidy = toEntry(question, answer);
+              if (answer !== undefined && tidy !== entry) onChange(tidy);
+            }}
+          />
+        ) : (
+          <Radio.Group
+            aria-labelledby={`${id}-label`}
+            aria-describedby={described}
+            className={type === 'choice' ? 'choices' : 'yes-no'}
+            value={entry ?? null}
+            options={
+              type === 'choice'
+                ? question.options
+                : [
+                    { value: true, label: 'Yes' },
+                    { value: false, label: 'No' },
+                  ]
+            }
+            onChange={({ target }) => {
+              onChange(target.value as Entry);
+            }}
+          />
+        )}
+        {error && (
+          <p id={`${id}-error`} className="field-error">
+            {error}
+            {isWrong && saved !== undefined && (
+              <> Until then, the saved answer is still {answerText(question, saved)}.</>
+            )}
+          </p>
+        )}
+        {canTakeOver && (
+          <Button
+            className="question-same"
+            onClick={() => {
+              setIsTyping(false);
+              onChange(toEntry(question, policyAmount));
+              field.current?.querySelector('input')?.focus(); // the button goes away
+            }}
+          >
+            Same as the policy: {answerText(question, policyAmount)}
+          </Button>
+        )}
+      </div>
       <div id={`${id}-help`} className="question-help">
         {isFromBefore && (
           <p>
             <strong>This is your answer from before. Check that it is still right.</strong>
           </p>
         )}
-        {hint && (
+        {hint && !canTakeOver && (
           <p>
             {labelOf(hint.itemId)} on the current policy:{' '}
             <strong>{describe(hint.itemId, hint.value)}</strong>

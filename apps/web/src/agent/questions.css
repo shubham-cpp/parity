@@ -1,98 +1,251 @@
 /* Questions */
 
-.form-layout {
+.form-start {
   display: grid;
-  gap: 2rem clamp(2rem, 6vw, 4.5rem);
-  padding-bottom: 4rem;
+  gap: 1rem 3rem;
+  padding-bottom: 1.5rem;
 }
 
-.form-aside {
-  display: grid;
-  align-content: start;
-  gap: 1.5rem;
+.form-start > p {
+  max-width: 34rem;
 }
 
-.form-aside .origin {
+.form-start .origin {
   margin: 0;
 }
 
-.form-aside .origin p {
+.form-start .origin p {
   margin-block: 0.25rem 0.75rem;
 }
 
-.one-form {
-  margin: 0;
-}
-
-.one-form figcaption strong {
-  font-size: 1.1875rem;
-  letter-spacing: -0.01em;
-}
-
-.one-form figcaption p {
-  margin-block: 0.25rem 0.875rem;
-  color: var(--muted);
-  font-size: 0.9375rem;
-}
-
-.one-form-bar {
-  display: flex;
-  gap: 3px;
-}
-
-.one-form-part {
-  height: 1.25rem;
-  border: 2px solid var(--accent);
-}
-
-.one-form-ours .one-form-part {
-  background: var(--accent);
-}
-
-.one-form-names {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
-  margin: 0.25rem 0 0.75rem;
-  padding: 0;
-  list-style: none;
-  font-size: 0.875rem;
-}
-
-.form-main {
+.form-layout {
   display: grid;
-  align-content: start;
-  gap: 2.5rem;
-  min-width: 0;
-  max-width: 42rem;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 4rem;
+}
+
+/* On a small screen only the line below stays in view, so that it never covers the field. */
+.form-top {
+  display: contents;
 }
 
 /* Stays in view, so that the agent always sees how much is left and that it is saved. */
 .form-progress {
   position: sticky;
   top: 0;
-  z-index: 1;
-  margin-inline: -0.25rem;
-  padding: 0.75rem 0.25rem;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-block: 0.625rem;
   background: var(--paper);
 }
 
-.form-progress p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.3em;
-}
-
 .save-state {
-  margin-inline-start: auto;
   color: var(--muted);
   font-size: 0.9375rem;
 }
 
+html:has(.form-progress) {
+  scroll-padding-top: 4rem;
+}
+
+.carriers {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.carriers > li {
+  position: relative;
+  min-width: 0;
+}
+
+.carrier {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--control);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.carrier:hover,
+.carrier[aria-expanded='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.carrier-name {
+  font-weight: 650;
+}
+
+.carrier-state {
+  font-size: 0.875rem;
+}
+
+.carrier progress {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+
+.carrier-popover {
+  width: min(24rem, calc(100vw - 2.5rem));
+}
+
+.carrier-list {
+  max-height: min(24rem, 40dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.carrier-list:focus-visible {
+  outline: none;
+}
+
+.carrier-list h3 {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 680;
+}
+
+.carrier-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.carrier-list li {
+  border-bottom: 1px solid var(--line);
+}
+
+.carrier-question {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.carrier-question:focus-visible {
+  outline-offset: -3px;
+}
+
+.carrier-answer {
+  padding: 0.5rem 0.25rem;
+}
+
+.chapters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chapters > li {
+  display: grid;
+}
+
+.chapter {
+  display: grid;
+  align-content: start;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.chapter:hover {
+  border-color: var(--control);
+}
+
+.chapter[aria-current] {
+  border-bottom: 5px solid var(--accent);
+  background: var(--surface);
+}
+
+.chapter-title {
+  font-weight: 650;
+}
+
+.chapter-state {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.chapter-state strong {
+  color: var(--ink);
+}
+
+.form-main {
+  display: grid;
+  align-content: start;
+  gap: 2rem;
+  min-width: 0;
+  margin-top: 2rem;
+}
+
+#chapter {
+  scroll-margin-top: 4rem;
+}
+
 .question {
+  position: relative;
   padding-block: 1.25rem;
   border-bottom: 1px solid var(--line);
   scroll-margin-block: 6rem;
+}
+
+.question-under {
+  margin-inline-start: 1rem;
+  padding-inline-start: 1rem;
+}
+
+/* Asked by the carrier whose list is open. A bar, so that it does not need its colour. */
+.question-marked::before {
+  position: absolute;
+  inset-block: 1rem;
+  inset-inline-start: -0.75rem;
+  border-inline-start: 5px solid var(--accent);
+  content: '';
+}
+
+.question-under.question-marked::before {
+  inset-inline-start: 0;
+}
+
+.question-because {
+  margin-bottom: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.question-same {
+  margin-top: 0.5rem;
 }
 
 .question-text {
@@ -149,6 +302,18 @@
   gap: 1.25rem;
 }
 
+.form-turn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.form-turn .ant-btn {
+  height: auto;
+  min-height: 2.75rem;
+  white-space: normal;
+}
+
 .form-missing {
   display: grid;
   justify-items: start;
@@ -189,26 +354,73 @@ html:has(.save-failed) {
   border: 2px solid var(--ink);
 }
 
-@media (min-width: 60rem) {
-  .form-layout {
-    grid-template-columns: minmax(0, 1fr) 21rem;
+/* The question on one side and its answer on the other. */
+@media (min-width: 48rem) {
+  .question {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 21rem);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 3rem;
   }
 
-  .form-aside {
-    grid-column: 2;
-    position: sticky;
-    top: 1.5rem;
-    align-self: start;
-  }
-
-  .form-main {
+  .question > :not(.question-answer) {
     grid-column: 1;
-    grid-row: 1;
+  }
+
+  .question-text {
+    margin-bottom: 0;
+  }
+
+  .question-answer {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+
+  .question .question-help {
+    margin-top: 0.375rem;
+  }
+
+  .question-under {
+    margin-inline-start: 1.5rem;
+  }
+
+  .carriers {
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  }
+
+  .chapters {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0;
   }
 }
 
-@media (forced-colors: active) {
-  .one-form-ours .one-form-part {
-    background: CanvasText;
+@media (min-width: 60rem) {
+  .form-start {
+    grid-template-columns: minmax(0, 1fr) 27rem;
+  }
+}
+
+/* Not on a low window, as with a large zoom, where it would take too much of the form. */
+@media (min-width: 60rem) and (min-height: 40rem) {
+  .form-top {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: block;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .form-progress {
+    position: static;
+  }
+
+  html:has(.form-progress) {
+    scroll-padding-top: 9rem;
+  }
+
+  #chapter {
+    scroll-margin-top: 9rem;
   }
 }

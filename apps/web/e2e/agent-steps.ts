@@ -18,6 +18,12 @@ export async function confirmedPolicy(page: Page, sampleId: string) {
   return `/policies/${id}`;
 }
 export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+/** Opens one part of the form with the questions. */
+export const openChapter = (page: Page, title: string) =>
+  page
+    .getByRole('navigation', { name: 'Parts of the form' })
+    .getByRole('button', { name: new RegExp(`^${title}`) })
+    .click();
 export const card = (page: Page, name: string) =>
   page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
 /** The phone run checks the narrow width and the desktop run the others. */
