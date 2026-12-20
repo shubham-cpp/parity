@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { exampleResult } from './example.ts';
 import { securityHeaders } from './security-headers.ts';
@@ -11,8 +12,26 @@ if (sourceUrl && !sourceUrl.startsWith('https://')) {
   throw new Error('SOURCE_URL has to be an https:// address');
 }
 
+/** Asks for the font together with the script, so that the text does not change its shape later. */
+const fontFirst: Plugin = {
+  name: 'font-first',
+  apply: 'build',
+  transformIndexHtml(_, { bundle = {} }) {
+    const font = Object.keys(bundle).find((name) => /sans-latin-wght-normal.*\.woff2$/.test(name));
+    if (!font) throw new Error('The build has no font to load first');
+    const attrs = {
+      rel: 'preload',
+      as: 'font',
+      type: 'font/woff2',
+      href: `/${font}`,
+      crossorigin: '',
+    };
+    return [{ tag: 'link', attrs, injectTo: 'head' }];
+  },
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), fontFirst],
   define: {
     __EXAMPLE__: JSON.stringify(exampleResult()),
     __SOURCE_URL__: JSON.stringify(sourceUrl),

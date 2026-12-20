@@ -57,6 +57,11 @@ body {
   outline-offset: 3px;
 }
 
+/* A field shows it with its edge instead. Forced colours take that away, and paint this line. */
+:root :is(input:not([type='radio'], [type='checkbox']), textarea):focus-visible {
+  outline-color: transparent;
+}
+
 .parity-icon {
   flex: none;
   fill: none;
@@ -90,7 +95,7 @@ body {
   color: var(--good);
 }
 
-.parity-status:is(.parity-status-bad, .parity-status-less) {
+.parity-status:is(.parity-status-bad, .parity-status-less, .parity-status-more) {
   background: var(--bad-tint);
   color: var(--bad);
 }

@@ -31,6 +31,9 @@ export const colors = {
   'unsure-tint': '#fcf4df',
 } as const;
 
+/** The bars on the start page, from their pale end to their foot. Nothing else uses these. */
+const light = ['#eef6f5', '#d9eae8', '#cfe4e2', '#b4d4d2', '#9cc6c5', '#7fb3b3'];
+
 const radius = { control: 8, card: 14, tray: 20 };
 /** In milliseconds: a change of colour, and something that opens or moves. */
 export const motion = { fast: 140, move: 300, ease: 'cubic-bezier(0.16, 1, 0.3, 1)' } as const;
@@ -113,6 +116,7 @@ const variables = [
   ...Object.entries({ ...colors, font, medium, float, pressable, focused, ease: motion.ease }),
   ['small', `400 0.8125rem/1.125rem ${font}`],
   ['text', `400 0.875rem/1.25rem ${font}`],
+  ...light.map((color, index) => [`light-${index + 1}`, color]),
   ...pixels(radius, 'r'),
   ['fast', `${motion.fast}ms`],
   ['move', `${motion.move}ms`],

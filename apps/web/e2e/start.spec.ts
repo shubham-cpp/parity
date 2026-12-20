@@ -15,6 +15,34 @@ test('the start page explains Parity, reaches the database and is accessible', a
   await checkPage(page);
 });
 
+test('nothing on the start page moves while it loads', async ({ page, isMobile }) => {
+  for (const width of isMobile ? [320, 390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    // The page's own code and style come late, as on a poor connection.
+    await page.route(/\/assets\/StartPage/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await route.continue();
+    });
+    await page.goto('/');
+    await expect(page.getByText('The demo is ready')).toBeVisible();
+    const moved = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let sum = 0;
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries())
+              sum += (entry as unknown as { value: number }).value;
+          }).observe({ type: 'layout-shift', buffered: true });
+          setTimeout(() => {
+            resolve(sum);
+          }, 1500);
+        }),
+    );
+    expect(moved, `at ${width} pixels`).toBeLessThan(0.02);
+    await page.unrouteAll();
+  }
+});
+
 test('a visitor can skip ahead to the three quotes of a prepared bakery', async ({ page }) => {
   await watchCsp(page);
   await page.goto('/');

@@ -59,7 +59,9 @@ export function StartPage() {
         <ol className="cells">
           <li>
             <div className="cell-picture" aria-hidden>
-              <span className="words">{policyWords.text}</span>
+              <div>
+                <span className="words">{policyWords.text}</span>
+              </div>
               <span className="meta">Policy, page {policyWords.page}</span>
             </div>
             <h3>Read the current policy</h3>

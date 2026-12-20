@@ -7,7 +7,7 @@ export function Layout() {
   const isStart = useMatch('/') !== null;
   const [place, setPlace] = useState<HTMLElement | null>(null);
   return (
-    <div className="layout">
+    <div className={isStart ? 'layout layout-start' : 'layout'}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>

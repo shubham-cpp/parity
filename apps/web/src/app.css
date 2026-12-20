@@ -23,6 +23,17 @@ main:has(.page-loading) {
   min-height: 100dvh;
 }
 
+/* The start page is as wide as the window. Its header is here and not in the page's own file, which
+   arrives later, so that nothing moves when it does. */
+.layout-start main {
+  max-width: none;
+  padding: 0;
+}
+
+.layout-start main > :is(.page-loading, [role='alert']) {
+  padding: 2rem 1.5rem;
+}
+
 /* These only take the focus by script, to say where the agent is. They cannot be used, so they get no
    ring. */
 :root :is(main, h1, h2, h3):focus-visible {
@@ -79,6 +90,20 @@ main:has(.page-loading) {
     linear-gradient(var(--teal) 0 0) bottom left / 60% 0.3125rem no-repeat;
 }
 
+.layout-start .header {
+  border-color: transparent;
+}
+
+.layout-start .header > .frame {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-height: 4.75rem;
+}
+
+.layout-start .wordmark {
+  font-size: 1.1875rem;
+}
+
 .footer {
   padding-block: 1.5rem 2.5rem;
   color: var(--soft);
@@ -94,7 +119,8 @@ main:has(.page-loading) {
 
 .page-title {
   font-size: 1.75rem;
-  letter-spacing: -0.028em;
+  letter-spacing: -0.018em;
+  word-spacing: 0.05em;
   line-height: 1.215;
   overflow-wrap: break-word;
 }
@@ -117,7 +143,10 @@ h2 {
 
 /* Whose policy it is. */
 .case-name,
-.meta {
+.meta,
+.values :is(dt, small),
+.offer-why dt,
+.offer-list small {
   color: var(--soft);
   font: var(--small);
 }
@@ -181,8 +210,8 @@ summary::-webkit-details-marker {
 
 summary::before {
   flex: none;
-  width: 0.4375rem;
-  height: 0.4375rem;
+  width: 0.5em;
+  height: 0.5em;
   border: solid;
   border-width: 1.5px 1.5px 0 0;
   content: '';
@@ -217,6 +246,16 @@ summary::before {
   border-top: 1px solid var(--line);
 }
 
+/* What something is called on one side, and its state on the other. */
+.item-head,
+.offer-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
 /* Two values beside each other: what the client has now, and what the quote gives. */
 
 .values {
@@ -230,15 +269,9 @@ summary::before {
   border-inline-start: 1px solid var(--line);
 }
 
-.values dt,
-.values small {
-  color: var(--soft);
-  font: var(--small);
-  letter-spacing: normal;
-}
-
 .values small {
   display: block;
+  letter-spacing: normal;
 }
 
 .values dd {
@@ -273,6 +306,17 @@ summary::before {
   background: var(--teal-tint);
 }
 
+/* The ring goes around the whole box. */
+:root :is(.answers, .choices, .yes-no, .offer-choice) label:has(:focus-visible) {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
+
+:root :is(.answers, .choices, .yes-no, .offer-choice) :is(input, .ant-radio) {
+  outline: none;
+  box-shadow: none;
+}
+
 /* A field to type in. Ant Design has its own, which looks the same. */
 .share-link,
 .offer-field :is(input[type='text'], textarea) {
@@ -283,13 +327,22 @@ summary::before {
   background: var(--ground);
   color: inherit;
   font: inherit;
+  transition: border-color var(--fast);
 }
 
-/* Something to know, which asks for nothing. */
+:is(.share-link, .offer-field :is(input[type='text'], textarea)):hover {
+  border-color: var(--ink);
+}
+
+:is(.share-link, .offer-field :is(input[type='text'], textarea)):focus {
+  border-color: var(--teal);
+  box-shadow: var(--focused);
+}
+
+/* Something to know, which asks for nothing. It is as wide as what it stands above. */
 .note {
   display: flex;
   gap: 0.625rem;
-  max-width: 46rem;
   padding: 0.75rem 0.875rem;
   border-radius: 0.75rem;
   background: var(--tray);
@@ -303,8 +356,12 @@ summary::before {
 }
 
 .note > div {
-  flex: 1;
+  flex: 0 1 46rem;
   min-width: 0;
+}
+
+.note + .note {
+  margin-top: 0.75rem;
 }
 
 .note a {
@@ -330,7 +387,6 @@ summary::before {
   border: 1px solid var(--control);
   border-radius: var(--r-control);
   background: var(--ground);
-  color: var(--ink);
   font: inherit;
   font-size: 0.9375rem;
   font-weight: var(--medium);
@@ -480,12 +536,41 @@ summary::before {
   main {
     padding-top: 1.5rem;
   }
+
+  .layout-start main > :is(.page-loading, [role='alert']) {
+    padding: 1.5rem 1rem;
+  }
+
+  .layout-start .header > .frame {
+    min-height: 4rem;
+  }
 }
 
-/* A phone zooms into a field with smaller text, and does not zoom back. */
 @media (pointer: coarse) {
-  :root :is(input, textarea) {
-    font-size: 1rem;
+  /* A phone zooms into a field with smaller text, and does not zoom back. */
+  :is(input, textarea) {
+    font-size: 1rem !important;
+  }
+
+  /* Easier to hit with a thumb, and nothing looks different. */
+  summary,
+  .text-button,
+  .case-line a,
+  .review-back a {
+    position: relative;
+  }
+
+  /* Or it would lie over the link in the line above. */
+  .note .text-button {
+    margin-top: 0.75rem;
+  }
+
+  :is(summary, .text-button, .case-line a, .review-back a)::after {
+    position: absolute;
+    inset: 50% -0.25rem auto;
+    height: 2.75rem;
+    content: '';
+    translate: 0 -50%;
   }
 }
 
@@ -496,7 +581,7 @@ summary::before {
     forced-color-adjust: none;
   }
 
-  .float,
+  .float:not(:empty),
   .note,
   .parity-status,
   .skip-link:focus {
