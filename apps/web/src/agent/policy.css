@@ -179,11 +179,13 @@
 .item-about,
 .item-context:not([hidden]) {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   min-width: 0;
 }
 
 .item-pair .item-context {
+  justify-self: stretch;
   padding-block: 0.75rem 0.5rem;
   font-weight: 400;
 }
@@ -194,7 +196,7 @@
   margin: 0;
 }
 
-.item-pair div {
+.item-pair > div {
   display: grid;
   grid-template-columns: 3.25rem minmax(0, 1fr);
   align-items: start;
@@ -207,6 +209,9 @@
 }
 
 .item-pair dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
   margin: 0;
 }
 
@@ -258,17 +263,30 @@
 }
 
 /* A row is for a value that stands in the policy's words as it is, so it needs no labels. */
-.items .item-label,
+/* As wide as the row, under the answer beside its words. */
+.items .item-context {
+  margin-inline-end: -17rem;
+}
+
 .items .item-about {
+  display: contents;
+}
+
+.items :is(.item-label, .item-pair) {
   grid-column: 1;
 }
 
-.items .item-about {
-  gap: 0.25rem;
+.items .item-notes {
+  grid-column: 1 / -1;
+  color: var(--muted);
 }
 
-.items .item-notes {
-  color: var(--muted);
+.items .notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  padding: 0;
+  list-style: none;
 }
 
 .items .item-pair {
@@ -277,7 +295,7 @@
   gap: 0 0.75rem;
 }
 
-.items .item-pair div {
+.items .item-pair > div {
   display: block;
 }
 
@@ -338,6 +356,10 @@
   min-width: 0;
 }
 
+:root .item-answer .ant-form-item {
+  margin-bottom: 0.75rem;
+}
+
 .form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -349,9 +371,25 @@
   padding-inline: 0.25rem;
 }
 
+/* A long value takes a second line in its button, and "Change" stays beside it. */
+.items .item-actions:not(:has(> p, form)) {
+  flex-wrap: nowrap;
+}
+
+:root .items .item-actions > .ant-btn {
+  height: auto;
+  min-height: 2.75rem;
+  padding-block: 0.125rem;
+  white-space: normal;
+}
+
 /* A form needs the whole width. */
 .items .item:has(form) {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.items .item:has(form) .item-context {
+  margin-inline-end: 0;
 }
 
 .items .item:has(form) .item-answer {
@@ -459,6 +497,7 @@
 
 .notes {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   margin: 0;
   padding-inline-start: 1.125rem;
@@ -613,11 +652,18 @@
   .items .item-answer {
     grid-row: auto;
     grid-column: 1;
+    column-gap: 0.25rem;
+  }
+
+  .items .item-context {
+    margin-inline-end: 0;
   }
 
   .items .item-status {
+    flex: 1 1 9rem;
     grid-auto-flow: column;
-    gap: 0.75rem;
+    justify-content: start;
+    gap: 0.5rem;
   }
 }
 
