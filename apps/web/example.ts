@@ -5,8 +5,12 @@ import {
   labelOf,
   quoteText,
   describe,
+  itemIds,
+  type Finding,
   type ItemId,
 } from '@parity/coverage';
+
+type Counts = Record<'lost' | 'reduced' | 'unclear' | 'improved' | 'gained', number>;
 
 /** What the start page shows: what happens to one client's coverage with one quote. */
 export interface ExampleResult {
@@ -14,6 +18,10 @@ export interface ExampleResult {
   todayCents: number;
   /** With what was restored. */
   quoteCents: number;
+  /** How many covers differ: in the quote as it came, and with what was restored. */
+  bare: Counts;
+  restored: Counts;
+  total: number;
   items: {
     itemId: ItemId;
     label: string;
@@ -22,6 +30,17 @@ export interface ExampleResult {
     restoredTo: string | null;
   }[];
 }
+
+const countsOf = (findings: Finding[]): Counts => {
+  const count = (wanted: keyof Counts) => findings.filter(({ result }) => result === wanted).length;
+  return {
+    lost: count('lost'),
+    reduced: count('reduced'),
+    unclear: count('unclear'),
+    improved: count('improved'),
+    gained: count('gained'),
+  };
+};
 
 /**
  * The bakery with the quote that the demo is about, worked out with the same code as in the API. Vite
@@ -35,12 +54,12 @@ export function exampleResult(): ExampleResult {
   const compared = (endorsements: string[]) => {
     const quoted = quote(carrier, form, { endorsements });
     if (quoted.status !== 'quoted') throw new Error('The example has no quote');
+    const findings = compare(currentPolicy, quoted.cover, businessFrom(answers));
     return {
       cover: quoted.cover,
       premiumCents: quoted.premiumCents,
-      worse: compare(currentPolicy, quoted.cover, businessFrom(answers)).filter(({ result }) =>
-        blocksBinding(result),
-      ),
+      counts: countsOf(findings),
+      worse: findings.filter(({ result }) => blocksBinding(result)),
     };
   };
   const bare = compared([]);
@@ -58,6 +77,9 @@ export function exampleResult(): ExampleResult {
     business: name,
     todayCents: currentPremiumCents,
     quoteCents: chosen.premiumCents,
+    bare: bare.counts,
+    restored: chosen.counts,
+    total: itemIds.length,
     // What is still lost comes first.
     items: items.sort((a, b) => Number(a.restoredTo !== null) - Number(b.restoredTo !== null)),
   };

@@ -158,8 +158,8 @@ describe('start page', () => {
   it('says why it cannot skip ahead', async () => {
     server({ 'POST demo': () => refusal(429, 'DEMO_BUSY', 'Too many demos.') });
     renderAt('/');
-    const main = await screen.findByRole('link', { name: 'Try the demo' });
-    const skip = screen.getByRole('button', { name: /^Skip ahead/ });
+    const skip = await screen.findByRole('button', { name: /^Skip ahead/ });
+    const main = within(screen.getByRole('main')).getByRole('link', { name: 'Try the demo' });
     expect(main.compareDocumentPosition(skip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(skip);
     expect((await screen.findByRole('alert')).textContent).toBe('Too many demos.');

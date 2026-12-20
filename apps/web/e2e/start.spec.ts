@@ -62,8 +62,8 @@ test('content attached to the body has the theme', async ({ page }) => {
   await page.keyboard.press('Shift+Tab');
   const portal = page.locator('#portal');
   await expect(portal).toBeFocused();
-  await expect(portal).toHaveCSS('font-family', /Public Sans/);
+  await expect(portal).toHaveCSS('font-family', /Instrument Sans/);
   await expect(portal).toHaveCSS('color', 'rgb(10, 90, 96)');
-  await expect(portal).toHaveCSS('outline', '3px solid rgb(10, 90, 96)');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(243, 247, 246)');
+  await expect(portal).toHaveCSS('outline', '2px solid rgb(10, 90, 96)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 });
