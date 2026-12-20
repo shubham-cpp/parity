@@ -5,3 +5,9 @@
 **/.env*
 .direnv
 .git
+.agents
+.claude
+.hermes
+design-system
+taste
+skills-lock.json
