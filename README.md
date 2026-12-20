@@ -15,9 +15,9 @@ the start page opens the screen below at once.
 
 ![Three quotes for the bakery, each with what it costs and what it leaves out](docs/images/quotes.png)
 
-|                  The agent confirms each value beside its source                   |                       The client decides on a phone                       |
-| :--------------------------------------------------------------------------------: | :-----------------------------------------------------------------------: |
-| <img src="docs/images/values.png" width="560" alt="A policy value and its source"> | <img src="docs/images/client.png" width="240" alt="The offer on a phone"> |
+|                             The agent confirms each value beside its source                             |                       The client decides on a phone                       |
+| :-----------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------: |
+| <img src="docs/images/values.png" width="560" alt="Policy values, each beside the words of the policy"> | <img src="docs/images/client.png" width="240" alt="The offer on a phone"> |
 
 ## How it works
 
