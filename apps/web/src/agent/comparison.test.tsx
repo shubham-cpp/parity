@@ -818,7 +818,7 @@ describe('the form', () => {
     const name = carriers.find(({ id }) => id === only?.neededBy[0])?.name ?? '';
     expect(message?.textContent).toMatch(/ and \w+ have all answers\./);
     expect(message?.textContent).toContain(
-      `${name} cannot give a quote until every question is answered that it asks.`,
+      `${name} still needs answers and cannot give a quote yet.`,
     );
   });
 

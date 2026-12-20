@@ -102,7 +102,7 @@ export function stillNeededText(
   return [
     ready.length > 0 && `${namesOf(ready)} ${ready.length === 1 ? 'has' : 'have'} all answers.`,
     waiting.length > 0 &&
-      `${namesOf(waiting)} cannot give a quote until every question is answered that ${waiting.length === 1 ? 'it asks' : 'they ask'}.`,
+      `${namesOf(waiting)} still ${waiting.length === 1 ? 'needs' : 'need'} answers and cannot give a quote yet.`,
   ]
     .filter(Boolean)
     .join(' ');
