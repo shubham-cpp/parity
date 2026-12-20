@@ -32,7 +32,7 @@ export function DemoStatus() {
   );
 
   function status() {
-    if (isFetching) return <StatusLabel tone="unknown">Checking if the demo is ready</StatusLabel>;
+    if (isFetching) return <StatusLabel tone="plain">Checking if the demo is ready</StatusLabel>;
     if (isError) return <StatusLabel tone="bad">The demo server does not answer</StatusLabel>;
     if (isDown) {
       return <StatusLabel tone="bad">The demo server cannot reach its database</StatusLabel>;

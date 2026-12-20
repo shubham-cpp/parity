@@ -1,18 +1,19 @@
 import { dollars, type Result } from '@parity/coverage';
+import type { StatusTone } from '@parity/ui/plain';
 
 /* Words for the pages of both the agent and the client. Those for items and values are in the package,
    because an offer stores them. */
 export { dollars };
 
 /** The kind of mark beside a result. */
-export const resultTone: Record<Result, 'good' | 'bad' | 'unknown'> = {
+export const resultTone: Record<Result, StatusTone> = {
   lost: 'bad',
-  reduced: 'bad',
-  unclear: 'unknown',
+  reduced: 'less',
+  unclear: 'unsure',
   gained: 'good',
   improved: 'good',
-  same: 'good',
-  not_applicable: 'unknown',
+  same: 'plain',
+  not_applicable: 'plain',
 };
 
 /** The items that can be folded away. */

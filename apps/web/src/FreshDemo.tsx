@@ -55,7 +55,7 @@ export function FreshDemo({ isOfferOut = false, className = 'button' }: Props) {
       ref={panel}
       tabIndex={-1}
       role="group"
-      className="fresh-demo"
+      className="float fresh-demo"
       aria-labelledby="fresh-title"
       aria-describedby="fresh-text"
     >
@@ -70,11 +70,11 @@ export function FreshDemo({ isOfferOut = false, className = 'button' }: Props) {
           : 'You get an empty demo. You cannot come back to this one, and it is deleted when its 24 hours are over. Until then, a link that you sent to a client keeps working.'}
       </p>
       {start.isError && !leavesOffer(start.error) && (
-        <p className="start-error" role="alert">
+        <p className="field-error" role="alert">
           {messageOf(start.error)}
         </p>
       )}
-      <div className="fresh-demo-actions">
+      <div className="actions">
         {/* First, so that a double click on the button before this question changes nothing. */}
         <button
           type="button"

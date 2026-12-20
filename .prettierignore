@@ -8,3 +8,8 @@ dist/
 test-results/
 playwright-report/
 packages/evals/report/index.html
+.claude/
+.agents/
+.hermes/
+taste/
+design-system/

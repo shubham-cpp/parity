@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./plain": "./src/plain.ts",
     "./tokens": "./src/tokens.ts",
     "./styles.css": "./src/styles.css"
   },
@@ -14,8 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ant-design/icons": "6.3.4",
-    "@fontsource-variable/public-sans": "5.3.1",
+    "@fontsource-variable/instrument-sans": "5.3.1",
     "antd": "6.7.4"
   },
   "peerDependencies": {

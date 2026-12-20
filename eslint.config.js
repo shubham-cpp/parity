@@ -4,7 +4,18 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['**/dist/', '**/test-results/', '**/playwright-report/', '**/.vercel/']),
+  globalIgnores([
+    '**/dist/',
+    '**/test-results/',
+    '**/playwright-report/',
+    '**/.vercel/',
+    // Drafts and tools of one computer, which are not part of the app.
+    '.claude/',
+    '.agents/',
+    '.hermes/',
+    'taste/',
+    'design-system/',
+  ]),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.strictTypeChecked],

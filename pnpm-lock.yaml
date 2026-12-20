@@ -263,9 +263,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@ant-design/icons':
-        specifier: 6.3.4
-        version: 6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@parity/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -476,10 +473,7 @@ importers:
 
   packages/ui:
     dependencies:
-      '@ant-design/icons':
-        specifier: 6.3.4
-        version: 6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@fontsource-variable/public-sans':
+      '@fontsource-variable/instrument-sans':
         specifier: 5.3.1
         version: 5.3.1
       antd:
@@ -694,8 +688,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource-variable/public-sans@5.3.1':
-    resolution: {integrity: sha512-CqFfKAccDwwTjSB+8xcAyiCbOcd9V35/Jm/X01OjmAkzTX5+MO78vw09oNfX9qxYcdEf+/wTc0X0SjcEIkMXEQ==}
+  '@fontsource-variable/instrument-sans@5.3.1':
+    resolution: {integrity: sha512-wzGCv+XcXpLmEGHols6perKNHgP9yzf4Qvrr2Q7z10wb2SxAHmYJDsVzXSGhBrabKMalfFHBC0zOIL6MiGkK9A==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3228,7 +3222,7 @@ snapshots:
     optionalDependencies:
       '@noble/hashes': 1.8.2
 
-  '@fontsource-variable/public-sans@5.3.1': {}
+  '@fontsource-variable/instrument-sans@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

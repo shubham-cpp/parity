@@ -15,7 +15,6 @@
     "screenshots": "playwright test --config screenshots.config.ts"
   },
   "dependencies": {
-    "@ant-design/icons": "6.3.4",
     "@parity/contracts": "workspace:*",
     "@parity/coverage": "workspace:*",
     "@parity/ui": "workspace:*",

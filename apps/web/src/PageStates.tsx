@@ -13,7 +13,7 @@ export function PageLoading() {
 
 export function PageMessage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="intro" role="alert">
+    <section role="alert">
       <title>{`${title} | Parity`}</title>
       <PageTitle className="page-title">{title}</PageTitle>
       <div className="lede">{children}</div>

@@ -3,7 +3,7 @@ import { PageTitle } from './PageTitle';
 
 export function NotFoundPage() {
   return (
-    <section className="intro">
+    <section>
       <title>Page not found | Parity</title>
       <PageTitle className="page-title">There is no page at this address</PageTitle>
       <p className="lede">

@@ -1,4 +1,4 @@
-@import '@fontsource-variable/public-sans';
+@import '@fontsource-variable/instrument-sans';
 
 *,
 *::before,
@@ -6,55 +6,105 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--ground);
   color: var(--ink);
-  font: 400 1rem/1.6 var(--font);
+  font: 400 0.9375rem/1.6 var(--font);
   -webkit-font-smoothing: antialiased;
 }
 
 /* Defaults with no specificity, so any class can override them. */
-:where(h1, h2, h3) {
+:where(h1, h2, h3, h4) {
   margin: 0;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-size: 1em;
   text-wrap: balance;
 }
 
-:where(p, ol, dl, dd) {
+:where(h1, h2, h3, h4, strong, b) {
+  font-weight: var(--medium);
+}
+
+:where(p, ul, ol, dl, dd, figure, blockquote) {
   margin: 0;
 }
 
+:where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(p) {
+  text-wrap: pretty;
+}
+
 :where(a) {
-  color: var(--accent);
+  color: var(--teal);
+}
+
+:where(mark) {
+  background: var(--mark);
+  color: var(--ink);
 }
 
 :root :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--teal);
   outline-offset: 3px;
 }
 
-/* Ant Design draws this ring around the whole field, not the input inside it. */
-:root .ant-input-number input:focus-visible {
-  outline: none;
+.parity-icon {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .parity-status {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  font-weight: 600;
+  gap: 0.375rem;
+  min-height: 1.5rem;
+  padding: 0.1875rem 0.5625rem 0.1875rem 0.4375rem;
+  border-radius: 0.75rem;
+  background: var(--fill);
+  color: var(--body);
+  font-size: 0.8125rem;
+  font-weight: var(--medium);
+  line-height: 1.125rem;
+  text-align: start;
+}
+
+.parity-status-plain {
+  padding-inline-start: 0.5625rem;
 }
 
 .parity-status-good {
+  background: var(--good-tint);
   color: var(--good);
 }
 
-.parity-status-bad {
+.parity-status:is(.parity-status-bad, .parity-status-less) {
+  background: var(--bad-tint);
   color: var(--bad);
 }
 
-.parity-status-unknown {
-  color: var(--muted);
+.parity-status-unsure {
+  background: var(--unsure-tint);
+  color: var(--unsure);
+}
+
+/* What moves explains something, but nobody needs it. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+  }
 }
