@@ -49,7 +49,7 @@ export const groupText = {
   },
   same: {
     title: 'Written the same way',
-    text: 'The policy’s words hold the same value. That does not make it right, so compare each one.',
+    text: 'The policy’s words hold the same value. That does not make it right, so compare each one, then press its circle.',
     notes: ' A note says what else the policy has about it.',
   },
 } as const;

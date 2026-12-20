@@ -1,4 +1,5 @@
 import type { Offer, OfferState, OfferView } from '@parity/contracts';
+import { Icon } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -148,7 +149,7 @@ function Outdated({ view, state, failure, onFailure }: OutdatedProps) {
       <header className="page-head">
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">{heading}</PageTitle>
-        <p className="page-lede">
+        <p className="lede">
           {isBound
             ? 'Parity was updated after that, so the confirmation can no longer be shown.'
             : 'Parity was updated after you sent it. The client’s link does not work any more, and nothing can be signed or bound. Take the offer back, then send it again.'}
@@ -207,7 +208,7 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
       <header className="page-head">
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">{titles[state]}</PageTitle>
-        <p className="page-lede">
+        <p className="lede">
           {carrier.name} for <strong>{dollars(snapshot.premiumCents)}</strong> a year, starting on{' '}
           {dayText(snapshot.startsOn)}. {isWaiting && 'This page updates by itself.'}
         </p>
@@ -251,7 +252,7 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
             </>
           )}
         </div>
-        <aside className="offer-page-aside" aria-label="This offer">
+        <aside className="card offer-page-aside" aria-label="This offer">
           <Progress offer={offer} />
           {!bound && (
             <>
@@ -277,7 +278,7 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
 /** The demo is over, and can be run again. */
 function Finished() {
   return (
-    <section className="finished" aria-labelledby="finished">
+    <section className="card finished" aria-labelledby="finished">
       <h2 id="finished" className="aside-title">
         That is the whole demo
       </h2>
@@ -310,7 +311,8 @@ function Progress({ offer }: { offer: Offer }) {
       <ol className="offer-progress">
         {steps.map(({ label, at }) => (
           <li key={label} className={at ? 'offer-progress-done' : undefined}>
-            {label}
+            {at && <Icon name="ok" />}
+            <span>{label}</span>
             {at && <time dateTime={at}>{dateTime.format(new Date(at))}</time>}
           </li>
         ))}
@@ -329,10 +331,8 @@ interface SentBackProps {
 function SentBack({ snapshot, sentBack: { items, note }, children }: SentBackProps) {
   const refused = snapshot.items.filter(({ finding }) => items.includes(finding.itemId));
   return (
-    <section className="returned" aria-labelledby="sent-back">
-      <h2 id="sent-back" className="section-title">
-        What the client says
-      </h2>
+    <section className="card returned" aria-labelledby="sent-back">
+      <h2 id="sent-back">What the client says</h2>
       {refused.length > 0 && (
         <p>
           They do not accept: <strong>{listOf(refused.map(({ words }) => words.label))}</strong>.
@@ -362,11 +362,9 @@ function BindPanel({ offer: { snapshot, blocks }, isBinding, isBusy, onBind }: B
   };
   if (blocks.length > 0) {
     return (
-      <section aria-labelledby="blocked">
-        <h2 id="blocked" className="section-title">
-          What still blocks binding
-        </h2>
-        <ul className="blocks offer-blocks">
+      <section aria-labelledby="blocked" className="card">
+        <h2 id="blocked">What still blocks binding</h2>
+        <ul className="blocks">
           {blocks.map((block) => (
             <li key={block}>{reasons[block]}</li>
           ))}
@@ -375,10 +373,8 @@ function BindPanel({ offer: { snapshot, blocks }, isBinding, isBusy, onBind }: B
     );
   }
   return (
-    <section className="bind" aria-labelledby="bind">
-      <h2 id="bind" className="section-title">
-        Pay and bind
-      </h2>
+    <section className="card bind" aria-labelledby="bind">
+      <h2 id="bind">Pay and bind</h2>
       <p>
         <strong>Demo payment: no money moves.</strong> In a real product the client would pay{' '}
         {dollars(premiumCents)} here. There is nothing to fill in.
@@ -387,13 +383,7 @@ function BindPanel({ offer: { snapshot, blocks }, isBinding, isBusy, onBind }: B
         Binding checks once more that the quote is exactly what the client signed. It cannot be
         undone.
       </p>
-      <Button
-        type="primary"
-        size="large"
-        loading={isBinding}
-        disabled={isBusy && !isBinding}
-        onClick={onBind}
-      >
+      <Button type="primary" loading={isBinding} disabled={isBusy && !isBinding} onClick={onBind}>
         Pay and bind (demo)
       </Button>
     </section>
@@ -431,7 +421,7 @@ function TakeBack({ state, isPending, isBusy, onTakeBack }: TakeBackProps) {
         {state === 'signed' && ', and their signature is deleted'}. You can then change the quote
         and send a new offer.
       </p>
-      <div className="item-actions">
+      <div className="actions">
         <Button autoFocus loading={isPending} disabled={isBusy && !isPending} onClick={onTakeBack}>
           Take it back
         </Button>

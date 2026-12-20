@@ -51,7 +51,7 @@ export function FindingCard(props: Props) {
       <div className="finding-head">
         <h3 tabIndex={-1}>{labelOf(itemId)}</h3>
         <StatusLabel tone={resultTone[result]}>{resultLabel(itemId, result)}</StatusLabel>
-        <span className={`matters matters-${materiality}`}>{materialityText[materiality]}</span>
+        <span className={`meta matters-${materiality}`}>{materialityText[materiality]}</span>
       </div>
 
       <dl className="values">
@@ -208,7 +208,7 @@ function Supply(props: Props) {
     return (
       <div className="decided">
         <p>{carrierName}’s quote does not state this. You entered it.</p>
-        <div className="item-actions">
+        <div className="actions">
           <Button
             aria-label={`Change: ${labelOf(id)}`}
             disabled={disabled}

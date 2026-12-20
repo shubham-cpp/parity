@@ -121,7 +121,7 @@ export function ItemForm({
           {error}
         </p>
       )}
-      <div className="form-actions">
+      <div className="actions">
         <Button
           type={isMain ? 'primary' : 'default'}
           htmlType="submit"

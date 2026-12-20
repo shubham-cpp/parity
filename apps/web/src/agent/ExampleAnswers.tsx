@@ -1,5 +1,6 @@
 import { Button } from 'antd';
 import { useState } from 'react';
+import { Note } from '../Note';
 import { useFocusReturn } from './focus-return';
 
 /** Asks first when there are answers that would be replaced. */
@@ -7,13 +8,13 @@ export function ExampleAnswers({ hasAnswers, onUse }: { hasAnswers: boolean; onU
   const [isAsking, setIsAsking] = useState(false);
   const opener = useFocusReturn(isAsking);
   return (
-    <div className="origin">
+    <Note className="example-note">
       <p>
-        <strong>Example data</strong> This business is made up. You can fill the form with made-up
+        <strong>Example data.</strong> This business is made up. You can fill the form with made-up
         answers. They replace yours.
       </p>
       {isAsking ? (
-        <div className="item-actions" role="group" aria-label="Replace your answers?">
+        <div className="actions" role="group" aria-label="Replace your answers?">
           <Button
             autoFocus
             onClick={() => {
@@ -42,6 +43,6 @@ export function ExampleAnswers({ hasAnswers, onUse }: { hasAnswers: boolean; onU
           Use example answers
         </Button>
       )}
-    </div>
+    </Note>
   );
 }

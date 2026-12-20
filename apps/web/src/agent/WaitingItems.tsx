@@ -18,7 +18,7 @@ export function WaitingItems({ isReading, items }: Props) {
     <>
       <div className="check-head">
         <div>
-          <h2 id="values" tabIndex={-1} className="section-title">
+          <h2 id="values" tabIndex={-1}>
             {itemIds.length} values to {items ? 'check' : 'find'}
           </h2>
           <ol className="what-happens">
@@ -33,7 +33,7 @@ export function WaitingItems({ isReading, items }: Props) {
           </p>
         </div>
       </div>
-      <ul className="items" aria-labelledby="values">
+      <ul className="rows items" aria-labelledby="values">
         {itemIds.map((itemId) => (
           <li key={itemId}>
             <h3 className="item-row">
@@ -42,7 +42,7 @@ export function WaitingItems({ isReading, items }: Props) {
                 {items && describe(itemId, items[itemId].value)}
                 {isWaiting && <span aria-hidden className="item-blank" />}
               </span>
-              <span className="item-status item-pending">
+              <span className="item-status">
                 {items ? 'To confirm' : isReading ? 'Waiting' : 'Not read yet'}
               </span>
             </h3>

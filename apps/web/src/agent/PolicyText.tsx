@@ -42,7 +42,7 @@ export function PolicyText({ pages, shown, onBack }: Props) {
 
   return (
     <section className="policy-text" aria-labelledby="policy-text">
-      <h2 id="policy-text" tabIndex={-1} className="section-title">
+      <h2 id="policy-text" tabIndex={-1}>
         Policy text
       </h2>
       <p className="section-note">

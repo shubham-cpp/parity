@@ -45,3 +45,9 @@ export const fits = async (page: Page) => {
   }
   if (before) await page.setViewportSize(before);
 };
+
+/** The page of a policy, with the business that it is about. */
+export async function policyOf(page: Page, name: string) {
+  await expect(page.getByRole('heading', { level: 1, name: 'Check each value' })).toBeVisible();
+  await expect(page.locator('.case-name')).toContainText(name);
+}

@@ -611,7 +611,7 @@ describe('the form', () => {
     open('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     expect((count as HTMLInputElement).value).toBe('');
-    expect(screen.getByText('Example data')).toBeTruthy();
+    expect(screen.getByText('Example data.')).toBeTruthy();
     fireEvent.click(button('Use example answers'));
     expect((count as HTMLInputElement).value).toBe('8');
     fireEvent.click(chapter('Food and kitchen'));

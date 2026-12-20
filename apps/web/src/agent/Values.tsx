@@ -54,8 +54,8 @@ export function Values({
 
   if (nothingFound && left === itemIds.length && !byHand) {
     return (
-      <section className="nothing" aria-labelledby="nothing">
-        <h2 id="nothing" tabIndex={-1} className="section-title">
+      <section className="card nothing" aria-labelledby="nothing">
+        <h2 id="nothing" tabIndex={-1}>
           This does not look like a policy
         </h2>
         <p>
@@ -88,8 +88,8 @@ export function Values({
         </div>
 
         {confirmedPolicy && (
-          <section className="done" aria-labelledby="done">
-            <h2 id="done" tabIndex={-1} className="section-title">
+          <section className="card done" aria-labelledby="done">
+            <h2 id="done" tabIndex={-1}>
               <StatusLabel tone="good">Policy confirmed</StatusLabel>
             </h2>
             <p>
@@ -100,22 +100,12 @@ export function Values({
               all carriers.
             </p>
             <p>
-              <Link to={`/policies/${policy.id}/questions`} className="cta">
+              <Link to={`/policies/${policy.id}/questions`} className="button button-main">
                 Answer the questions
               </Link>
             </p>
           </section>
         )}
-
-        <div>
-          <h2 id="values" className="section-title">
-            Check each value
-          </h2>
-          <p className="section-note">
-            The AI suggests these values. Compare each one with the policy’s words beside it. Press
-            those words to read what stands around them.
-          </p>
-        </div>
       </div>
       {(['closer', 'same'] as const)
         .filter((group) => groups[group].length > 0)
@@ -123,10 +113,10 @@ export function Values({
           const ids = groups[group];
           const done = ids.filter((itemId) => items[itemId].confirmed).length;
           return (
-            <section key={group} className="group" aria-labelledby={`group-${group}`}>
+            <section key={group} aria-labelledby={`group-${group}`}>
               <div className="group-head">
-                <h3 id={`group-${group}`}>{groupText[group].title}</h3>
-                <p>
+                <h2 id={`group-${group}`}>{groupText[group].title}</h2>
+                <p className="meta">
                   {done} of {ids.length} confirmed
                 </p>
               </div>
@@ -135,7 +125,7 @@ export function Values({
                 {group === 'same' && ids.some((id) => hasNotes(items[id])) && groupText.same.notes}
               </p>
               <ul
-                className={group === 'closer' ? 'cards' : 'items'}
+                className={`rows ${group === 'closer' ? 'cards' : 'items'}`}
                 aria-labelledby={`group-${group}`}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter') return;

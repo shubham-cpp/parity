@@ -165,7 +165,13 @@ function CarrierCard(props: CardProps) {
         >
           <span className="carrier-name">{carrier.name}</span>{' '}
           <span className="carrier-state">
-            {open.length === 0 ? '✓ All answered' : `Needs ${open.length} more`}
+            {open.length === 0 ? (
+              '✓ All answered'
+            ) : (
+              <>
+                <span className="visually-hidden">Needs</span> {open.length} more
+              </>
+            )}
           </span>
           <progress max={asked.length} value={done.length} aria-hidden />
         </CardButton>

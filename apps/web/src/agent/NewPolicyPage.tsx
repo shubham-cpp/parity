@@ -1,5 +1,5 @@
-import { UploadOutlined } from '@ant-design/icons';
 import { pdfLimits } from '@parity/contracts';
+import { Icon } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button } from 'antd';
 import { useRef, useState } from 'react';
@@ -32,16 +32,14 @@ export function NewPolicyPage() {
       <title>Choose a policy | Parity</title>
       <header className="page-head">
         <PageTitle className="page-title">Choose a policy to read</PageTitle>
-        <p className="page-lede">
+        <p className="lede">
           Fourteen policies of fictional businesses, in four layouts. Some leave things out, word
           them badly or contradict themselves.
         </p>
       </header>
 
       <section aria-labelledby="samples">
-        <h2 id="samples" className="section-title">
-          Sample policies
-        </h2>
+        <h2 id="samples">Sample policies</h2>
         {samples.isPending && <PageLoading />}
         {samples.isError && (
           <Alert
@@ -53,12 +51,12 @@ export function NewPolicyPage() {
           />
         )}
         {samples.data && (
-          <ul className="samples">
+          <ul className="rows samples">
             {samples.data.samples.map(({ id, insured, insurer, about }) => (
               <li key={id}>
                 <div>
                   <h3 id={`${id}-name`}>{insured}</h3>
-                  <p className="sample-insurer">{insurer}</p>
+                  <p className="meta">{insurer}</p>
                 </div>
                 <p className="sample-about">{about}</p>
                 <div className="sample-actions">
@@ -84,7 +82,7 @@ export function NewPolicyPage() {
                   </Button>
                 </div>
                 {add.isError && picked === id && (
-                  <p className="field-error sample-error" role="alert">
+                  <p className="field-error" role="alert">
                     {messageOf(add.error)}
                   </p>
                 )}
@@ -104,7 +102,7 @@ export function NewPolicyPage() {
         />
       )}
       {/* Always on the page, because a screen reader announces only what changes inside it. */}
-      <p className="reading" role="status">
+      <p className="float reading" role="status">
         {add.isPending && 'Opening the policy…'}
       </p>
     </>
@@ -134,10 +132,8 @@ function Upload({ acceptsAnyPdf, busy, uploading, error, onFile }: UploadProps) 
 
   return (
     <section className="upload" aria-labelledby="upload">
-      <h2 id="upload" className="section-title">
-        Upload a PDF
-      </h2>
-      <p id="upload-hint">
+      <h2 id="upload">Upload a PDF</h2>
+      <p id="upload-hint" className="section-note">
         {acceptsAnyPdf
           ? 'A PDF with text, up to 2 MB and 15 pages. Scans are not supported. With an API key, the text is sent to OpenRouter and Mistral, so do not upload a real policy.'
           : 'This demo accepts only the sample PDFs above. Reading sends the text to the AI services OpenRouter and Mistral, and a public demo should not receive a real policy.'}
@@ -155,7 +151,7 @@ function Upload({ acceptsAnyPdf, busy, uploading, error, onFile }: UploadProps) 
         }}
       />
       <Button
-        icon={<UploadOutlined aria-hidden />}
+        icon={<Icon name="upload" />}
         loading={uploading}
         disabled={busy && !uploading}
         aria-describedby={shown ? 'upload-error' : 'upload-hint'}

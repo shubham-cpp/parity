@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { accept, currentValue, value } from './agent-steps.ts';
+import { accept, currentValue, value, policyOf } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 const samplePdf = (id: string) =>
@@ -11,7 +11,7 @@ test.beforeEach(({ page }) => watchCsp(page));
 const read = async (page: Page, name: string) => {
   await page.goto('/policies/new');
   await page.getByRole('button', { name: `Read policy ${name}` }).click();
-  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  await policyOf(page, name);
 };
 const confirmed = (page: Page, count: number) =>
   expect(page.getByText(`${count} of 18 values confirmed`)).toBeVisible();
@@ -37,13 +37,14 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   isMobile,
 }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Try the demo' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Try the demo' }).click();
   await expect(page.getByRole('heading', { name: 'Choose a policy to read' })).toBeFocused();
   await expect(page.getByRole('heading', { level: 3 })).toHaveCount(14);
   await checkPage(page);
 
   await page.getByRole('button', { name: 'Read policy Juniper Street Bakery' }).click();
-  await expect(page.getByRole('heading', { name: 'Juniper Street Bakery' })).toBeFocused();
+  await policyOf(page, 'Juniper Street Bakery');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   await expect(page.getByText('Recorded result')).toBeVisible();
   await checkPage(page);
 
@@ -305,7 +306,7 @@ test('the demo takes its own samples as files, and says why it takes no others',
   );
   await checkPage(page);
   await input.setInputFiles({ ...pdf, buffer: samplePdf('marigold-florist') });
-  await expect(page.getByRole('heading', { level: 1, name: 'Marigold Florist' })).toBeVisible();
+  await policyOf(page, 'Marigold Florist');
 });
 
 test('a demo that has ended offers a new one', async ({ page, context }) => {

@@ -166,12 +166,12 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
         <div className="review">
           <div className="review-main">
             <section aria-labelledby="differences">
-              <h2 id="differences" className="section-title">
+              <h2 id="differences">
                 {different.length === 0
                   ? 'No item differs from today'
                   : `${plural(different.length, 'difference')}, most serious first`}
               </h2>
-              <ul className="findings">
+              <ul className="rows findings">
                 {different.map((item) => (
                   <FindingCard
                     key={item.finding.itemId}
@@ -209,9 +209,9 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
           </div>
 
           {/* After the list, so that on a phone an agent works down to it and never has to go back up. */}
-          <aside className="review-aside" aria-label="This quote">
+          <aside className="card review-aside" aria-label="This quote">
             <p className="quote-price">
-              <strong>{dollars(quoted.premiumCents)}</strong> a year
+              <strong className="price">{dollars(quoted.premiumCents)}</strong> a year
               {quoted.differenceCents !== null && (
                 <span className="quote-difference">{differenceText(quoted.differenceCents)}</span>
               )}
@@ -240,7 +240,6 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
                         {label}, {dollars(priceCents)} a year
                       </span>
                       <Button
-                        size="small"
                         aria-label={`Remove: ${label}`}
                         loading={pending?.id === id}
                         disabled={
@@ -302,6 +301,7 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
           <span>{open.length === 0 ? 'Nothing left to resolve' : `${open.length} to resolve`}</span>
         </p>
         <a
+          className="button"
           href={`#${open[0] ?? 'ready'}`}
           onClick={(event) => {
             jump(event, nextBelow(open));
@@ -469,7 +469,7 @@ const quoteName = ({ carrier }: ReturnedView, shown: string) =>
 function Returned({ returned, from }: { returned: ReturnedView; from: string }) {
   const { items, note } = returned;
   return (
-    <section className="returned" aria-labelledby="returned">
+    <section className="card returned" aria-labelledby="returned">
       <h2 id="returned" className="aside-title">
         The client sent {quoteName(returned, from)} back
       </h2>

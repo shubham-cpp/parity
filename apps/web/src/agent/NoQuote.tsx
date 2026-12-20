@@ -29,7 +29,7 @@ export function NoQuote({ policyId, result, onRetry }: Props) {
   if (result.status === 'incomplete') {
     return (
       <div className="no-quote">
-        <StatusLabel tone="unknown">
+        <StatusLabel tone="unsure">
           Needs {plural(result.missing.length, 'more answer')}
         </StatusLabel>
         <ul>

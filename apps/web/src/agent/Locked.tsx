@@ -4,6 +4,7 @@ import { ConfigProvider } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { FreshDemo } from '../FreshDemo';
+import { Note } from '../Note';
 
 const reasons: Record<OfferState, string> = {
   sent: 'An offer is out with the client, so nothing here can be changed. Take it back first.',
@@ -17,17 +18,17 @@ const reasons: Record<OfferState, string> = {
 export function LockedNote({ policyId, sent }: { policyId: string; sent: Sent }) {
   if (!sent) return null;
   return (
-    <div className="locked">
+    <Note>
       <p>
         {reasons[sent.state]} <Link to={`/policies/${policyId}/offer`}>Go to the offer</Link>
       </p>
       <FreshDemo className="text-button" isOfferOut={sent.state !== 'bound'} />
-    </div>
+    </Note>
   );
 }
 
 /** It stays readable, because the agent may have to look something up. */
-const lockedTheme = { token: { colorTextDisabled: colors.muted } };
+const lockedTheme = { token: { colorTextDisabled: colors.body } };
 
 /** What is inside can be used only while no offer is out. */
 export function Lockable({ sent, children }: { sent: Sent; children: ReactNode }) {

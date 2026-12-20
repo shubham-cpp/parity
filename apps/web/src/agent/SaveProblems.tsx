@@ -15,7 +15,7 @@ interface HeldProps {
 /** The same questions have other answers now. The agent says which ones are right. */
 export function HeldAnswers({ typed, view, loaded, onSettle }: HeldProps) {
   return (
-    <div className="save-failed" role="alert">
+    <div className="float save-failed" role="alert">
       <p>
         <strong>Changed in another window.</strong> What you entered here is not saved. Which
         answers are right?
@@ -33,7 +33,7 @@ export function HeldAnswers({ typed, view, loaded, onSettle }: HeldProps) {
           );
         })}
       </ul>
-      <div className="item-actions">
+      <div className="actions">
         <Button
           onClick={() => {
             onSettle(true);
@@ -64,14 +64,14 @@ interface NotSavedProps {
 
 export function NotSaved({ save, invalid, onRetry, leaving }: NotSavedProps) {
   return (
-    <div className="save-failed" role="alert">
+    <div className="float save-failed" role="alert">
       <p>
         <strong>Not saved.</strong>{' '}
         {save.name === 'failed'
           ? messageOf(save.error)
           : `Correct this first: ${invalid.map(({ text }) => text).join(' ')}`}
       </p>
-      <div className="item-actions">
+      <div className="actions">
         {save.name === 'failed' && <Button onClick={onRetry}>Try again</Button>}
         {leaving && (
           <>

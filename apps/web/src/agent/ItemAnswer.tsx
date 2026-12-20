@@ -1,4 +1,5 @@
 import { labelOf } from '@parity/coverage';
+import { Icon } from '@parity/ui';
 import { Button } from 'antd';
 import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import type { ItemProps } from './Item';
@@ -57,7 +58,7 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
   );
 
   return (
-    <div ref={ref} className="item-actions" onFocus={begin} onChange={begin}>
+    <div ref={ref} className="actions" onFocus={begin} onChange={begin}>
       {isChangedElsewhere && (
         <p className="item-failure" role="status">
           This is now {describe(itemId, confirmed.value)}. It was changed in another window.
@@ -109,6 +110,7 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
           {!confirmed && (
             <Button
               type={isMarked ? 'primary' : 'default'}
+              className="item-confirm"
               data-first
               aria-describedby={about}
               loading={saving}
@@ -118,8 +120,11 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
               }}
             >
               <span>
-                Confirm {describe(itemId, value)}
-                {ofItem}
+                <span>
+                  <span className="item-verb">Confirm</span> {describe(itemId, value)}
+                  {ofItem}
+                </span>
+                <Icon name="ok" />
               </span>
             </Button>
           )}

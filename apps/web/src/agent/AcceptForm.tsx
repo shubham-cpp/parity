@@ -120,7 +120,7 @@ function Reason({ item, saving, disabled, onSubmit, onCancel }: ReasonProps) {
           </div>
         )}
       </div>
-      <div className="item-actions">
+      <div className="actions">
         {/* Without the keys, React turns the first button into the second during the click on it, and the
             browser then submits the form at once. */}
         {isOutdated ? (

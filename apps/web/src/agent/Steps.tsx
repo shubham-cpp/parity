@@ -1,5 +1,9 @@
 import type { Sent } from '@parity/contracts';
+import { Icon } from '@parity/ui';
+import { use, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
+import { StepsPlace } from '../steps-place';
 
 interface Props {
   policyId: string;
@@ -7,10 +11,20 @@ interface Props {
   sent: Sent;
   /** Nothing can be compared before the policy is confirmed. */
   confirmed?: boolean;
+  /** A carrier still needs answers, so the questions are not done. */
+  isWaiting?: boolean;
 }
 
-/** Where the agent is. A step is a link as soon as it can be opened. */
-export function Steps({ policyId, current, sent, confirmed = true }: Props) {
+/** Where the agent is, in the bar at the top. A step is a link as soon as it can be opened. */
+export function Steps({ policyId, current, sent, confirmed = true, isWaiting = false }: Props) {
+  const place = use(StepsPlace);
+  const list = useRef<HTMLOListElement>(null);
+  // A phone shows only some of the steps at once.
+  useEffect(() => {
+    const here = list.current?.querySelector<HTMLElement>('[aria-current]');
+    if (list.current && here) list.current.scrollLeft = here.offsetLeft - list.current.offsetLeft;
+  }, [place, current]);
+
   const base = `/policies/${policyId}`;
   const steps = [
     { id: 'policy', label: 'Policy', to: base },
@@ -22,20 +36,36 @@ export function Steps({ policyId, current, sent, confirmed = true }: Props) {
   ] as const;
   const position = steps.findIndex(({ id }) => id === current);
   return (
-    <nav aria-label="Steps">
-      <ol className="case-steps">
-        {steps.map(({ id, label, to }, index) => (
-          <li key={id} className={index <= position ? 'case-step-reached' : undefined}>
-            {id === current ? (
-              <strong aria-current="step">{label}</strong>
-            ) : to ? (
-              <Link to={to}>{label}</Link>
-            ) : (
-              <span>{label}</span>
-            )}
-          </li>
-        ))}
-      </ol>
-    </nav>
+    place &&
+    createPortal(
+      <nav aria-label="Steps">
+        <ol ref={list} className="steps">
+          {steps.map(({ id, label, to }, index) => {
+            const content = (
+              <>
+                {index < position && !(isWaiting && id === 'questions') && <Icon name="ok" />}
+                {label}
+              </>
+            );
+            return (
+              <li key={id}>
+                {id === current ? (
+                  <strong className="step" aria-current="step">
+                    {label}
+                  </strong>
+                ) : to ? (
+                  <Link className="step" to={to}>
+                    {content}
+                  </Link>
+                ) : (
+                  <span className="step">{content}</span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>,
+      place,
+    )
   );
 }

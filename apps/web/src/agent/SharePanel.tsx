@@ -8,10 +8,8 @@ export function SharePanel({ link }: { link: string | null }) {
   const [news, setNews] = useState('');
   if (!link) {
     return (
-      <section aria-labelledby="share">
-        <h2 id="share" className="section-title">
-          The link is not available here
-        </h2>
+      <section aria-labelledby="share" className="card">
+        <h2 id="share">The link is not available here</h2>
         <p className="section-note">
           For safety it is shown only in the window that sent the offer, and Parity does not store
           it. If you need a new one, take the offer back and send it again.
@@ -29,18 +27,16 @@ export function SharePanel({ link }: { link: string | null }) {
     }
   }
   return (
-    <section aria-labelledby="share" className="share">
+    <section aria-labelledby="share" className="card share">
       <div>
-        <h2 id="share" className="section-title">
-          Give the client this link
-        </h2>
+        <h2 id="share">Give the client this link</h2>
         <p className="section-note">
           Whoever has it can read the offer and sign, so send it only to the client. Parity sends no
           email. The link works until you take the offer back.
         </p>
         <label htmlFor="link">Link for the client</label>
         <input id="link" ref={field} className="share-link" readOnly value={link} />
-        <div className="item-actions">
+        <div className="actions">
           <Button type="primary" onClick={() => void copy(link)}>
             Copy the link
           </Button>
@@ -55,7 +51,7 @@ export function SharePanel({ link }: { link: string | null }) {
       <figure className="share-code">
         {/* Drawn in the browser, because the link must not reach another service. */}
         <div aria-hidden>
-          <QRCode type="svg" value={link} size={192} color={colors.ink} bgColor={colors.surface} />
+          <QRCode type="svg" value={link} size={192} color={colors.ink} bgColor={colors.ground} />
         </div>
         <figcaption>QR code with the same link, to scan with a phone</figcaption>
       </figure>

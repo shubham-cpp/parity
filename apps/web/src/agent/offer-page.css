@@ -2,8 +2,7 @@
 
 .offer-page {
   display: grid;
-  gap: 2.5rem clamp(2rem, 5vw, 3.5rem);
-  padding-bottom: 4rem;
+  gap: 1.25rem 1.75rem;
 }
 
 .offer-page-main,
@@ -11,7 +10,7 @@
   display: grid;
   align-content: start;
   justify-items: start;
-  gap: 2rem;
+  gap: 1.25rem;
   min-width: 0;
 }
 
@@ -24,7 +23,12 @@
 }
 
 .offer-page-aside {
-  gap: 1.25rem;
+  font: var(--text);
+}
+
+.offer-page-aside .section-note {
+  margin: 0;
+  font: var(--small);
 }
 
 .offer-page-error {
@@ -33,43 +37,46 @@
 
 @media (min-width: 56rem) {
   .offer-page {
-    grid-template-columns: 1fr 19rem;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  .offer-page-aside {
+    align-self: start;
   }
 }
 
 .share {
   display: grid;
-  gap: 1.5rem 2rem;
+  gap: 0.5rem 2rem;
 }
 
 .share label {
   display: block;
-  margin-top: 1rem;
-  font-weight: 600;
+  margin-top: 1.125rem;
+  font: var(--text);
+  font-weight: var(--medium);
 }
 
 .share-link {
-  width: 100%;
+  height: 2.75rem;
   margin-block: 0.375rem 0.75rem;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--muted);
-  border-radius: 3px;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
   text-overflow: ellipsis;
 }
 
 .share-news {
-  min-height: 1.6rem;
+  min-height: 1.5rem;
   margin-top: 0.5rem;
+  font-size: 0.875rem;
 }
 
 .share-code {
   max-width: 12rem;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9375rem;
+  color: var(--soft);
+  font: var(--small);
+}
+
+.share-code figcaption {
+  margin-top: 0.5rem;
 }
 
 @media (min-width: 40rem) {
@@ -82,51 +89,47 @@
   }
 }
 
-.offer-blocks {
-  margin-top: 0.75rem;
-}
-
-.bind {
+.bind,
+.take-back {
   display: grid;
   justify-items: start;
   gap: 0.75rem;
-  padding: 1.25rem;
-  border: 2px solid var(--good);
-  background: var(--surface);
+}
+
+.finished p {
+  margin-block: 0.25rem 1rem;
 }
 
 .offer-progress {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--muted);
+  margin-top: 0.5rem;
+  color: var(--soft);
 }
 
+/* The date stands under the words, and the sign before both. */
 .offer-progress li {
-  padding-inline-start: 0.75rem;
-  border-inline-start: 3px solid var(--line);
+  display: grid;
+  grid-template-columns: 0.875rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.625rem;
+  padding-block: 0.4375rem;
   overflow-wrap: anywhere;
 }
 
+.offer-progress li > :not(.parity-icon) {
+  grid-column: 2;
+}
+
 .offer-progress .offer-progress-done {
-  border-color: var(--accent);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--medium);
+}
+
+.offer-progress .parity-icon {
+  color: var(--teal);
 }
 
 .offer-progress time {
-  display: block;
-  color: var(--muted);
-  font-size: 0.9375rem;
+  color: var(--soft);
+  font-size: 0.8125rem;
   font-weight: 400;
-}
-
-.take-back {
-  display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--ink);
-  background: var(--surface);
 }

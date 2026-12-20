@@ -1,6 +1,6 @@
 import type { PolicyView, ReadPolicy } from '@parity/contracts';
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { accept, currentValue } from './agent-steps.ts';
+import { accept, currentValue, policyOf } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 test.beforeEach(({ page }) => watchCsp(page));
@@ -57,7 +57,8 @@ async function holdReading(page: Page) {
 const open = async (page: Page) => {
   await page.goto('/policies/new');
   await page.getByRole('button', { name: `Read policy ${NAME}` }).click();
-  await expect(page.getByRole('heading', { level: 1, name: NAME })).toBeFocused();
+  await policyOf(page, NAME);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 };
 const about = (page: Page, text: string) =>
   expect(page.locator('.origin').getByText(text)).toBeVisible();

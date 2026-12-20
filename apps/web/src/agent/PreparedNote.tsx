@@ -1,5 +1,6 @@
 import type { QuotesView } from '@parity/contracts';
 import { Link } from 'react-router';
+import { Note } from '../Note';
 import { listOf } from './wording';
 
 interface Props {
@@ -18,11 +19,11 @@ export function PreparedNote({ policyId, prepared, isAnswers = false }: Props) {
     answers && 'the answers about the business',
   ].filter((part) => part !== false);
   return (
-    <p className="prepared">
+    <Note>
       <strong>Prepared example.</strong> The demo filled in {listOf(filledIn)}, so that you can
       start here. {values && <Link to={`/policies/${policyId}`}>See the values</Link>}
       {values && answers && !isAnswers && '\u00a0· '}
       {answers && !isAnswers && <Link to={`/policies/${policyId}/questions`}>See the answers</Link>}
-    </p>
+    </Note>
   );
 }

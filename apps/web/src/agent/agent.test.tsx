@@ -108,7 +108,8 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
 async function openPolicy(view = policyView()) {
   fetchMock.mockResolvedValueOnce(Response.json(view));
   renderAt('/policies/p1');
-  await screen.findByRole('heading', { level: 1, name: 'Juniper Street Bakery' });
+  await screen.findByRole('heading', { level: 1, name: 'Check each value' });
+  expect(screen.getByText('Juniper Street Bakery')).toBeTruthy();
 }
 const sentBody = (call: number) =>
   JSON.parse(fetchMock.mock.calls[call]?.[1]?.body as string) as unknown;
@@ -736,8 +737,8 @@ describe('two groups', () => {
 
   it('says on each card what there is to look at', async () => {
     await openPolicy(plainView());
-    expect(textOf('medical_expenses')).toContain('The policy writes this differently');
-    expect(textOf('contents')).not.toContain('The policy writes this differently');
+    expect(textOf('medical_expenses')).toContain('Written differently');
+    expect(textOf('contents')).not.toContain('Written differently');
   });
 
   it('marks what the mouse rests on, and keeps it when the mouse leaves', async () => {
@@ -787,7 +788,7 @@ describe('two groups', () => {
     await openPolicy(plainView(Object.fromEntries(closed.map((id) => [id, statedValue(id)]))));
     expect(textOf('water_backup')).toContain('names another coverage and not this one');
     expect(textOf('water_backup')).not.toContain('Look for the line');
-    expect(textOf('medical_expenses')).toContain('The policy writes this differently');
+    expect(textOf('medical_expenses')).toContain('Written differently');
     expect(textOf('spoilage')).toContain('May change this');
     for (const { id } of document.querySelectorAll('.cards .item')) {
       expect(document.querySelectorAll(`#${id} .item-notes > *`).length).toBeGreaterThan(0);

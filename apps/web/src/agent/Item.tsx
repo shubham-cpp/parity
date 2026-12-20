@@ -1,12 +1,12 @@
 import type { Confirmed, Mention, PolicyItems, Source } from '@parity/contracts';
 import { labelOf, type ItemId, type Value } from '@parity/coverage';
-import { StatusLabel } from '@parity/ui';
+import { Icon, StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { ItemAnswer } from './ItemAnswer';
 import { ItemContext } from './ItemContext';
 import { describe, failureText, listOf } from './wording';
-import { alsoOnLine, findingsOf, quoteOf } from './written-same';
+import { alsoOnLine, findingsOf, quoteOf, type Reason } from './written-same';
 
 export interface ItemProps {
   itemId: ItemId;
@@ -37,6 +37,8 @@ export function Item(props: ItemProps) {
   const { value, confirmed } = item;
   const [isOpen, setIsOpen] = useState(false);
   const quote = quoteOf(item, pages);
+  const [reason] = findingsOf(itemId, item, pages).reasons;
+  const why = `${itemId}-why`;
 
   const pointing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stopPointing = () => {
@@ -66,9 +68,16 @@ export function Item(props: ItemProps) {
       }}
       onPointerLeave={stopPointing}
     >
-      <h4 id={`${itemId}-label`} className="item-label">
-        {labelOf(itemId)}
-      </h4>
+      <div className="item-head">
+        <h3 id={`${itemId}-label`} className="item-label">
+          {labelOf(itemId)}
+        </h3>
+        {reason && (
+          <span id={why}>
+            <StatusLabel tone={confirmed ? 'plain' : 'unsure'}>{reasonText[reason]}</StatusLabel>
+          </span>
+        )}
+      </div>
       <div className="item-about">
         <dl className="item-pair">
           <div>
@@ -84,7 +93,8 @@ export function Item(props: ItemProps) {
                   setIsOpen(!isOpen);
                 }}
               >
-                <span>{quote ? <mark>{quote}</mark> : 'No words found'}</span>
+                {quote ? <mark>{quote}</mark> : 'No words found'}
+                <Icon name="right" />
               </button>
               <div id={`${itemId}-context`} hidden={!isOpen} className="item-context">
                 {isOpen && <ItemContext {...props} />}
@@ -104,11 +114,26 @@ export function Item(props: ItemProps) {
             <strong aria-hidden>{describe(itemId, confirmed.value)}</strong> {status(confirmed)}
           </p>
         )}
-        <ItemAnswer {...props} about={`${itemId}-words ${itemId}-notes`} />
+        <ItemAnswer
+          {...props}
+          about={`${itemId}-words ${reason ? `${why} ` : ''}${itemId}-notes`}
+        />
       </div>
     </li>
   );
 }
+
+/** The first thing to look at, in a few words. The notes say more about it. */
+const reasonText: Record<Reason, string> = {
+  no_value: 'No value found',
+  not_covered: 'Read as not covered',
+  no_words: 'Words missing',
+  not_named: 'Not named there',
+  other_words: 'Written differently',
+  turned: 'Read the whole line',
+  other_amount: 'Two amounts',
+  other_line: 'Another line',
+};
 
 const howText: Record<Confirmed['how'], string> = {
   accepted: 'Confirmed',
@@ -118,7 +143,7 @@ const howText: Record<Confirmed['how'], string> = {
 
 function status({ value, how }: Confirmed) {
   return value.status === 'unknown' ? (
-    <StatusLabel tone="unknown">Left unknown</StatusLabel>
+    <StatusLabel tone="unsure">Left unknown</StatusLabel>
   ) : (
     <StatusLabel tone="good">{howText[how]}</StatusLabel>
   );
@@ -143,7 +168,7 @@ function Notes({ itemId, item, pages, onShowInText }: ItemProps) {
       </>
     ),
     has('no_words') && 'The words that this value came from are missing.',
-    has('other_words') && 'The policy writes this differently. Check that it means the same.',
+    has('other_words') && 'Check that it means the same.',
     has('not_named') && 'The marked line does not name this item.',
     has('turned') && `Its line says “${turnedBy ?? ''}”, so read all of it.`,
     has('other_amount') && 'Its line also states another amount.',

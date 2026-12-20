@@ -4,6 +4,7 @@ import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router';
 import { getSubmission, saveSubmission, sessionEnded } from '../api';
+import { Note } from '../Note';
 import { PageTitle } from '../PageTitle';
 import { useOneAtATime } from '../useOneAtATime';
 import { DraftSaver, type SaveState } from './drafts';
@@ -312,7 +313,7 @@ export function QuestionForm({
         <PageTitle className="page-title">
           One form for {plural(carriers.length, 'carrier')}
         </PageTitle>
-        <p className="page-lede">
+        <p className="lede">
           Answer for the business. Your answers are saved as you go, and each carrier gets only the
           ones it asks for.
         </p>
@@ -321,7 +322,7 @@ export function QuestionForm({
       </header>
 
       <div className="form-start">
-        <p>
+        <p className="section-note">
           <strong>
             {questions.length} questions instead of{' '}
             {questions.reduce((sum, { neededBy }) => sum + neededBy.length, 0)}.
@@ -366,9 +367,9 @@ export function QuestionForm({
         </p>
         <div role="status">
           {isReloaded && save.name !== 'held' && (
-            <p className="form-reloaded">
+            <Note className="form-reloaded">
               This client was changed in another window. The form now shows the newest answers.
-            </p>
+            </Note>
           )}
         </div>
 
@@ -386,7 +387,7 @@ export function QuestionForm({
         <div ref={main} className="form-main">
           <Lockable sent={view.sent}>
             <section aria-labelledby="chapter">
-              <h2 id="chapter" className="section-title" tabIndex={-1}>
+              <h2 id="chapter" tabIndex={-1}>
                 {current?.title}
               </h2>
               {shown.map(({ question, isUnder }) => (
@@ -424,7 +425,7 @@ export function QuestionForm({
 
           <section className="form-end" aria-label="Next step">
             {showMissing && missing.length > 0 && (
-              <div className="form-missing">
+              <div className="card form-missing">
                 <p>
                   <strong>{plural(missing.length, 'question')} without an answer.</strong>{' '}
                   {stillNeededText(missing, carriers)}
@@ -434,10 +435,9 @@ export function QuestionForm({
                 </Button>
               </div>
             )}
-            <div className="form-turn">
+            <div className="actions">
               {previous && (
                 <Button
-                  size="large"
                   onClick={() => {
                     turnTo(previous.id);
                   }}
@@ -448,7 +448,6 @@ export function QuestionForm({
               {next && (
                 <Button
                   type={missing.length > 0 ? 'primary' : 'default'}
-                  size="large"
                   onClick={() => {
                     turnTo(next.id);
                   }}
@@ -458,7 +457,6 @@ export function QuestionForm({
               )}
               <Button
                 type={missing.length > 0 && next ? 'default' : 'primary'}
-                size="large"
                 loading={leaving}
                 onClick={() => void runOne(() => seeQuotes())}
               >

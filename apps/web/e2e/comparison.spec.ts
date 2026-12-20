@@ -23,6 +23,8 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   await next.hover();
   await checkPage(page);
   await next.click();
+  // A carrier now lies under the pointer. Resting there, it would open that carrier's list.
+  await page.mouse.move(0, 0);
   await expect(
     page.getByRole('heading', { level: 1, name: 'One form for 3 carriers' }),
   ).toBeFocused();

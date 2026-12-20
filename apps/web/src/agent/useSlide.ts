@@ -1,6 +1,7 @@
+import { motion } from '@parity/ui/tokens';
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
-const SLIDE: KeyframeAnimationOptions = { duration: 260, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
+const SLIDE: KeyframeAnimationOptions = { duration: motion.move, easing: motion.ease };
 
 /**
  * When a question comes or goes, what is below it slides to its new place and the new one fades in.

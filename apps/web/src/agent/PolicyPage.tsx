@@ -18,6 +18,7 @@ import {
   RequestError,
   sessionEnded,
 } from '../api';
+import { Note } from '../Note';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { LoadProblem } from './LoadProblem';
@@ -207,10 +208,16 @@ function PolicyCheck({ policy, query }: Props) {
         confirmed={Boolean(read?.confirmedPolicy)}
       />
       <header className="page-head">
-        <p className="crumb">
+        <p className="case-name case-line">
+          <span>{policy.title}</span>
+          <span aria-hidden>·</span>
           <Link to="/policies/new">All sample policies</Link>
         </p>
-        <PageTitle className="page-title">{policy.title}</PageTitle>
+        <PageTitle className="page-title">Check each value</PageTitle>
+        <p className="lede">
+          The AI suggests the values. Compare each one with the policy’s words beside it. Press
+          those words to read what stands around them.
+        </p>
         <About
           {...(read ? originText(read.origin) : reading)}
           onRetry={
@@ -293,17 +300,19 @@ interface AboutProps {
 /** Where the values come from, or what happens while there are none. */
 function About({ title, text, onRetry }: AboutProps) {
   return (
-    <div className={onRetry ? 'origin origin-failed' : 'origin'}>
-      <strong>{title}</strong>
-      <p>{text}</p>
-      {onRetry && (
-        <p className="origin-actions">
-          <Button type="primary" onClick={onRetry}>
-            Try again
-          </Button>
-          <Link to="/policies/new">Choose another policy</Link>
-        </p>
-      )}
+    <div className="origin">
+      <Note isBad={onRetry !== undefined}>
+        <strong>{title}</strong>
+        <p>{text}</p>
+        {onRetry && (
+          <p className="actions">
+            <Button type="primary" onClick={onRetry}>
+              Try again
+            </Button>
+            <Link to="/policies/new">Choose another policy</Link>
+          </p>
+        )}
+      </Note>
     </div>
   );
 }

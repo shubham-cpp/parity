@@ -6,7 +6,7 @@ import { Link, useParams } from 'react-router';
 import { getQuotes, sessionEnded } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
-import { CoverStrip } from './CoverStrip';
+import { AgentStrip } from './AgentStrip';
 import { LoadProblem } from './LoadProblem';
 import { LockedNote } from './Locked';
 import { NoQuote } from './NoQuote';
@@ -22,6 +22,7 @@ import {
   plural,
   quoteText,
   resultLabel,
+  resultTone,
 } from './wording';
 
 export function QuotesPage() {
@@ -45,7 +46,7 @@ function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
   return (
     <>
       <title>{`Quotes for ${title} | Parity`}</title>
-      <Steps policyId={policyId} current="quotes" sent={sent} />
+      <Steps policyId={policyId} current="quotes" sent={sent} isWaiting={isWaiting} />
       <header className="page-head">
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">
@@ -55,7 +56,7 @@ function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
               : 'No carrier gives a quote'
             : `${plural(quoted, 'quote')} beside today’s policy`}
         </PageTitle>
-        <p className="page-lede">
+        <p className="lede">
           {currentPremiumCents === null ? (
             <>
               <Link to={`/policies/${policyId}/questions#current_premium`}>
@@ -135,23 +136,27 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
   return (
     <>
       <p className="quote-price">
-        <strong>{dollars(premiumCents)}</strong> a year
+        <strong className="price">{dollars(premiumCents)}</strong> a year
         {differenceCents !== null && (
           <span className="quote-difference">{differenceText(differenceCents)}</span>
         )}
       </p>
       <div>
-        <CoverStrip counts={counts} total={itemIds.length} problems={problems} />
-        <p className="quote-different">
+        <AgentStrip counts={counts} total={itemIds.length} problems={problems} />
+        <ul className="quote-counts">
+          {kinds
+            .filter(([, count]) => count > 0)
+            .map(([kind, count]) => (
+              <li key={kind}>
+                <StatusLabel tone={resultTone[kind]}>
+                  {count} {countLabels[kind]}
+                </StatusLabel>
+              </li>
+            ))}
+        </ul>
+        <p className="meta">
           {different} of {itemIds.length} items {different === 1 ? 'differs' : 'differ'} from today
         </p>
-        <ul className="quote-counts">
-          {kinds.map(([kind, count]) => (
-            <li key={kind} className={count === 0 ? 'quote-count-none' : undefined}>
-              <strong>{count}</strong> {countLabels[kind]}
-            </li>
-          ))}
-        </ul>
       </div>
       <div className="quote-problems">
         {worst && worstOpen && <Worst finding={worst} restoreCents={worstOpen.restoreCents} />}
@@ -174,10 +179,10 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
         )}
       </div>
       <div className="quote-end">
-        <StatusLabel tone={open === 0 ? 'good' : 'unknown'}>
+        <StatusLabel tone={open === 0 ? 'good' : 'plain'}>
           {open === 0 ? 'Ready for the client to review' : `${plural(open, 'item')} to resolve`}
         </StatusLabel>
-        <Link to={`/policies/${policyId}/quotes/${carrier.id}`} className="quote-open">
+        <Link to={`/policies/${policyId}/quotes/${carrier.id}`} className="button">
           Open {carrier.name}’s quote
         </Link>
       </div>
