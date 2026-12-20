@@ -198,10 +198,13 @@ it('does not take a second press for the item that has only just appeared', asyn
 
 it('does not take the second press of a slow double click', async () => {
   await openPolicy();
+  let clock = performance.now();
+  vi.spyOn(performance, 'now').mockImplementation(() => clock); // a busy computer takes longer
   saved('each_occurrence');
   confirm('each_occurrence');
+  clock += 10;
   await opened(itemIds[1]);
-  skipped += 210; // enough to see the item, but too soon after the last press
+  clock += 210; // enough to see the item, but too soon after the last press
   confirm('general_aggregate');
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(fetchMock).toHaveBeenCalledTimes(2);
