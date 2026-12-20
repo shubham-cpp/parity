@@ -38,6 +38,8 @@ export function Steps({ policyId, current, sent, confirmed = true, isWaiting }: 
     },
     enabled: confirmed && isWaiting === undefined,
     retry: false,
+    // An answer that was taken away makes the old result wrong.
+    gcTime: 0,
   });
   const needsAnswers = isWaiting ?? asked.data;
 

@@ -128,6 +128,37 @@ test('an agent takes the bakery from a confirmed policy to a review that is read
   await checkPage(page);
 });
 
+test('the open part of the form is in sight, and a step loses its tick with an answer', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Skip ahead/ }).click();
+  const steps = page.getByRole('navigation', { name: 'Steps' });
+  const tick = steps.getByRole('listitem').filter({ hasText: 'Questions' }).locator('svg');
+  await expect(tick).toBeVisible();
+  await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Northgale’s quote' })).toBeVisible();
+  await expect(tick).toBeVisible();
+
+  await steps.getByRole('link', { name: 'Questions' }).click();
+  const parts = page.getByRole('navigation', { name: 'Parts of the form' });
+  for (const next of ['Property', 'Food and kitchen', 'People and driving']) {
+    await button(page, `Next: ${next}`).click();
+    await turned(page);
+    await expect(parts.locator('[aria-current]')).toContainText(next);
+    await expect(parts.locator('[aria-current]')).toBeInViewport({ ratio: 1 });
+  }
+  await page.getByRole('textbox', { name: /^How many people work/ }).fill('');
+  await expect(page.getByText('16 of 17 questions answered')).toBeVisible();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+
+  // What was known before is wrong now, also when the new answer never comes.
+  await page.route('**/quotes', (route) => route.abort());
+  await steps.getByRole('link', { name: 'Policy' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Check each value' })).toBeVisible();
+  await expect(tick).toBeHidden();
+});
+
 test('declines and missing answers stay with their own carrier', async ({ page }) => {
   const policy = await confirmedPolicy(page, 'juniper-street-bakery');
   await page.goto(`${policy}/questions`);

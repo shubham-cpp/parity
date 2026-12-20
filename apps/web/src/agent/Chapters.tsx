@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { Chapter } from './chapters';
 import { PREMIUM_CHAPTER } from './form-state';
 
@@ -13,9 +14,18 @@ interface Props {
 
 /** The parts of the form, and how far each one is. */
 export function Chapters({ chapters, current, open, unseen, onOpen }: Props) {
+  const list = useRef<HTMLOListElement>(null);
+  // A phone shows only some of them at once. The open one stands in the middle.
+  useEffect(() => {
+    const bar = list.current;
+    const here = bar?.querySelector<HTMLElement>('[aria-current]');
+    if (bar && here) {
+      bar.scrollLeft = here.offsetLeft - bar.offsetLeft - (bar.clientWidth - here.offsetWidth) / 2;
+    }
+  }, [current]);
   return (
     <nav aria-label="Parts of the form">
-      <ol className="chapters">
+      <ol ref={list} className="chapters">
         {chapters.map(({ id, title, questions }) => {
           const left = questions.filter(({ question }) => open.has(question.id)).length;
           const added = questions.filter(({ question }) => unseen.has(question.id)).length;
