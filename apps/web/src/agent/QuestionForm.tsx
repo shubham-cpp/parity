@@ -307,7 +307,12 @@ export function QuestionForm({
   return (
     <>
       <title>{`Questions for ${view.title} | Parity`}</title>
-      <Steps policyId={policyId} current="questions" sent={view.sent} />
+      <Steps
+        policyId={policyId}
+        current="questions"
+        sent={view.sent}
+        isWaiting={missing.length > 0}
+      />
       <header className="page-head">
         <p className="case-name">{view.title}</p>
         <PageTitle className="page-title">

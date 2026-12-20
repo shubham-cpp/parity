@@ -992,6 +992,8 @@ describe('a review', () => {
     open('/policies/p1/quotes/d');
     await screen.findByRole('heading', { level: 1, name: 'Dogwood’s quote' });
   }
+  /** Everything but reading, which the steps in the bar do as well. */
+  const changes = () => fetchMock.mock.calls.filter(([, init]) => init?.method).length;
   const lastCall = () => {
     const [url, init] = fetchMock.mock.calls.at(-1) ?? [];
     return [init?.method, url, init?.body && (JSON.parse(init.body as string) as unknown)];
@@ -1059,7 +1061,7 @@ describe('a review', () => {
     fireEvent.change(reason, { target: { value: 'Fine  ' } });
     expect(screen.getByText('Say a little more: at least 6 more characters.')).toBeTruthy();
     fireEvent.click(button('Ask the client to accept'));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(changes()).toBe(0);
 
     fetchMock.mockResolvedValueOnce(Response.json(ready));
     fireEvent.change(reason, { target: { value: because } });
@@ -1351,7 +1353,7 @@ describe('a review', () => {
     await pause(20);
     fireEvent.submit(screen.getByRole('textbox').closest('form') as HTMLFormElement);
     await pause(20);
-    expect(fetchMock, 'the second is not sent').toHaveBeenCalledTimes(2);
+    expect(changes(), 'the second is not sent').toBe(1);
     finish();
     await waitFor(() => {
       expect(screen.getAllByText('$2,000')).toHaveLength(2);

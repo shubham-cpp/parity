@@ -14,11 +14,62 @@
   margin-top: 1rem;
 }
 
+.page-head > * + .note {
+  margin-top: 0.75rem;
+}
+
+.section-note,
+.sample-about,
+.restore p {
+  color: var(--body);
+  font: var(--text);
+}
+
 .section-note {
   max-width: 46rem;
   margin-top: 0.25rem;
-  color: var(--body);
-  font: var(--text);
+}
+
+.form-missing,
+.bind,
+.take-back,
+.no-quote {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+:is(.no-quote, .save-failed) ul {
+  display: grid;
+  gap: 0.5rem;
+  padding-inline-start: 1.125rem;
+  list-style: disc;
+}
+
+/* Ant Design has its own ring, and takes longer to change a colour. */
+:root .ant-btn:not(:disabled):focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
+
+:root .ant-app :is(a, textarea) {
+  transition-duration: var(--fast);
+}
+
+/* A note at the edge of the screen keeps some space to it. */
+:root .ant-tooltip {
+  padding-inline: 0.5rem;
+}
+
+/* On a small screen: what the agent needs wherever they are in a long list or text. */
+.bottom-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 1.5rem -1.5rem 0;
+  padding: 0.625rem 1.5rem;
+  border-top: 1px solid var(--line);
+  background: var(--ground);
 }
 
 h2 + .page-loading,
@@ -138,18 +189,17 @@ a.step::after {
   color: var(--teal);
 }
 
+/* It is not known yet, and nothing moves when it is. */
+.step-asking .parity-icon {
+  visibility: hidden;
+}
+
 strong.step {
   background: var(--fill);
   color: var(--ink);
 }
 
 /* A quote’s price, on its card and on its own page */
-
-.quote-price,
-.quote-difference {
-  color: var(--soft);
-  font: var(--small);
-}
 
 .quote-price .price {
   margin-inline-end: 0.125rem;
@@ -172,7 +222,6 @@ strong.step {
 .returned {
   display: grid;
   gap: 0.5rem;
-  max-width: 46rem;
 }
 
 .returned .blocks {
@@ -192,22 +241,19 @@ strong.step {
 }
 
 @media (max-width: 40rem) {
+  .bottom-bar {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+  }
+
   .header:has(.steps) > .frame {
     gap: 0.625rem;
   }
 
-  /* A step that is only partly in view fades out. */
   .steps {
     gap: 0;
-    margin-inline: -0.5rem;
-    padding-inline: 0.5rem;
+    margin-inline: 0 -0.375rem;
     font-size: 0.8125rem;
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      #000 0.5rem calc(100% - 0.5rem),
-      transparent
-    );
   }
 
   .step {
@@ -215,11 +261,37 @@ strong.step {
     padding-inline: 0.375rem;
   }
 
+  .header:has(.steps) .wordmark > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* A step that is done is only its tick, so that all of them fit. */
+@media (max-width: 30rem) {
+  .steps {
+    justify-content: space-between;
+    padding-inline: 0 0.375rem;
+  }
+
+  .step {
+    padding-inline: 0.25rem;
+  }
+
   .step[aria-current] {
     padding-inline: 0.5rem;
   }
 
-  .header:has(.steps) .wordmark > span:last-child {
+  .step-done {
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2rem;
+  }
+
+  .step-done span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -249,5 +321,9 @@ strong.step {
 
   strong.step {
     outline: 1px solid CanvasText;
+  }
+
+  :root .ant-input-affix-wrapper:focus-within {
+    outline: 2px solid Highlight;
   }
 }

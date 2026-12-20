@@ -1,8 +1,10 @@
 import type { Sent } from '@parity/contracts';
 import { Icon } from '@parity/ui';
+import { useQuery } from '@tanstack/react-query';
 import { use, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
+import { getQuotes } from '../api';
 import { StepsPlace } from '../steps-place';
 
 interface Props {
@@ -11,12 +13,15 @@ interface Props {
   sent: Sent;
   /** Nothing can be compared before the policy is confirmed. */
   confirmed?: boolean;
-  /** A carrier still needs answers, so the questions are not done. */
+  /** Whether a question still needs an answer. A page that does not know it leaves it out. */
   isWaiting?: boolean;
 }
 
-/** Where the agent is, in the bar at the top. A step is a link as soon as it can be opened. */
-export function Steps({ policyId, current, sent, confirmed = true, isWaiting = false }: Props) {
+/**
+ * Where the agent is, in the bar at the top. A step is a link as soon as it can be opened. On every page
+ * it has a tick only when nothing is missing there.
+ */
+export function Steps({ policyId, current, sent, confirmed = true, isWaiting }: Props) {
   const place = use(StepsPlace);
   const list = useRef<HTMLOListElement>(null);
   // A phone shows only some of the steps at once.
@@ -25,26 +30,54 @@ export function Steps({ policyId, current, sent, confirmed = true, isWaiting = f
     if (list.current && here) list.current.scrollLeft = here.offsetLeft - list.current.offsetLeft;
   }, [place, current]);
 
+  const asked = useQuery({
+    queryKey: ['waiting', policyId],
+    queryFn: async (context) => {
+      const { quotes } = await getQuotes(policyId, context);
+      return quotes.some(({ result }) => result.status === 'incomplete');
+    },
+    enabled: confirmed && isWaiting === undefined,
+    retry: false,
+  });
+  const needsAnswers = isWaiting ?? asked.data;
+
   const base = `/policies/${policyId}`;
   const steps = [
-    { id: 'policy', label: 'Policy', to: base },
-    { id: 'questions', label: 'Questions', to: confirmed && `${base}/questions` },
-    { id: 'quotes', label: 'Quotes', to: confirmed && `${base}/quotes` },
+    { id: 'policy', label: 'Policy', to: base, isDone: confirmed },
+    {
+      id: 'questions',
+      label: 'Questions',
+      to: confirmed && `${base}/questions`,
+      isDone: confirmed && needsAnswers === false,
+    },
+    // One of them was chosen.
+    {
+      id: 'quotes',
+      label: 'Quotes',
+      to: confirmed && `${base}/quotes`,
+      isDone: current === 'review' || sent !== null,
+    },
     // A review belongs to one quote, so before one is sent the way there is through the quotes.
-    { id: 'review', label: 'Review', to: sent?.carrierId && `${base}/quotes/${sent.carrierId}` },
-    { id: 'offer', label: 'Client', to: sent !== null && `${base}/offer` },
+    {
+      id: 'review',
+      label: 'Review',
+      to: sent?.carrierId && `${base}/quotes/${sent.carrierId}`,
+      isDone: sent !== null,
+    },
+    { id: 'offer', label: 'Client', to: sent !== null && `${base}/offer`, isDone: false },
   ] as const;
-  const position = steps.findIndex(({ id }) => id === current);
   return (
     place &&
     createPortal(
       <nav aria-label="Steps">
         <ol ref={list} className="steps">
-          {steps.map(({ id, label, to }, index) => {
+          {steps.map(({ id, label, to, isDone }) => {
+            const isAsking = id === 'questions' && confirmed && needsAnswers === undefined;
+            const className = `step ${isDone ? 'step-done' : ''} ${isAsking ? 'step-asking' : ''}`;
             const content = (
               <>
-                {index < position && !(isWaiting && id === 'questions') && <Icon name="ok" />}
-                {label}
+                {(isDone || isAsking) && <Icon name="ok" />}
+                <span>{label}</span>
               </>
             );
             return (
@@ -54,11 +87,11 @@ export function Steps({ policyId, current, sent, confirmed = true, isWaiting = f
                     {label}
                   </strong>
                 ) : to ? (
-                  <Link className="step" to={to}>
+                  <Link className={className} to={to}>
                     {content}
                   </Link>
                 ) : (
-                  <span className="step">{content}</span>
+                  <span className={className}>{content}</span>
                 )}
               </li>
             );
