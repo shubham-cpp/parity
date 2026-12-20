@@ -1,7 +1,8 @@
 import { maxStated } from '@parity/contracts';
 import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
-import { Button, Form, Input, Radio } from 'antd';
+import { Button, Form, Radio } from 'antd';
 import { useEffect, useRef } from 'react';
+import { AmountInput } from './AmountInput';
 import { parseDollars, parseWhole } from './amounts';
 import { notIncludedLabel } from './wording';
 
@@ -97,10 +98,8 @@ export function ItemForm({
             }),
           ]}
         >
-          <Input
-            className="amount"
+          <AmountInput
             inputMode="numeric"
-            autoComplete="off"
             prefix={item.type === 'money' ? '$' : undefined}
             suffix={item.type === 'money' ? undefined : unit}
           />

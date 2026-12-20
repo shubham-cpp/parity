@@ -255,19 +255,19 @@ describe('the form', () => {
     answerYes(deepFrying);
     // The agent has gone on typing before the reply arrives.
     count.focus();
-    fireEvent.change(count, { target: { value: '1,2' } });
+    fireEvent.change(count, { target: { value: '12' } });
     await screen.findByRole('radiogroup', { name: suppression });
     expect(screen.getByText(`1 new question: ${suppression}`)).toBeTruthy();
     expect(document.activeElement).toBe(count);
     expect(screen.getByRole('textbox', { name: employees })).toBe(count);
-    expect((count as HTMLInputElement).value).toBe('1,2');
+    expect((count as HTMLInputElement).value).toBe('12');
 
     answerYes(deepFrying, 'No');
     await waitFor(() => {
       expect(screen.queryByRole('radiogroup', { name: suppression })).toBeNull();
     });
     expect(screen.getByText('1 question no longer needed.')).toBeTruthy();
-    expect((count as HTMLInputElement).value).toBe('1,2');
+    expect((count as HTMLInputElement).value).toBe('12');
   });
 
   it('never has two requests under way, and drops the reply to an older answer', async () => {

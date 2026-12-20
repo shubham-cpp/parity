@@ -30,6 +30,7 @@ export const antTheme: ThemeConfig = {
     colorBgLayout: colors.paper,
     colorBgContainer: colors.surface,
     colorBorder: colors.control,
+    colorBgSpotlight: colors.ink, // the notes that appear over a page
     fontFamily,
     fontSize: 16,
     borderRadius: 3,

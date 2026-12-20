@@ -1,7 +1,7 @@
 import type { FormQuestion, SubmissionView } from '@parity/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router';
 import { getSubmission, saveSubmission, sessionEnded } from '../api';
 import { PageTitle } from '../PageTitle';
@@ -25,6 +25,7 @@ import { PreparedNote } from './PreparedNote';
 import { isBlank, isInvalid, QuestionField, toAnswer, toEntry, type Entry } from './QuestionField';
 import { HeldAnswers, NotSaved } from './SaveProblems';
 import { Steps } from './Steps';
+import { useSlide } from './useSlide';
 import { dollars, plural } from './wording';
 
 /** How long the agent stops typing before the text is saved. */
@@ -203,6 +204,8 @@ export function QuestionForm({
   }
 
   const { questions, carriers, example } = view;
+  const main = useRef<HTMLDivElement>(null);
+  useSlide(main, '.question, .form-today > h2, .form-end', questions.map(({ id }) => id).join());
   const missing = withoutAnswer(questions);
   const answered = questions.length - missing.length;
   const hasAnswers =
@@ -240,7 +243,7 @@ export function QuestionForm({
           )}
         </aside>
 
-        <div className="form-main">
+        <div ref={main} className="form-main">
           <div className="progress form-progress">
             <p>
               <strong>{answered}</strong> of {questions.length} questions answered

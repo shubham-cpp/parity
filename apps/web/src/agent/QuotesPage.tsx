@@ -141,7 +141,7 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
         )}
       </p>
       <div>
-        <CoverStrip counts={counts} total={itemIds.length} />
+        <CoverStrip counts={counts} total={itemIds.length} problems={problems} />
         <p className="quote-different">
           {different} of {itemIds.length} items {different === 1 ? 'differs' : 'differ'} from today
         </p>

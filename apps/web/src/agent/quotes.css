@@ -43,6 +43,15 @@
   background: var(--accent);
 }
 
+.strip :is(.strip-lost, .strip-reduced, .strip-unclear) {
+  cursor: help;
+}
+
+.strip :is(.strip-lost, .strip-reduced, .strip-unclear):hover {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
 .strip .strip-lost {
   border: 2px dashed var(--bad);
   background: none;

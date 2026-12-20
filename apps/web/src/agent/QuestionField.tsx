@@ -1,7 +1,8 @@
 import type { FormQuestion } from '@parity/contracts';
 import { labelOf } from '@parity/coverage';
-import { Input, Radio } from 'antd';
+import { Radio } from 'antd';
 import { useState, type ReactNode } from 'react';
+import { AmountInput } from './AmountInput';
 import { parseDollars, parseWhole } from './amounts';
 import { describe } from './wording';
 
@@ -84,19 +85,17 @@ export function QuestionField(props: Props) {
         </p>
       )}
       {isText ? (
-        <Input
+        <AmountInput
           id={`${id}-input`}
-          className="amount"
           inputMode={type === 'money' ? 'decimal' : 'numeric'}
-          autoComplete="off"
           prefix={type === 'money' ? '$' : undefined}
           value={String(entry ?? '')}
           status={error ? 'error' : ''}
           aria-invalid={error ? true : undefined}
           aria-describedby={described}
-          onChange={(event) => {
+          onChange={(text) => {
             setIsTyping(true);
-            onChange(event.target.value);
+            onChange(text);
           }}
           onBlur={() => {
             setIsTyping(false);
