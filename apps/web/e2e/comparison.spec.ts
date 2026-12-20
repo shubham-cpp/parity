@@ -224,10 +224,16 @@ test('a double click turns the form once, and a link works each time', async ({ 
   await expect(page.getByRole('heading', { level: 2, name: 'Property' })).toBeVisible();
   await expect(page.locator('.form-main :checked')).toHaveCount(0);
 
-  const follow = (id: string) => page.evaluate((id) => (location.hash = id), id);
+  // As an address that is typed in, because the browser itself moves the focus after one.
+  const follow = async (id: string) => {
+    await page.goto(`${policy}/questions#${id}`);
+    await page.waitForTimeout(300);
+  };
   const employees = page.getByRole('textbox', { name: 'How many people work' });
   await follow('employees');
   await expect(employees).toBeFocused();
+  await follow('staff_trips_per_week'); // in the same part
+  await expect(page.getByRole('textbox', { name: 'How many trips a week' })).toBeFocused();
   await follow('contents_value');
   await expect(page.getByRole('textbox', { name: 'What would it cost' })).toBeFocused();
   await follow('employees');

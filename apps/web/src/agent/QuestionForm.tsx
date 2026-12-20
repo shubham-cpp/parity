@@ -162,6 +162,16 @@ export function QuestionForm({
   useEffect(() => {
     if (target) focusOn(target.id);
   }, [target]);
+  // After a plain link on this page, the browser takes the focus away again.
+  useEffect(() => {
+    const focusAgain = () => {
+      focusOn(window.location.hash.slice(1));
+    };
+    window.addEventListener('hashchange', focusAgain);
+    return () => {
+      window.removeEventListener('hashchange', focusAgain);
+    };
+  }, []);
 
   const saved = (question: FormQuestion) => savedIn(view, question.id);
   const entryOf = (question: FormQuestion) =>
