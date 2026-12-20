@@ -86,9 +86,24 @@
   margin-top: 0;
 }
 
-:root .answers {
-  display: grid;
+/* The whole box can be pressed, not only the circle in it. */
+:root :is(.answers, .choices, .yes-no) {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+:root :is(.answers, .choices, .yes-no) label {
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--control);
+  background: var(--surface);
+}
+
+:root :is(.answers, .choices, .yes-no) label:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .amount {

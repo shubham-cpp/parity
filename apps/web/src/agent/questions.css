@@ -272,28 +272,10 @@ html:has(.form-progress) {
 
 :root .choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 0.25rem 1rem;
-}
-
-/* The whole box can be pressed, not only the circle in it. */
-:root .yes-no {
-  display: flex;
-  gap: 0.5rem;
 }
 
 :root .yes-no label {
   min-width: 6.5rem;
-  margin: 0;
-  padding: 0.5rem 1rem;
-  border: 1px solid var(--control);
-  background: var(--surface);
-}
-
-:root .yes-no label:has(:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-  font-weight: 650;
 }
 
 .form-end {
