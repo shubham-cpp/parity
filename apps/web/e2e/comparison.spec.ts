@@ -1,6 +1,14 @@
 import type { PolicyView } from '@parity/contracts';
 import { expect, test } from '@playwright/test';
-import { button, card, confirmedPolicy, fits, openChapter } from './agent-steps.ts';
+import {
+  button,
+  card,
+  confirmedPolicy,
+  currentValue,
+  fits,
+  openChapter,
+  value,
+} from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 test.beforeEach(({ page }) => watchCsp(page));
@@ -214,9 +222,10 @@ test('a corrected policy value opens an accepted loss again, also for an old win
     .fill('Your inventory stands well above the floor, so a backup would damage little.');
 
   await page.goto(`${policy}#spoilage`);
-  await button(page, 'Change').click();
+  const spoilage = value(page, 'spoilage');
+  await spoilage.getByRole('button', { name: /^Change/ }).click();
   await page.getByRole('textbox', { name: 'Amount in dollars' }).fill('75,000');
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await spoilage.getByRole('button', { name: /^Confirm/ }).click();
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
   await page.getByRole('link', { name: 'Quotes' }).click();
   await page.getByRole('link', { name: 'Open Northgale’s quote' }).click();
@@ -346,7 +355,7 @@ test('forms for refused values fit a small phone', async ({ page, isMobile }) =>
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/policies/new');
   await button(page, /^Read policy Wren/).click();
-  const item = page.locator('.item-open');
+  const item = currentValue(page);
   let forms = 0;
   for (let count = 0; count < 18; count++) {
     await expect(page.getByText(`${count} of 18 values confirmed`)).toBeVisible();
@@ -354,11 +363,11 @@ test('forms for refused values fit a small phone', async ({ page, isMobile }) =>
     const unknown = item.getByRole('radio', { name: 'I cannot tell from this policy' });
     if (await unknown.count()) {
       forms++;
-      await expect(item.locator('.item-row')).toBeInViewport({ ratio: 0.99 });
-      await expect(item.locator('.ant-btn-primary')).toBeInViewport({ ratio: 0.99 });
+      await expect(item.locator('.item-label')).toBeInViewport({ ratio: 0.99 });
+      await expect(item.locator('[type=submit]')).toBeInViewport({ ratio: 0.99 });
       await unknown.check();
     }
-    await item.locator('.ant-btn-primary').click();
+    await item.getByRole('button', { name: /^Confirm/ }).click();
   }
   expect(forms).toBeGreaterThan(1);
 });

@@ -1,5 +1,6 @@
 import type { PolicyView, ReadPolicy } from '@parity/contracts';
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { accept, currentValue } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 test.beforeEach(({ page }) => watchCsp(page));
@@ -95,13 +96,12 @@ test('the values fill in where the agent saw them waiting', async ({ page, isMob
     const ready = page.getByRole('button', { name: 'The values are ready. Check them' });
     await expect(ready).toBeInViewport();
     expect(await places(page)).toEqual(before);
+    await expect(page.getByText('To confirm', { exact: true })).toHaveCount(18);
     await expect(text).toBeFocused();
     expect(Math.abs((await page.evaluate(() => scrollY)) - scrolled)).toBeLessThan(80);
     await checkPage(page);
     await ready.click();
-    await expect(
-      page.locator('.item-open').getByRole('button', { name: /^Confirm / }),
-    ).toBeFocused();
+    await expect(accept(currentValue(page))).toBeFocused();
     expect(reading.requests).toBe(1);
     await page.unrouteAll();
     await page.context().clearCookies();
@@ -113,8 +113,8 @@ test('an agent who only waits is taken to the first value', async ({ page }) => 
   await open(page);
   await about(page, 'The AI is reading this policy');
   await reading.succeed();
-  await expect(page.locator('.item-open').getByRole('button', { name: /^Confirm / })).toBeFocused();
-  await expect(page.locator('.item-open')).toBeInViewport();
+  await expect(accept(currentValue(page))).toBeFocused();
+  await expect(currentValue(page)).toBeInViewport();
 });
 
 test('a long wait, a reload and a failure are explained', async ({ page, isMobile }) => {
@@ -169,7 +169,7 @@ test('a recorded result never looks like a reading that is running', async ({ pa
   });
   await page.addInitScript(() => {
     new MutationObserver(() => {
-      const waiting = document.querySelector('.item-waiting')?.textContent;
+      const waiting = document.querySelector('.item-row')?.textContent;
       if (waiting) window.sawWaiting(waiting);
     }).observe(document, { childList: true, subtree: true });
   });

@@ -96,41 +96,295 @@
   margin-top: 0.75rem;
 }
 
-.items {
-  margin: -1.5rem 0 0;
+/* The two groups of values */
+
+.group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.125rem 1rem;
+}
+
+.group-head h3 {
+  font-size: 1.125rem;
+}
+
+.group-head p {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.items,
+.cards {
+  margin: 1rem 0 0;
   padding: 0;
   list-style: none;
+}
+
+.items {
   border-top: 2px solid var(--ink);
 }
 
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.75rem;
+}
+
 .item {
-  scroll-margin-top: 0.5rem;
+  --bar: 0.1875rem;
+  min-width: 0;
+  scroll-margin-top: 0.75rem;
+}
+
+.items .item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+  padding: 0.625rem 0.75rem;
   border-bottom: 1px solid var(--line);
 }
 
-.item h3 {
+.cards .item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 0.875rem 0.75rem 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: inset var(--bar) 0 var(--line);
+}
+
+.cards .item-confirmed {
+  box-shadow: inset var(--bar) 0 var(--good);
+}
+
+/* Its line is marked in the text. */
+.item.item-marked {
+  --bar: 0.375rem;
+  background: var(--surface);
+  box-shadow: inset var(--bar) 0 var(--accent);
+}
+
+.item-label {
+  margin: 0;
   font-size: 1rem;
+  font-weight: 650;
   letter-spacing: normal;
   line-height: inherit;
 }
 
-.item-row {
+.item-about,
+.item-context:not([hidden]) {
   display: grid;
-  grid-template-columns: 1fr auto 1rem;
-  align-items: baseline;
-  gap: 0.125rem 1rem;
-  width: 100%;
-  padding: 0.75rem 0.75rem;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.item-pair {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+.item-pair div {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  align-items: start;
+}
+
+.item-pair dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+
+.item-pair dd {
+  margin: 0;
+}
+
+.item-value dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The space around the words makes them easy to hit, and takes none from the layout. */
+.item-words {
+  display: inline-flex;
+  align-items: center;
+  margin: -0.625rem -0.25rem;
+  padding: 0.625rem 0.25rem;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.item-waiting {
-  cursor: default;
+.item-words mark {
+  padding: 0.0625rem 0.25rem;
+  background: var(--source);
+  color: var(--ink);
+  box-decoration-break: clone;
+}
+
+.item-words::after {
+  content: '';
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin: 0 0.25rem 0.1875rem 0.5rem;
+  border: solid var(--accent);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.item-words[aria-expanded='true']::after {
+  margin-bottom: 0;
+  rotate: 225deg;
+}
+
+.item-words:hover mark {
+  text-decoration: underline;
+}
+
+/* A row is for a value that stands in the policy's words as it is, so it needs no labels. */
+.items .item-label,
+.items .item-about {
+  grid-column: 1;
+}
+
+.items .item-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.items .item-pair div {
+  display: block;
+}
+
+.items .item-pair dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The value stands beside it, in the button and then with the status, so that a row keeps its height. */
+.items .item:not(.item-confirmed) .item-value,
+.cards .item-status strong {
+  display: none;
+}
+
+.items .item-confirmed .item-value {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.items .item-status {
+  display: grid;
+  justify-items: end;
+  line-height: 1.375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.items .item-answer {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: center;
+}
+
+.items .item-context {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  padding-block: 0.75rem;
+}
+
+.item-answer {
+  min-height: 2.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.cards .item-answer {
+  margin-top: auto;
+}
+
+.item-answer .item-actions {
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.item-answer form {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.item-answer form > button {
+  margin-top: 0.5rem;
+}
+
+:root .item-change {
+  padding-inline: 0.25rem;
+}
+
+/* A form needs the whole width. */
+.items .item:has(form) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.items .item:has(form) .item-answer {
+  grid-row: 4;
+  grid-column: 1;
+  padding-block: 0.75rem;
+}
+
+.item-status {
+  font-size: 0.9375rem;
+}
+
+[aria-busy='true'] .item-actions button {
+  cursor: progress;
+}
+
+/* While the values are awaited */
+
+.item-row {
+  display: grid;
+  grid-template-columns: 1fr 9rem;
+  align-items: baseline;
+  gap: 0.125rem 1rem;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 1rem;
+  letter-spacing: normal;
+  line-height: inherit;
+}
+
+.item-row .item-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  text-align: end;
+}
+
+.item-row .item-status {
+  grid-row: 2;
+  font-size: 0.875rem;
+}
+
+.item-pending {
+  color: var(--muted);
 }
 
 .item-blank {
@@ -152,69 +406,9 @@
   }
 }
 
-button.item-row:hover,
-.item-open {
-  background: var(--surface);
-}
-
-.item-open {
-  box-shadow: inset 0.3125rem 0 var(--accent);
-}
-
-/* Its own background would cover the bar beside an open item. */
-.item-open .item-row:hover {
-  background: none;
-}
-
-:root .item-row:focus-visible {
-  outline-offset: -3px;
-}
-
-.item-label {
-  font-weight: 650;
-}
-
-.item-value {
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
-.item-status {
-  grid-row: 2;
-  grid-column: 1 / 3;
-  font-size: 0.875rem;
-}
-
-.item-pending {
-  color: var(--muted);
-}
-
-.item-arrow {
-  grid-row: 1;
-  grid-column: 3;
-  align-self: center;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.item-open .item-arrow {
-  rotate: 180deg;
-}
-
-.item-panel:not([hidden]) {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0 1.25rem 1.25rem;
-}
-
 .item-explanation {
   color: var(--muted);
   font-size: 0.9375rem;
-}
-
-.item-about {
-  display: grid;
-  gap: 0.75rem;
 }
 
 .item-failure {
@@ -266,10 +460,6 @@ button.item-row:hover,
   overflow-wrap: anywhere;
 }
 
-.note-change {
-  font-weight: 600;
-}
-
 /* As far left as the text around them, so without the space inside the button. */
 :root .show-in-text,
 :root .mentions button {
@@ -295,10 +485,6 @@ button.item-row:hover,
   padding-inline-start: 0.75rem;
   border-inline-start: 3px solid var(--line);
   overflow-wrap: anywhere;
-}
-
-.item-panel form > button {
-  margin-top: 0.5rem;
 }
 
 /* The policy text */
@@ -349,7 +535,7 @@ button.item-row:hover,
 
 @media (min-width: 60rem) {
   .check {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: 3rem;
   }
 
@@ -383,29 +569,38 @@ button.item-row:hover,
 }
 
 @media (max-width: 30rem) {
-  /* One width for every value, so that a label has as many lines before its value arrives. */
   .item-row {
-    grid-template-columns: 1fr 6rem 1rem;
+    grid-template-columns: 1fr 6rem;
+  }
+
+  .items .item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.375rem;
+  }
+
+  .items .item-answer {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .items .item-context {
+    grid-row: auto;
+  }
+
+  .items .item-status {
+    grid-auto-flow: column;
+    gap: 0.75rem;
   }
 }
 
-/* On a small phone or laptop the source, the notes and the form's button have to fit on one screen. */
-@media (max-width: 30rem), (max-height: 50rem) {
-  .item-panel:not([hidden]),
-  .item-about,
-  .item-panel .answers {
-    gap: 0.5rem;
+/* The bar beside the marked item is a shadow, which is not drawn here. */
+@media (forced-colors: active) {
+  .item.item-marked {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 
-  .item-failure,
-  .item-about,
-  .notes,
-  .excerpt blockquote {
-    font-size: 0.875rem;
-    line-height: 1.45;
-  }
-
-  .item-panel .ant-form-item {
-    margin-bottom: 0.5rem;
+  .item-words mark {
+    border-bottom: 2px solid;
   }
 }

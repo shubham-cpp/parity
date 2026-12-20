@@ -1,5 +1,5 @@
 import type { ReadPolicy } from '@parity/contracts';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { checkPage } from './page-checks.ts';
 
 /** A policy with every value confirmed as it was read. The pages for that have their own tests. */
@@ -18,6 +18,12 @@ export async function confirmedPolicy(page: Page, sampleId: string) {
   return `/policies/${id}`;
 }
 export const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
+/** One value on the policy's page, by its id in the catalogue. */
+export const value = (page: Page, itemId: string) => page.locator(`#${itemId}`);
+/** The value whose line is marked: the one with the focus or the mouse on it. */
+export const currentValue = (page: Page) => page.locator('.item-marked');
+/** Confirms what was read. A form with a choice has another button: "Confirm for Spoilage". */
+export const accept = (item: Locator) => item.getByRole('button', { name: /^Confirm (?!for )/ });
 /** Opens one part of the form with the questions. */
 export const openChapter = (page: Page, title: string) =>
   page

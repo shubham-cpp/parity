@@ -112,7 +112,24 @@ async function openPolicy(view = policyView()) {
 }
 const sentBody = (call: number) =>
   JSON.parse(fetchMock.mock.calls[call]?.[1]?.body as string) as unknown;
-const row = (name: RegExp) => screen.getByRole('button', { name });
+const item = (itemId: ItemId) => {
+  const found = document.getElementById(itemId);
+  if (!found) throw new Error(`There is no ${itemId}`);
+  return { element: found, ...within(found) };
+};
+const textOf = (itemId: ItemId) => item(itemId).element.textContent;
+const change = (itemId: ItemId) => {
+  fireEvent.click(item(itemId).getByRole('button', { name: /^Change/ }));
+};
+/** Accepts the value as it was read, or sends the form. */
+const confirm = (itemId: ItemId) => {
+  fireEvent.click(item(itemId).getByRole('button', { name: /^Confirm/ }));
+};
+/** Opens what stands around the policy's words. */
+const openWords = (itemId: ItemId) => {
+  fireEvent.click(document.getElementById(`${itemId}-words`) ?? document.body);
+};
+const marked = () => document.querySelector('.item-marked')?.id;
 
 it.for<[string, Origin, string, RegExp]>([
   [
@@ -148,31 +165,32 @@ const focused = () => document.activeElement?.textContent;
 
 it('confirms one item with the value it showed, and goes on to the next', async () => {
   await openPolicy();
-  // The first one is open. There is no way to confirm several.
-  expect(document.querySelectorAll('[aria-expanded=true]')).toHaveLength(1);
-  expect(screen.getAllByRole('button', { name: /^Confirm/ })).toHaveLength(1);
+  // Each item has its own button. There is no way to confirm several.
+  expect(screen.getAllByRole('button', { name: /^Confirm/ })).toHaveLength(itemIds.length);
+  expect(marked()).toBe('each_occurrence');
   saved('each_occurrence');
   aMomentLater();
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm $5,000' }));
-  await screen.findByRole('button', { name: /^Liability, each occurrence.*Corrected/ });
+  confirm('each_occurrence');
+  await opened(itemIds[1]);
+  expect(textOf('each_occurrence')).toMatch(/\$5,000.*Corrected/);
   const value = { status: 'stated', value: 5_000_00 };
   expect(sentBody(1)).toEqual({ itemId: 'each_occurrence', read: value, value });
-  expect(document.activeElement?.closest('li')?.id).toBe(itemIds[1]);
-  expect(focused()).toBe('Confirm $5,000');
+  expect(focused()).toBe('Confirm $5,000 for General aggregate');
+  expect(marked()).toBe('general_aggregate');
 });
 
 it('does not take a second press for the item that has only just appeared', async () => {
   await openPolicy();
   aMomentLater();
   saved('each_occurrence');
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm('each_occurrence');
   await opened(itemIds[1]);
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm('general_aggregate');
   await new Promise((resolve) => setTimeout(resolve, 50)); // a request would start a little later
   expect(fetchMock).toHaveBeenCalledTimes(2);
   aMomentLater();
   saved('each_occurrence', 'general_aggregate');
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm('general_aggregate');
   await waitFor(() => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
@@ -181,26 +199,23 @@ it('does not take a second press for the item that has only just appeared', asyn
 it('does not take the second press of a slow double click', async () => {
   await openPolicy();
   saved('each_occurrence');
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm('each_occurrence');
   await opened(itemIds[1]);
   skipped += 300; // enough to see the item, but too soon after the last press
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm('general_aggregate');
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 it('takes every press that is meant, however quickly the items open', async () => {
   await openPolicy();
-  const press = () => {
-    fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
-  };
   // The first item needs no wait, because nothing was pressed before it.
   saved('each_occurrence');
-  press();
+  confirm('each_occurrence');
   await opened(itemIds[1]);
-  skipped += 420; // since the last press, and so more than it takes to see the item
+  skipped += 420; // since the last press, and so more than it takes to see it
   saved('each_occurrence', 'general_aggregate');
-  press();
+  confirm('general_aggregate');
   await opened(itemIds[2]);
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
@@ -216,14 +231,14 @@ it('does not take an impatient press that meets the next item as it opens', asyn
         };
       }),
   );
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm('each_occurrence');
   skipped += 3000; // the server is slow
   await waitFor(() => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
   answer();
   await opened(itemIds[1]);
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm('general_aggregate');
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
@@ -239,10 +254,10 @@ it('says that values can be changed only while they can', async () => {
 
 it('ignores the presses that a held key repeats', async () => {
   await openPolicy();
-  const confirm = screen.getByRole('button', { name: /^Confirm/ });
+  const button = item('each_occurrence').getByRole('button', { name: /^Confirm/ });
   // `fireEvent` returns false when the press was stopped.
-  expect(fireEvent.keyDown(confirm, { key: 'Enter', repeat: true })).toBe(false);
-  expect(fireEvent.keyDown(confirm, { key: 'Enter' })).toBe(true);
+  expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
 });
 
 it('returns to items that were skipped, and then says that the policy is done', async () => {
@@ -252,39 +267,39 @@ it('returns to items that were skipped, and then says that the policy is done', 
   const others = itemIds.filter((itemId) => itemId !== second && itemId !== last);
   const values = Object.fromEntries(others.map((itemId) => [itemId, statedValue(itemId)]));
   await openPolicy(policyView(values));
-  // Opened on the first one left. The agent goes to the last one instead.
-  expect(document.querySelector('.item-open')?.id).toBe(second);
-  fireEvent.click(row(new RegExp(`^${catalogue[last].label}`)));
+  // It starts with the first one left. The agent goes to the last one instead.
+  expect(marked()).toBe(second);
   aMomentLater();
   saved(...others, last);
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm(last);
   await opened(second);
   aMomentLater();
   saved(...itemIds);
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm(second);
   await waitFor(() => {
     expect(focused()).toBe('Policy confirmed');
   });
-  expect(document.querySelector('.item-open')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Confirm/ })).toBeNull();
 });
 
 it('shows why a value was refused, marks its source, and needs a choice', async () => {
   await openPolicy();
-  fireEvent.click(row(/^Water backup.*Unknown.*Refused/));
-  aMomentLater();
+  const water = item('water_backup');
+  fireEvent.focus(water.getAllByRole('radio')[0] ?? document.body);
+  expect(textOf('water_backup')).toContain('Unknown');
   expect(screen.getByText(/names another coverage and not this one/)).toBeTruthy();
   expect(screen.getByText('$50,000', { selector: 'strong' })).toBeTruthy();
-  expect(document.querySelector('mark')?.textContent).toBe('Spoilage $50,000');
-  expect(screen.getAllByRole<HTMLInputElement>('radio').some(({ checked }) => checked)).toBe(false);
+  expect(document.querySelector('.sheets mark')?.textContent).toBe('Spoilage $50,000');
+  expect(water.getAllByRole<HTMLInputElement>('radio').some(({ checked }) => checked)).toBe(false);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('water_backup');
   await screen.findByText('Choose an answer.');
   expect(fetchMock).toHaveBeenCalledTimes(1);
 
-  fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));
+  fireEvent.click(water.getByRole('radio', { name: 'It states an amount' }));
   const amount = await screen.findByRole('textbox', { name: 'Amount in dollars' });
   fireEvent.change(amount, { target: { value: 'lots' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('water_backup');
   const error = await screen.findByText(/Enter whole dollars/);
   const errorId = error.closest('[id]')?.id ?? 'missing';
   expect(amount.getAttribute('aria-describedby')).toContain(errorId);
@@ -292,29 +307,28 @@ it('shows why a value was refused, marks its source, and needs a choice', async 
 
   // A limit has no cents, so these are a typing mistake.
   fireEvent.change(amount, { target: { value: '$25,000.50' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('water_backup');
   await screen.findByText(/Enter whole dollars/);
   expect(fetchMock).toHaveBeenCalledTimes(1);
 
   fireEvent.change(amount, { target: { value: '$25,000.00' } });
   const value = { status: 'stated', value: 25_000_00 } as const;
   fetchMock.mockResolvedValueOnce(Response.json(policyView({ water_backup: value })));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-  expect(
-    await screen.findByRole('button', { name: /^Water backup.*\$25,000.*Corrected/ }),
-  ).toBeTruthy();
+  confirm('water_backup');
+  await waitFor(() => {
+    expect(textOf('water_backup')).toMatch(/\$25,000.*Corrected/);
+  });
   expect(sentBody(1)).toEqual({ itemId: 'water_backup', read: { status: 'unknown' }, value });
 });
 
 it('does not ask for an amount right after another answer was chosen', async () => {
   await openPolicy();
-  fireEvent.click(row(/^Water backup/));
-  fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));
+  fireEvent.click(item('water_backup').getByRole('radio', { name: 'It states an amount' }));
   await screen.findByRole('textbox');
   fetchMock.mockResolvedValueOnce(Response.json(policyView()));
   // Both at once, as with quick keys: the amount field is still there when the form is sent.
-  fireEvent.click(screen.getByRole('radio', { name: 'Not covered' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  fireEvent.click(item('water_backup').getByRole('radio', { name: 'Not covered' }));
+  confirm('water_backup');
   await waitFor(() => {
     expect(sentBody(1)).toMatchObject({ value: { status: 'not_included' } });
   });
@@ -322,15 +336,16 @@ it('does not ask for an amount right after another answer was chosen', async () 
 
 it('shows a source in its place, with notes that help to look', async () => {
   await openPolicy();
-  fireEvent.click(row(/^Spoilage ?\$/));
+  expect(screen.queryByRole('figure')).toBeNull();
+  openWords('spoilage');
   const excerpt = screen.getByRole('figure');
   expect(within(excerpt).getByText('Page 1, under “Section I. Property”')).toBeTruthy();
   expect(excerpt.querySelector('mark')?.textContent).toBe('Spoilage $50,000');
   expect(within(excerpt).getByText('Spoiled stock needs a log.')).toBeTruthy();
   expect(screen.getByText('Also on this line: NM 10')).toBeTruthy();
-  expect(screen.getByText('May change this, page 1: “Spoiled stock needs a log.”')).toBeTruthy();
-  const confirm = screen.getByRole('button', { name: 'Confirm $50,000' });
-  const about = (confirm.getAttribute('aria-describedby') ?? '').split(' ');
+  expect(textOf('spoilage')).toContain('May change this, page 1: “Spoiled stock needs a log.”');
+  const button = screen.getByRole('button', { name: 'Confirm $50,000 for Spoilage' });
+  const about = (button.getAttribute('aria-describedby') ?? '').split(' ');
   expect(about.map((id) => document.getElementById(id)?.textContent).join()).toContain(
     'Spoiled stock needs a log.',
   );
@@ -338,17 +353,22 @@ it('shows a source in its place, with notes that help to look', async () => {
   screen.getByText('Read the other line about this').click();
   fireEvent.click(screen.getByRole('button', { name: 'Show on page 1' }));
   expect(document.querySelector('.sheets mark')?.textContent).toBe('Spoiled stock needs a log.');
+  // Going on within the item leaves that line marked.
+  fireEvent.focus(button);
+  expect(document.querySelector('.sheets mark')?.textContent).toBe('Spoiled stock needs a log.');
+  openWords('spoilage');
+  expect(screen.queryByRole('figure')).toBeNull();
 });
 
 it('opens a form to correct a value, also after it was confirmed', async () => {
   await openPolicy(policyView({ spoilage: { status: 'stated', value: 7_00 } }));
-  fireEvent.click(row(/^Business income ?\D/));
-  expect(screen.queryByRole('radio')).toBeNull();
-  fireEvent.click(row(/^Spoilage ?\$7/));
-  expect(screen.queryByRole('button', { name: /^Confirm/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  const spoilage = item('spoilage');
+  expect(spoilage.queryByRole('radio')).toBeNull();
+  expect(spoilage.queryByRole('button', { name: /^Confirm/ })).toBeNull();
+  expect(spoilage.element.textContent).toMatch(/\$7.*Corrected/);
+  change('spoilage');
   expect((await screen.findByRole<HTMLInputElement>('textbox')).value).toBe('7');
-  expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'It states an amount' }));
+  expect(document.activeElement).toBe(spoilage.getByRole('radio', { name: 'It states an amount' }));
 });
 
 it('says that a file without any item does not look like a policy', async () => {
@@ -365,20 +385,21 @@ it('says that a file without any item does not look like a policy', async () => 
   await openPolicy(view);
   expect(screen.getByRole('heading', { name: 'This does not look like a policy' })).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Choose another file' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /Not found/ })).toBeNull();
+  expect(screen.queryByText(/The AI found nothing about this/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Enter the values by hand' }));
-  expect(screen.getAllByRole('button', { name: /Not found/ })).toHaveLength(itemIds.length);
+  expect(screen.getAllByText(/The AI found nothing about this/)).toHaveLength(itemIds.length);
+  expect(document.activeElement?.closest('li')?.id).toBe(itemIds[0]);
+  expect(screen.queryByRole('heading', { name: 'Written the same way' })).toBeNull();
   expect(screen.getAllByRole('radio').length).toBeGreaterThan(0);
 });
 
 it('keeps what was typed when saving fails, and says why', async () => {
   await openPolicy();
-  fireEvent.click(row(/^Business personal property/));
-  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  change('contents');
   const amount = await screen.findByRole<HTMLInputElement>('textbox');
   fireEvent.change(amount, { target: { value: '7' } });
   fetchMock.mockResolvedValueOnce(refusal(503, 'SERVICE_UNAVAILABLE', 'Please try again shortly.'));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('contents');
   expect(await screen.findByText('Please try again shortly.')).toBeTruthy();
   expect(amount.value).toBe('7');
 });
@@ -387,15 +408,14 @@ it('wants an explicit choice before it believes that something is not covered', 
   const view = policyView();
   Object.assign(view.items.cyber, { value: { status: 'not_included' } });
   await openPolicy(view);
-  fireEvent.click(row(/^Cyber incident.*Not covered/));
   expect(screen.getByText(/a loss stays hidden/)).toBeTruthy();
   aMomentLater();
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('cyber');
   await screen.findByText('Choose an answer.');
   expect(fetchMock).toHaveBeenCalledTimes(1);
   fetchMock.mockResolvedValueOnce(Response.json(view));
-  fireEvent.click(screen.getByRole('radio', { name: 'Not covered' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  fireEvent.click(item('cyber').getByRole('radio', { name: 'Not covered' }));
+  confirm('cyber');
   await waitFor(() => {
     expect(sentBody(1)).toMatchObject({ value: { status: 'not_included' } });
   });
@@ -408,21 +428,21 @@ it('offers "Does not apply" for a term only when its coverage is not there', asy
     [{ spoilage }, 3],
   ] as const) {
     await openPolicy(policyView(values));
-    fireEvent.click(row(/^Spoilage deductible/));
-    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
-    expect(screen.getAllByRole('radio')).toHaveLength(count);
-    expect(screen.queryAllByRole('radio', { name: 'Does not apply' })).toHaveLength(count - 2);
+    change('spoilage_deductible');
+    expect(item('spoilage_deductible').getAllByRole('radio')).toHaveLength(count);
+    expect(
+      item('spoilage_deductible').queryAllByRole('radio', { name: 'Does not apply' }),
+    ).toHaveLength(count - 2);
     cleanup();
   }
 });
 
 it('refuses more than a billion dollars, as the API does', async () => {
   await openPolicy();
-  fireEvent.click(row(/^Water backup/));
-  fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));
+  fireEvent.click(item('water_backup').getByRole('radio', { name: 'It states an amount' }));
   const amount = await screen.findByRole('textbox', { name: 'Amount in dollars' });
   fireEvent.change(amount, { target: { value: '1,000,000,001' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('water_backup');
   await screen.findByText(/up to 1 billion/);
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
@@ -440,22 +460,21 @@ it.for<[string, () => Promise<Response>, RegExp]>([
   ],
 ])('loads the newest values when %s, and keeps what was typed', async ([, reply, text]) => {
   await openPolicy();
-  fireEvent.click(row(/^Business personal property/));
-  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  change('contents');
   const amount = await screen.findByRole<HTMLInputElement>('textbox');
   fireEvent.change(amount, { target: { value: '7' } });
   const contents = { status: 'stated', value: 9_00 } as const;
   fetchMock
     .mockImplementationOnce(reply)
     .mockResolvedValueOnce(Response.json({ ...policyView({ contents }), revision: 9 }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('contents');
   await screen.findByText(text);
   expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/policies/p1?revision=3');
   expect(screen.getByText(/^This is now \$9\./)).toBeTruthy();
   expect(amount.value).toBe('7');
 
   saved('contents');
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('contents');
   await waitFor(() => {
     expect(fetchMock.mock.lastCall?.[0]).toBe('/api/v1/policies/p1?revision=9');
   });
@@ -473,7 +492,7 @@ it('explains an ended demo, also when it ends while the page is open', async () 
     Promise.resolve(refusal(401, 'SESSION_ENDED', 'This demo has ended.')),
   );
   aMomentLater();
-  fireEvent.click(screen.getByRole('button', { name: /^Confirm/ }));
+  confirm('each_occurrence');
   await screen.findByRole('heading', { name: 'This demo has ended' });
   expect(screen.getByRole('link', { name: 'Start a new demo' }).getAttribute('href')).toBe(
     '/policies/new',
@@ -486,54 +505,159 @@ it('says that a value was saved although its reply got lost', async () => {
   expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
   aMomentLater();
   const contents = { status: 'stated', value: 7_00 } as const;
-  fireEvent.click(row(/^Business personal property/));
-  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  change('contents');
   const amount = await screen.findByRole<HTMLInputElement>('textbox');
   fireEvent.change(amount, { target: { value: '7' } });
   fetchMock
     .mockRejectedValueOnce(new TypeError('Failed to fetch'))
     .mockResolvedValueOnce(Response.json({ ...policyView({ contents }), revision: 4 }));
-  const confirm = screen.getByRole('button', { name: 'Confirm' });
-  confirm.focus();
-  fireEvent.click(confirm);
+  item('contents')
+    .getByRole('button', { name: /^Confirm/ })
+    .focus();
+  confirm('contents');
   expect((await screen.findByText(/^The connection was lost for a moment/)).textContent).toBe(
     'The connection was lost for a moment, but $7 was saved.',
   );
   expect(screen.queryByText(/another window|may not have been saved/)).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change' }));
+  expect(document.activeElement).toBe(item('contents').getByRole('button', { name: /^Change/ }));
 });
 
 it('gives the form and its item different ids', async () => {
   await openPolicy();
-  fireEvent.click(row(/^Water backup/));
   expect(document.querySelectorAll('[id="water_backup"]')).toHaveLength(1);
 });
 
 it.for([
-  ['a limit of nothing', /^Water backup/, '0', /must be more than 0/],
-  ['a wait of more than a year', /^Business income waiting/, '8761', /up to 8,760/],
-] as const)('refuses %s', async ([, item, typed, rule]) => {
+  ['a limit of nothing', 'water_backup', '0', /must be more than 0/],
+  ['a wait of more than a year', 'business_income_waiting_period', '8761', /up to 8,760/],
+] as const)('refuses %s', async ([, itemId, typed, rule]) => {
   const view = policyView();
   view.items.business_income_waiting_period.value = { status: 'unknown' };
   await openPolicy(view);
-  fireEvent.click(row(item));
-  fireEvent.click(screen.getByRole('radio', { name: 'It states an amount' }));
+  fireEvent.click(item(itemId).getByRole('radio', { name: 'It states an amount' }));
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: typed } });
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm(itemId);
   await screen.findByText(rule);
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 it('takes a deductible of nothing', async () => {
   await openPolicy();
-  fireEvent.click(row(/^Property deductible/));
-  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  change('property_deductible');
   fireEvent.change(await screen.findByRole('textbox'), { target: { value: '0' } });
   fetchMock.mockResolvedValueOnce(Response.json(policyView()));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+  confirm('property_deductible');
   await waitFor(() => {
     expect(sentBody(1)).toMatchObject({ value: { status: 'stated', value: 0 } });
   });
+});
+
+describe('two groups', () => {
+  const names = (group: string) => {
+    const list = screen.queryByRole('list', { name: group });
+    return Array.from(list?.children ?? [], ({ id }) => id);
+  };
+  /** The policy states $50,000 for these two, and nothing speaks against it. */
+  const plainView = (confirmed: Partial<Record<ItemId, Value>> = {}) => {
+    const view = policyView(confirmed);
+    const value = { status: 'stated', value: 50_000_00 } as const;
+    Object.assign(view.items.general_aggregate, { value });
+    Object.assign(view.items.contents, { value });
+    return view;
+  };
+
+  it('goes through what needs a closer look first, and moves nothing that is confirmed', async () => {
+    await openPolicy(plainView());
+    expect(names('Written the same way')).toEqual(['general_aggregate', 'contents']);
+    const closer = names('Look closer');
+    expect(closer).toHaveLength(16);
+    expect(marked()).toBe('each_occurrence');
+    aMomentLater();
+    fetchMock.mockResolvedValueOnce(
+      Response.json(plainView({ each_occurrence: statedValue('each_occurrence') })),
+    );
+    confirm('each_occurrence');
+    // Not to the general aggregate, which is next in the catalogue.
+    await opened('products_aggregate');
+    expect(names('Look closer')).toEqual(closer);
+    screen.getByText('1 of 16 confirmed');
+    screen.getByText('0 of 2 confirmed');
+  });
+
+  it('says on each card what there is to look at', async () => {
+    await openPolicy(plainView());
+    expect(textOf('medical_expenses')).toContain('The policy writes this differently');
+    expect(textOf('contents')).not.toContain('The policy writes this differently');
+  });
+
+  it('marks what the mouse rests on, and keeps it when the mouse leaves', async () => {
+    await openPolicy(plainView());
+    const point = (itemId: ItemId, pointerType: string) =>
+      fireEvent.pointerMove(item(itemId).element, { pointerType });
+    const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+    point('spoilage', 'mouse');
+    await wait(50);
+    fireEvent.pointerOut(item('spoilage').element, { pointerType: 'mouse' });
+    await wait(200);
+    expect(marked()).toBe('each_occurrence'); // only passed over
+    fireEvent.pointerOver(item('spoilage').element, { pointerType: 'mouse' }); // the page moved
+    point('spoilage', 'touch');
+    await wait(200);
+    expect(marked()).toBe('each_occurrence');
+    point('spoilage', 'mouse');
+    await wait(200);
+    expect(marked()).toBe('spoilage');
+    fireEvent.pointerOut(item('spoilage').element, { pointerType: 'mouse' });
+    await wait(200);
+    expect(marked()).toBe('spoilage');
+    expect(document.activeElement).toBe(document.body); // the focus stays
+  });
+
+  it('takes a quick press on an item that the mouse has just marked', async () => {
+    await openPolicy(plainView());
+    aMomentLater();
+    act(() => {
+      document.getElementById('spoilage-words')?.focus();
+    });
+    expect(marked()).toBe('spoilage');
+    fetchMock.mockResolvedValueOnce(Response.json(plainView()));
+    confirm('spoilage');
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('marks nothing for an item that has no line', async () => {
+    const view = plainView();
+    Object.assign(view.items.cyber, {
+      value: { status: 'unknown' },
+      failure: 'not_found',
+      source: null,
+    });
+    await openPolicy(view);
+    fireEvent.focus(document.getElementById('cyber-words') ?? document.body);
+    expect(document.querySelector('.sheets mark')).toBeNull();
+    screen.getByText('There is no line to mark for “Cyber incident”.');
+  });
+});
+
+it('follows another window only where the agent is not at work', async () => {
+  await openPolicy();
+  change('contents');
+  const amount = await screen.findByRole<HTMLInputElement>('textbox');
+  fireEvent.change(amount, { target: { value: '7' } });
+  const nine = { status: 'stated', value: 9_00 } as const;
+  fetchMock
+    .mockResolvedValueOnce(refusal(409, 'CASE_CHANGED', 'Nothing was saved.'))
+    .mockResolvedValueOnce(Response.json(policyView({ contents: nine, water_backup: nine })));
+  confirm('each_occurrence');
+  await item('each_occurrence').findByText(/^Not saved/);
+  expect(amount.value).toBe('7');
+  expect(textOf('contents')).toContain('This is now $9.');
+  // This one was not touched, so its form has made way for the value.
+  expect(textOf('water_backup')).toMatch(/\$9.*Corrected/);
+  expect(textOf('water_backup')).not.toContain('This is now');
+  expect(item('water_backup').queryByRole('radio')).toBeNull();
 });
 
 describe('a policy without values', () => {
@@ -604,7 +728,7 @@ describe('a policy without values', () => {
     const text = document.querySelector('.sheets');
     finish(server);
     await opened(itemIds[0]);
-    expect(focused()).toBe('Confirm $5,000');
+    expect(focused()).toBe('Confirm $5,000 for Liability, each occurrence');
     expect(screen.getByText('Live AI reading')).toBeTruthy();
     expect(document.querySelector('.sheets')).toBe(text); // where it was scrolled to stays
     expect(server.readings).toBe(1);
@@ -623,7 +747,10 @@ describe('a policy without values', () => {
     finish(server);
     const ready = await screen.findByRole('button', { name: 'The values are ready. Check them' });
     expect(document.activeElement).toBe(text);
-    expect(document.querySelector('[aria-expanded=true]')).toBeNull();
+    // The values are there, and nothing has moved.
+    expect(screen.getByRole('heading', { name: '18 values to check' })).toBeTruthy();
+    expect(screen.getAllByText('To confirm')).toHaveLength(itemIds.length);
+    expect(screen.queryByRole('button', { name: /^Confirm/ })).toBeNull();
     fireEvent.click(ready);
     await opened(itemIds[0]);
     expect(screen.queryByRole('button', { name: /The values are ready/ })).toBeNull();
@@ -680,7 +807,7 @@ describe('a policy without values', () => {
     answerLate();
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.queryByRole('heading', { name: '18 values to find' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Confirm $5,000' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Confirm/ })).toHaveLength(itemIds.length);
   });
 
   it('says why a reading failed, and tries again', async () => {

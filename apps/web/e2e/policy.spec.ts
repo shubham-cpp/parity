@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { accept, currentValue, value } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 const samplePdf = (id: string) =>
@@ -12,22 +13,21 @@ const read = async (page: Page, name: string) => {
   await page.getByRole('button', { name: `Read policy ${name}` }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 };
-const row = (page: Page, name: string | RegExp) => page.getByRole('button', { name });
 const confirmed = (page: Page, count: number) =>
   expect(page.getByText(`${count} of 18 values confirmed`)).toBeVisible();
 /** Waits as long as a person at least needs before an item that just appeared takes a press. */
 const look = (page: Page) => page.waitForTimeout(450);
-const openItem = (page: Page) => page.locator('.item-open');
+/** The button that shows what stands around the policy's words. */
+const words = (page: Page, itemId: string) => page.locator(`#${itemId}-words`);
 
 /** Agrees with the AI. A suggested "Not covered" needs a choice first, because a wrong one hides a loss. */
 async function agree(page: Page) {
-  const confirm = openItem(page).getByRole('button', { name: /^Confirm/ });
-  if ((await confirm.textContent()) === 'Confirm') {
+  const item = currentValue(page);
+  const confirm = item.getByRole('button', { name: /^Confirm/ });
+  if (!(await accept(item).count())) {
     await confirm.press('Enter');
     await expect(page.getByText('Choose an answer.')).toBeVisible();
-    await openItem(page)
-      .getByRole('radio', { name: /^(Not covered|Does not apply)$/ })
-      .check();
+    await item.getByRole('radio', { name: /^(Not covered|Does not apply)$/ }).check();
   }
   await confirm.press('Enter');
 }
@@ -47,8 +47,10 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   await expect(page.getByText('Recorded result')).toBeVisible();
   await checkPage(page);
 
-  // Choosing a value marks its source in the text.
-  await row(page, /^Spoilage \$/).click();
+  // Pressing the policy's words shows what stands around them, and marks them in the text.
+  const spoilage = value(page, 'spoilage');
+  await words(page, 'spoilage').click();
+  await expect(spoilage.getByRole('figure')).toContainText('Spoilage deductible $500');
   const mark = page.locator('.sheets mark');
   await expect(mark).toContainText('$50,000');
   if (isMobile) {
@@ -56,23 +58,23 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
     await expect(mark).toBeFocused();
     await expect(mark).toBeInViewport();
     await page.getByRole('button', { name: 'Back to Spoilage' }).click();
-    await expect(row(page, /^Spoilage \$/)).toBeFocused();
+    await expect(words(page, 'spoilage')).toBeFocused();
   } else {
     await expect(mark).toBeInViewport();
   }
 
   // A correction needs a valid amount, and the error belongs to the field.
-  await page.getByRole('button', { name: 'Change' }).click();
+  await spoilage.getByRole('button', { name: /^Change/ }).click();
   const amount = page.getByRole('textbox', { name: 'Amount in dollars' });
   await amount.fill('none');
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await spoilage.getByRole('button', { name: /^Confirm/ }).click();
   await expect(amount).toHaveAccessibleDescription(/Enter whole dollars/);
   await checkPage(page);
   await amount.fill('45,000');
   // The button moves up while the message folds away, and a press in that moment can miss it.
   await expect(page.getByText('Enter whole dollars', { exact: false })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-  await expect(row(page, /^Spoilage \$45,000 Corrected/)).toBeVisible();
+  await spoilage.getByRole('button', { name: /^Confirm/ }).click();
+  await expect(spoilage).toContainText(/\$45,000.*Corrected/);
 
   // The others one by one: after the last one comes back what was skipped.
   for (let count = 1; count < 18; count++) {
@@ -82,7 +84,7 @@ test('an agent reads the bakery policy, corrects it and confirms it', async ({
   }
   await confirmed(page, 18);
   await expect(page.getByRole('heading', { name: 'Policy confirmed' })).toBeFocused();
-  await expect(row(page, /^Spoilage \$45,000 Corrected/)).toBeVisible();
+  await expect(spoilage).toContainText(/\$45,000.*Corrected/);
   await checkPage(page);
 
   await page.reload();
@@ -94,16 +96,16 @@ test('an agent who agrees presses Enter once for each value that the policy stat
 }) => {
   await read(page, 'Harbor Thistle Grill');
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  for (let time = 0; time < 2; time++) await page.keyboard.press('Tab');
   for (let count = 0; count < 18; count++) {
     await confirmed(page, count);
-    // All that the agent needs is on the screen: the value, its source, the notes and the button.
-    const confirm = openItem(page).getByRole('button', { name: /^Confirm / });
-    const firstAnswer = openItem(page).getByRole('radio').first();
+    // All that the agent needs is on the screen: the value, the policy's words, the notes and the button.
+    const item = currentValue(page);
+    const confirm = accept(item);
+    const firstAnswer = item.getByRole('radio').first();
     await expect(confirm.or(firstAnswer)).toBeFocused();
-    for (const part of ['.item-row', '.excerpt', '.notes', '.ant-btn-primary']) {
-      const found = openItem(page).locator(part);
+    for (const part of ['.item-label', '.item-pair', '.notes', '.item-answer']) {
+      const found = item.locator(part);
       if (await found.count()) await expect(found).toBeInViewport({ ratio: 0.99 });
     }
     await look(page);
@@ -116,7 +118,7 @@ test('an agent who agrees presses Enter once for each value that the policy stat
 
 test('a held key and a double click confirm one item only', async ({ page }) => {
   await read(page, 'Harbor Thistle Grill');
-  const confirm = openItem(page).getByRole('button', { name: /^Confirm / });
+  const confirm = accept(currentValue(page));
   await confirm.focus();
   await look(page);
   // Without `up`, each further `down` is a repeat, as from a key that is held.
@@ -139,20 +141,20 @@ test('items without a value need a choice, with the keyboard', async ({ page }) 
   for (let count = 0; count < 18; count++) {
     await confirmed(page, count);
     await look(page);
-    const confirm = openItem(page).getByRole('button', { name: /^Confirm \S/ });
+    const confirm = accept(currentValue(page));
     if (await confirm.count()) {
       await confirm.press('Enter');
       continue;
     }
     // The focus is on the first answer, so this needs no mouse and no searching.
-    if (count > 0) await expect(openItem(page).getByRole('radio').first()).toBeFocused();
-    else await openItem(page).getByRole('radio').first().focus();
+    if (count > 0) await expect(currentValue(page).getByRole('radio').first()).toBeFocused();
+    else await currentValue(page).getByRole('radio').first().focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText('Choose an answer.')).toBeVisible();
     if (chosen++ === 0) await checkPage(page);
     await page.keyboard.press('Space'); // selects the first answer
     await page.keyboard.press('ArrowUp'); // and wraps to the last: "I cannot tell"
-    await expect(page.getByRole('radio', { name: 'I cannot tell from this policy' })).toBeChecked();
+    await expect(currentValue(page).getByRole('radio', { name: /^I cannot tell/ })).toBeChecked();
     await page.keyboard.press('Enter');
   }
   expect(chosen).toBeGreaterThan(0);
@@ -162,9 +164,10 @@ test('items without a value need a choice, with the keyboard', async ({ page }) 
 
 test('other lines about an item can be read and shown in the text', async ({ page }) => {
   await read(page, 'Harbor Thistle Grill');
-  await row(page, /^Spoilage \$/).click();
-  await expect(openItem(page).getByText(/^May change this, page \d/)).toBeVisible();
-  const others = openItem(page).locator('details');
+  const spoilage = value(page, 'spoilage');
+  await expect(spoilage.getByText(/^May change this, page \d/)).toBeVisible();
+  await words(page, 'spoilage').click();
+  const others = spoilage.locator('details');
   await others.locator('summary').click();
   const line = others.getByRole('listitem').last();
   await line.getByRole('button', { name: /^Show on page/ }).click();
@@ -172,6 +175,59 @@ test('other lines about an item can be read and shown in the text', async ({ pag
   await expect(mark).toBeInViewport();
   await expect(mark).toHaveText((await line.locator('q').textContent()) ?? 'missing');
   await checkPage(page);
+});
+
+test('pointing at a value marks its line, and moves only the text', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'There is no mouse');
+  await read(page, 'Harbor Thistle Grill');
+  const mark = page.locator('.sheets mark');
+  const item = value(page, 'property_deductible');
+  await item.scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => scrollY);
+  await item.hover();
+  await expect(mark).toContainText('Property deductible: $1,000');
+  await expect(mark).toBeInViewport();
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(300);
+  await expect(mark).toContainText('Property deductible: $1,000');
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+
+  // A quick press goes on to the next value, and the mouse that rests does not take the mark back.
+  await accept(item).click();
+  await confirmed(page, 1);
+  await page.waitForTimeout(300);
+  await expect(accept(value(page, 'off_premises_property'))).toBeFocused();
+  await expect(value(page, 'off_premises_property')).toHaveClass(/item-marked/);
+});
+
+test('the words of the policy open with a finger and with the keyboard', async ({
+  page,
+  isMobile,
+}) => {
+  await read(page, 'Juniper Street Bakery');
+  await expect(page.getByRole('heading', { name: 'Look closer' })).toBeVisible();
+  await expect(page.getByText('0 of 16 confirmed')).toBeVisible();
+  const open = words(page, 'medical_expenses');
+  const excerpt = value(page, 'medical_expenses').getByRole('figure');
+  if (isMobile) {
+    await open.tap();
+  } else {
+    await open.focus();
+    await page.keyboard.press('Space');
+  }
+  await expect(open).toHaveAttribute('aria-expanded', 'true');
+  await expect(excerpt).toContainText('Page 1, under “Part 1. Liability”');
+  await expect(excerpt).toContainText('Damage to rented premises $100,000');
+  await checkPage(page);
+  // Text at twice the size, as a person who sees badly sets it.
+  await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(0);
+  for (const each of await page.locator('.item-words, .item-answer button').all()) {
+    const box = await each.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  }
 });
 
 test('the demo takes its own samples as files, and says why it takes no others', async ({

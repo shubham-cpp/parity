@@ -1,5 +1,5 @@
 import type { ConfirmRequest, PolicyView, ReadPolicy } from '@parity/contracts';
-import { isSameValue, itemIds, labelOf, type ItemId } from '@parity/coverage';
+import { isSameValue, itemIds, type ItemId } from '@parity/coverage';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
@@ -19,12 +19,14 @@ import { LoadProblem } from './LoadProblem';
 import { Lockable, LockedNote } from './Locked';
 import { PolicyText, type Shown } from './PolicyText';
 import { retry } from './queries';
+import { showWhole } from './showWhole';
 import { Steps } from './Steps';
 import { useIsBusy } from './useIsBusy';
 import { useReading, type Reading } from './useReading';
 import { Values } from './Values';
 import { WaitingItems } from './WaitingItems';
 import { afterReload, originText } from './wording';
+import { shownOrder } from './written-same';
 
 /** How often to ask for a reading that another request does. */
 const ASK_AGAIN_MS = 2_000;
@@ -47,21 +49,20 @@ export function PolicyPage() {
 
 const deletedAt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 
-/** The open item, its source in the text, and where the focus goes next. */
-interface Open {
-  itemId: ItemId | null;
-  shown: Shown | null;
-  goTo?: 'item' | 'done' | undefined;
-  /** The values came while the agent was busy with the page, so nothing was opened. */
+/** Where the page goes by itself, and which item it starts with. */
+interface Step {
+  goTo?: ItemId | 'done';
+  /** The values came while the agent was busy with the page, so it stays as it is. */
   late?: true;
 }
 
 const isOpen = ({ items }: ReadPolicy, itemId: ItemId) => items[itemId].confirmed === null;
 
-function openAt({ items }: ReadPolicy, itemId: ItemId | null, goTo?: Open['goTo']): Open {
-  const source = itemId && items[itemId].source;
-  return { itemId, shown: source ? { source, jump: false } : null, goTo };
-}
+const sourceOf = ({ items }: ReadPolicy, itemId: ItemId): Shown => ({
+  itemId,
+  source: items[itemId].source,
+  jump: false,
+});
 
 interface Props {
   policy: PolicyView;
@@ -77,25 +78,36 @@ function PolicyCheck({ policy, query }: Props) {
   // A review links here when the current policy's own value is unknown.
   const { hash } = useLocation();
   const asked = itemIds.find((itemId) => hash === `#${itemId}`);
-  const first = read && (asked ?? itemIds.find((itemId) => isOpen(read, itemId)) ?? null);
-  const [open, setOpen] = useState(() => read && openAt(read, first, asked && 'item'));
+  const first = read
+    ? (asked ?? shownOrder(read).find((itemId) => isOpen(read, itemId)))
+    : undefined;
+  const [step, setStep] = useState<Step | null>(
+    () => read && (asked && first ? { goTo: first } : {}),
+  );
+  const [shown, setShown] = useState(() => (read && first ? sourceOf(read, first) : null));
   const [isBusy, setIsBusy] = useIsBusy(!read);
+  const start = (policy: ReadPolicy) => {
+    setStep(first ? { goTo: first } : {});
+    setShown(first ? sourceOf(policy, first) : null);
+  };
   // The values have just come. Nothing moves under the hands of an agent who is already at work.
-  if (read && !open) {
-    setOpen(isBusy ? { itemId: null, shown: null, late: true } : openAt(read, first, 'item'));
+  if (read && !step) {
+    if (isBusy) setStep({ late: true });
+    else start(read);
   }
-  const openId = open?.itemId ?? null;
 
   const confirm = useMutation({
     mutationFn: (change: ConfirmRequest) => confirmPolicy(policy.id, read?.revision ?? 0, change),
     onSuccess: (updated, { itemId }) => {
       queryClient.setQueryData(['policy', policy.id], updated);
       // The next item that is still open, and after the last one those that were skipped.
-      const after = itemIds.indexOf(itemId) + 1;
-      const next = [...itemIds.slice(after), ...itemIds.slice(0, after)].find((candidate) =>
+      const order = shownOrder(updated);
+      const after = order.indexOf(itemId) + 1;
+      const next = [...order.slice(after), ...order.slice(0, after)].find((candidate) =>
         isOpen(updated, candidate),
       );
-      setOpen(openAt(updated, next ?? null, next ? 'item' : 'done'));
+      setStep({ goTo: next ?? 'done' });
+      if (next) setShown(sourceOf(updated, next));
     },
     onError: async (error) => {
       // The page shows something that may no longer be true, or the demo has ended. The message waits
@@ -122,13 +134,14 @@ function PolicyCheck({ policy, query }: Props) {
       : undefined;
 
   // After every render, because the saved policy can arrive one render later than the rest.
-  const wentTo = useRef<Open>(null);
+  const went = useRef<Step>(null);
   useEffect(() => {
-    if (!open?.goTo || wentTo.current === open) return;
-    const target = document.getElementById(open.goTo === 'done' ? 'done' : (open.itemId ?? ''));
+    // The form that was just saved has to be gone first, because what is below it moves up.
+    if (!step?.goTo || went.current === step || confirm.isPending) return;
+    const target = document.getElementById(step.goTo) ?? document.getElementById('nothing');
     if (!target) return;
-    wentTo.current = open;
-    target.scrollIntoView({ block: 'start' });
+    went.current = step;
+    showWhole(target);
     // An item's Confirm button, or its first answer when there is nothing to accept.
     const control = target.querySelector<HTMLElement>('[data-first], input[type=radio]');
     (control ?? target).focus({ preventScroll: true });
@@ -165,12 +178,13 @@ function PolicyCheck({ policy, query }: Props) {
 
       <div className="check">
         <div className="check-items">
-          {read ? (
+          {read && !step?.late ? (
             <Lockable sent={policy.sent}>
               <Values
                 policy={read}
-                openId={openId}
-                saving={confirm.isPending}
+                shown={shown}
+                step={step}
+                savingId={confirm.isPending ? confirm.variables.itemId : undefined}
                 failed={
                   confirm.isError && !savedAnyway
                     ? {
@@ -179,15 +193,17 @@ function PolicyCheck({ policy, query }: Props) {
                       }
                     : undefined
                 }
-                savedAnyway={savedAnyway}
+                savedId={confirm.isSuccess ? sentFor : savedAnyway}
+                wasLost={savedAnyway !== undefined}
                 onByHand={() => {
-                  setOpen(openAt(read, first, 'item'));
+                  start(read);
                 }}
-                onToggle={(itemId) => {
-                  setOpen(openAt(read, openId === itemId ? null : itemId));
+                onLook={(itemId) => {
+                  // Another line about the same item stays marked.
+                  setShown((now) => (now?.itemId === itemId ? now : sourceOf(read, itemId)));
                 }}
-                onShowInText={(source) => {
-                  setOpen({ itemId: openId, shown: { source, jump: true } });
+                onShowInText={(itemId, source) => {
+                  setShown({ itemId, source, jump: true });
                 }}
                 onConfirm={(itemId, value) => {
                   const change = { itemId, read: read.items[itemId].value, value };
@@ -196,7 +212,7 @@ function PolicyCheck({ policy, query }: Props) {
               />
             </Lockable>
           ) : (
-            <WaitingItems isReading={reading.phase !== 'failed'} />
+            <WaitingItems isReading={reading.phase !== 'failed'} items={read?.items} />
           )}
           <p className="section-note">
             This demo is deleted on {deletedAt.format(new Date(policy.expiresAt))}. The PDF itself
@@ -206,19 +222,18 @@ function PolicyCheck({ policy, query }: Props) {
 
         <PolicyText
           pages={policy.pages}
-          shown={open?.shown ?? null}
-          itemLabel={openId && labelOf(openId)}
-          onBack={() => {
-            document.getElementById(`${openId}-row`)?.focus();
+          shown={shown}
+          onBack={(itemId) => {
+            document.getElementById(`${itemId}-words`)?.focus();
           }}
         />
       </div>
-      {read && open?.late && (
+      {read && step?.late && (
         <p className="values-ready">
           <Button
             type="primary"
             onClick={() => {
-              setOpen(openAt(read, first, 'item'));
+              start(read);
             }}
           >
             The values are ready. Check them

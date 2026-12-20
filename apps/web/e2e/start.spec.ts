@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { securityHeaders } from '../security-headers.ts';
-import { fits } from './agent-steps.ts';
+import { fits, value } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
 test('the start page explains Parity, reaches the database and is accessible', async ({ page }) => {
@@ -35,9 +35,9 @@ test('a visitor can skip ahead to the three quotes of a prepared bakery', async 
   await expect(page.getByText('Prepared for the demo')).toHaveCount(18);
   await fits(page);
   // Not the other way round: what the agent confirms is no longer called prepared.
-  await page.getByRole('button', { name: /^Liability, each occurrence/ }).click();
-  await page.getByRole('button', { name: 'Change' }).click();
-  await page.getByRole('button', { name: /^Confirm/ }).click();
+  const liability = value(page, 'each_occurrence');
+  await liability.getByRole('button', { name: /^Change/ }).click();
+  await liability.getByRole('button', { name: /^Confirm/ }).click();
   await expect(page.getByText('Prepared for the demo')).toHaveCount(17);
 
   // Back at the start, the demo goes on or is left for an empty one.

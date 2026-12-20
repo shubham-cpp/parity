@@ -4,44 +4,55 @@ import { StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
-import { ItemRow } from './ItemRow';
-import { hasCoverage } from './wording';
+import { Item } from './Item';
+import type { Shown } from './PolicyText';
+import { groupText, hasCoverage } from './wording';
+import { groupsOf } from './written-same';
 
 interface Props {
   policy: ReadPolicy;
-  openId: ItemId | null;
-  saving: boolean;
+  /** What is marked in the text. */
+  shown: Shown | null;
+  /** Changes whenever the page goes to another item by itself. */
+  step: object | null;
+  savingId: ItemId | undefined;
   failed: { itemId: ItemId; message: string } | undefined;
-  /** The item whose value is stored although no reply came. */
-  savedAnyway: ItemId | undefined;
+  /** The item whose last change from this page is stored. */
+  savedId: ItemId | undefined;
+  /** It is stored although no reply came. */
+  wasLost: boolean;
   onByHand: () => void;
-  onToggle: (itemId: ItemId) => void;
-  onShowInText: (source: Source) => void;
+  onLook: (itemId: ItemId) => void;
+  onShowInText: (itemId: ItemId, source: Source) => void;
   onConfirm: (itemId: ItemId, value: Value) => void;
 }
 
 /** What was read, for the agent to confirm one by one. */
 export function Values({
   policy,
-  openId,
-  saving,
+  shown,
+  step,
+  savingId,
   failed,
-  savedAnyway,
+  savedId,
+  wasLost,
   onByHand,
-  onToggle,
-  ...props
+  onLook,
+  onShowInText,
+  onConfirm,
 }: Props) {
   const { items, pages, confirmedPolicy } = policy;
   const left = itemIds.filter((itemId) => items[itemId].confirmed === null).length;
   const nothingFound = itemIds.every((itemId) => items[itemId].failure === 'not_found');
   const isPrepared = itemIds.some((itemId) => items[itemId].confirmed?.how === 'prepared');
   const [byHand, setByHand] = useState(false);
-  const isMeant = useIsMeant(openId);
+  const isMeant = useIsMeant(step);
+  const groups = groupsOf(policy);
 
   if (nothingFound && left === itemIds.length && !byHand) {
     return (
       <section className="nothing" aria-labelledby="nothing">
-        <h2 id="nothing" className="section-title">
+        <h2 id="nothing" tabIndex={-1} className="section-title">
           This does not look like a policy
         </h2>
         <p>
@@ -98,58 +109,86 @@ export function Values({
             Check each value
           </h2>
           <p className="section-note">
-            The AI suggests these values. Compare each one with the marked line and what stands
-            around it.
+            The AI suggests these values. Compare each one with the policy’s words beside it. Press
+            those words to read what stands around them.
           </p>
         </div>
       </div>
-      <ul className="items" aria-labelledby="values" onKeyDown={ignoreHeldEnter}>
-        {itemIds.map((itemId) => (
-          <ItemRow
-            key={itemId}
-            itemId={itemId}
-            item={items[itemId]}
-            pages={pages}
-            hasCoverage={hasCoverage(itemId, (id) => items[id].confirmed?.value ?? items[id].value)}
-            open={openId === itemId}
-            saving={saving}
-            wasSaved={savedAnyway === itemId}
-            error={failed?.itemId === itemId ? failed.message : undefined}
-            onToggle={() => {
-              onToggle(itemId);
-            }}
-            onShowInText={props.onShowInText}
-            onConfirm={(value) => {
-              if (isMeant(itemId)) props.onConfirm(itemId, value);
-            }}
-          />
-        ))}
-      </ul>
+      {(['closer', 'same'] as const)
+        .filter((group) => groups[group].length > 0)
+        .map((group) => {
+          const ids = groups[group];
+          const done = ids.filter((itemId) => items[itemId].confirmed).length;
+          return (
+            <section key={group} className="group" aria-labelledby={`group-${group}`}>
+              <div className="group-head">
+                <h3 id={`group-${group}`}>{groupText[group].title}</h3>
+                <p>
+                  {done} of {ids.length} confirmed
+                </p>
+              </div>
+              <p className="section-note">{groupText[group].text}</p>
+              <ul
+                className={group === 'closer' ? 'cards' : 'items'}
+                aria-labelledby={`group-${group}`}
+                aria-busy={savingId !== undefined}
+                onKeyDown={ignoreHeldEnter}
+              >
+                {ids.map((itemId) => (
+                  <Item
+                    key={itemId}
+                    itemId={itemId}
+                    item={items[itemId]}
+                    pages={pages}
+                    hasCoverage={hasCoverage(
+                      itemId,
+                      (id) => items[id].confirmed?.value ?? items[id].value,
+                    )}
+                    isMarked={shown?.itemId === itemId}
+                    saving={savingId === itemId}
+                    isSaved={savedId === itemId}
+                    wasLost={savedId === itemId && wasLost}
+                    error={failed?.itemId === itemId ? failed.message : undefined}
+                    onLook={() => {
+                      onLook(itemId);
+                    }}
+                    onShowInText={(source) => {
+                      onShowInText(itemId, source);
+                    }}
+                    onConfirm={(value) => {
+                      if (isMeant(itemId)) onConfirm(itemId, value);
+                    }}
+                  />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
     </>
   );
 }
 
 /** The second press of a double click or a double Enter comes sooner than this. */
 const DOUBLE_PRESS_MS = 400;
-/** Nobody can see a new item and react to it sooner than this. */
+/** Nobody can see where the page went and react to it sooner than this. */
 const UNSEEN_MS = 200;
 
 /**
- * Whether a press is for the item that is open now. The next item opens under the same finger, so the
+ * Whether a press is for the item it meets. After a confirmation the focus goes to the next item, so the
  * rest of a double press, or an impatient one while saving takes long, would confirm that one unseen.
  */
-function useIsMeant(openId: ItemId | null) {
+function useIsMeant(step: object | null) {
   const last = useRef<{ itemId: ItemId; at: number }>(null);
-  const openedAt = useRef(0);
+  const wentAt = useRef(0);
   useEffect(() => {
-    openedAt.current = performance.now();
-  }, [openId]);
+    wentAt.current = performance.now();
+  }, [step]);
   return (itemId: ItemId) => {
     const now = performance.now();
     const { current } = last;
     // After a failed save, the same item can be confirmed again at once.
     const isNext = current !== null && current.itemId !== itemId;
-    if (isNext && (now - current.at < DOUBLE_PRESS_MS || now - openedAt.current < UNSEEN_MS)) {
+    if (isNext && (now - current.at < DOUBLE_PRESS_MS || now - wentAt.current < UNSEEN_MS)) {
       return false;
     }
     last.current = { itemId, at: now };

@@ -74,6 +74,10 @@ decline, coverage, endorsements and rating. Carriers that need the same fact use
    simple question says how to work its answer out: 20 trips a week means "yes, employees drive for work".
    The simple one stays when the detailed one is only asked because of it.
 
+Each question names its chapter, such as "Food and kitchen", and each follow-up says why it is asked. The types require
+both, and the page shows one chapter at a time with the follow-up under the question that brought it up. The cards on top show what each
+carrier still needs. They say "All answered" and not "Can quote", because a carrier can still decline.
+
 An example. Northgale asks "Anything in a refrigerator?", Brindlemoor asks "How much is it worth?", and a new
 carrier asks the first and then, after a yes, the second.
 

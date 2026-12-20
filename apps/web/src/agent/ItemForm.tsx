@@ -1,7 +1,7 @@
 import { maxStated } from '@parity/contracts';
 import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
 import { Button, Form, Radio } from 'antd';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { AmountInput } from './AmountInput';
 import { parseDollars, parseWhole } from './amounts';
 import { notIncludedLabel } from './wording';
@@ -16,10 +16,10 @@ interface Props {
   saving: boolean;
   disabled?: boolean;
   error: string | undefined;
-  question?: string;
+  question?: ReactNode;
   /** The answer for a value that cannot be found. Null when there has to be a value. */
   unknownLabel?: string | null;
-  submitLabel?: string;
+  submitLabel?: ReactNode;
   onConfirm: (value: Value) => void;
 }
 

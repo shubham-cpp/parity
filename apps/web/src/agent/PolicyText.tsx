@@ -1,23 +1,25 @@
 import type { Source } from '@parity/contracts';
+import { labelOf, type ItemId } from '@parity/coverage';
 import { Button } from 'antd';
 import { useEffect, useRef } from 'react';
 
 /** The part of the text to mark. */
 export interface Shown {
-  source: Source;
-  /** Whether the agent asked to go there, or only opened the item. */
+  itemId: ItemId;
+  /** Null when there is no line to mark. */
+  source: Source | null;
+  /** Whether the agent asked to go there, or only looked at the item. */
   jump: boolean;
 }
 
 interface Props {
   pages: string[];
   shown: Shown | null;
-  itemLabel: string | null;
-  onBack: () => void;
+  onBack: (itemId: ItemId) => void;
 }
 
-/** The text of the policy, with the source of the open item marked. */
-export function PolicyText({ pages, shown, itemLabel, onBack }: Props) {
+/** The text of the policy, with the source of one item marked. */
+export function PolicyText({ pages, shown, onBack }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const source = shown?.source;
 
@@ -28,8 +30,10 @@ export function PolicyText({ pages, shown, itemLabel, onBack }: Props) {
     if (getComputedStyle(box).overflowY === 'auto') {
       // On a wide screen the text is beside the item and scrolls by itself. `scrollIntoView` would
       // move the page under the agent's hands as well.
-      const distance = mark.getBoundingClientRect().top - box.getBoundingClientRect().top;
-      box.scrollTop += distance - box.clientHeight / 3;
+      const { top, bottom } = mark.getBoundingClientRect();
+      const { top: start } = box.getBoundingClientRect();
+      const isInView = top >= start && bottom <= start + box.clientHeight;
+      if (!isInView) box.scrollTop += top - start - box.clientHeight / 3;
     } else if (shown?.jump) {
       mark.scrollIntoView({ block: 'center' });
       mark.focus({ preventScroll: true });
@@ -42,8 +46,10 @@ export function PolicyText({ pages, shown, itemLabel, onBack }: Props) {
         Policy text
       </h2>
       <p className="section-note">
-        {source && itemLabel
-          ? `For “${itemLabel}”, a line on page ${source.page} is marked.`
+        {shown
+          ? source
+            ? `For “${labelOf(shown.itemId)}”, a line on page ${source.page} is marked.`
+            : `There is no line to mark for “${labelOf(shown.itemId)}”.`
           : 'All text in the PDF, also text that is hidden on the page.'}
       </p>
       {/* Focusable, so that it can be scrolled with the keyboard. */}
@@ -68,9 +74,15 @@ export function PolicyText({ pages, shown, itemLabel, onBack }: Props) {
           </article>
         ))}
       </div>
-      {source && itemLabel && (
+      {shown && (
         <div className="back-to-item">
-          <Button onClick={onBack}>Back to {itemLabel}</Button>
+          <Button
+            onClick={() => {
+              onBack(shown.itemId);
+            }}
+          >
+            Back to {labelOf(shown.itemId)}
+          </Button>
         </div>
       )}
     </section>

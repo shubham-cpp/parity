@@ -30,6 +30,18 @@ export const failureText: Record<Failure, string> = {
     'The marked line is about this item, but the value the AI read is not in it. Read the line and enter what it says.',
 };
 
+/** What both groups of values have in common. Each sentence has to be true for every item in it. */
+export const groupText = {
+  closer: {
+    title: 'Look closer',
+    text: 'The policy says these in other words, says more about them, or leaves something unclear.',
+  },
+  same: {
+    title: 'Written the same way',
+    text: 'The policy’s words hold the same value. That does not make it right, so compare each one.',
+  },
+} as const;
+
 const because: Record<Extract<Origin, { kind: 'recorded' }>['because'], string> = {
   no_key: 'Live reading is not set up here.',
   workspace_limit: 'This demo has used all its live readings.',

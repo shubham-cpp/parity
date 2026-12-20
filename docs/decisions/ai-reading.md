@@ -79,17 +79,25 @@ is.
 
 ## What the agent does
 
-The agent confirms every value, one at a time, with its source on the screen: the marked line, the lines
-around it, also across a page break, and the title of the part it is in. A part ends where the next title stands,
+The agent confirms every value, one at a time, with the policy's words beside it. Pointing at a value or moving the
+focus to it marks its line in the policy text next to it. Pressing the words, on every screen, shows the lines around
+them, also across a page break, and the title of the part they are in. A part ends where the next title stands,
 such as "Section II. Liability" or "Change endorsement (NM 30 02)", and not at the end of a page. Where no title is
 recognised, none is shown.
 
-Confirming 18 values must be quick, or people stop reading. Enter confirms the open item and opens the
-next one, so a suggested value takes one press. Two kinds of item need an actual choice: one without a value, and
+The values stand in two groups. "Look closer" has the reason on each card: the policy writes the value differently,
+such as "$2M" or "three days", its line says more, another line may change it, or there is no value that could be
+used. "Written the same way" holds the rest, where the stated value stands in the marked words as it is
+(`written-same.ts`). That is a help for looking and not a verdict. Such a value can still be last year's limit, so each
+one needs its own press as well, and the screen says that the group does not make it right. The groups depend only on
+what was read, so nothing moves from one to the other.
+
+Confirming 18 values must be quick, or people stop reading. Enter confirms a value and moves to the
+next open one, so a suggested value takes one press. Two kinds of item need an actual choice: one without a value, and
 one where the AI suggests "Not covered", because a wrong one would hide a loss.
 
 One press must never confirm two values. A key that is held down does not count again. Neither does a press within
-0.4 seconds of the last one, or within 0.2 seconds of the next item opening, since nobody can have read it. The
+0.4 seconds of the last one, or within 0.2 seconds of moving to the next item, since nobody can have read it. The
 first press always counts.
 
 What was read and what was confirmed are stored separately, and only confirmed values are the policy. For
