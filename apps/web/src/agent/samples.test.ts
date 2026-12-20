@@ -68,10 +68,11 @@ const closerIn: Record<string, ItemId[]> = {
     'equipment_breakdown',
     'employee_dishonesty',
   ],
-  'harbor-thistle-grill': ['equipment_breakdown', 'water_backup', 'cyber'],
+  'harbor-thistle-grill': ['valuation', 'equipment_breakdown', 'water_backup', 'cyber'],
   'wren-and-alder-studio': [
     'damage_to_rented_premises',
     'hired_non_owned_auto',
+    'valuation',
     'property_deductible',
     'business_income_waiting_period',
     'spoilage',
@@ -82,7 +83,7 @@ const closerIn: Record<string, ItemId[]> = {
   ],
 };
 
-/** The recorded reading is wrong here, or an endorsement changes the value. */
+/** The recorded reading is wrong here, or an endorsement or a condition can change the value. */
 const mustBeCloser: [string, ItemId][] = [
   ['little-otter-daycare', 'spoilage'],
   ['tidewell-yoga', 'contents'],
@@ -90,6 +91,7 @@ const mustBeCloser: [string, ItemId][] = [
   ['harbor-thistle-grill', 'water_backup'],
   ['harbor-thistle-grill', 'cyber'],
   ['wren-and-alder-studio', 'damage_to_rented_premises'],
+  ['wren-and-alder-studio', 'valuation'],
 ];
 
 it.for(mustBeCloser)('never calls calm what is wrong or changed: %s, %s', ([id, itemId]) => {

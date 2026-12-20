@@ -96,7 +96,8 @@ test('an agent who agrees presses Enter once for each value that the policy stat
 }) => {
   await read(page, 'Harbor Thistle Grill');
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
-  for (let time = 0; time < 2; time++) await page.keyboard.press('Tab');
+  // The words of the first value, its line that may change it, and its button.
+  for (let time = 0; time < 3; time++) await page.keyboard.press('Tab');
   for (let count = 0; count < 18; count++) {
     await confirmed(page, count);
     // All that the agent needs is on the screen: the value, the policy's words, the notes and the button.
@@ -247,7 +248,7 @@ test('a row keeps its height when it is confirmed, and a change can be cancelled
     page.locator('.items .item').evaluateAll((all) => all.map((each) => each.clientHeight));
   const before = await heights();
   const first = value(page, 'each_occurrence');
-  for (const item of [first, value(page, 'valuation')]) {
+  for (const item of [first, value(page, 'business_income')]) {
     await accept(item).click();
     await expect(item).toContainText('Confirmed');
     await look(page);

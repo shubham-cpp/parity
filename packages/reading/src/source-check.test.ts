@@ -189,6 +189,24 @@ describe('notes that help to look', () => {
       'the other choice',
       'Contents are valued at actual cash value.',
     ],
+    [
+      'valuation',
+      stated('replacement_cost', 'Valuation: replacement cost'),
+      'the other choice in a longer sentence',
+      'We settle every loss at actual cash value.',
+    ],
+    [
+      'valuation',
+      stated('actual_cash_value', 'Valuation: actual cash value'),
+      'the other choice under a condition',
+      'Replacement cost applies only if the words “Replacement cost option” are printed.',
+    ],
+    [
+      'valuation',
+      stated('replacement_cost', 'Valuation: replacement cost'),
+      'a condition for the same choice',
+      'Replacement cost applies only if the words “Replacement cost option” are printed.',
+    ],
     ['property_deductible', stated('500', 'Property deductible $500'), 'more', 'Deductible: $900'],
   ])('may change %s: %s, %s', ([itemId, claim, , line]) => {
     expect(others(itemId, claim, claim.quote ?? '', line)).toEqual([
@@ -207,6 +225,11 @@ describe('notes that help to look', () => {
     ['spoilage', stated('50000', 'Spoilage $50,000'), 'A deductible of $750 applies to spoilage.'],
     ['spoilage', stated('50000', 'Spoilage $50,000'), 'Spoilage $50,000, Contents $90,000'],
     ['cyber', excluded('We do not cover cyber'), 'Cyber incident exclusion'],
+    [
+      'valuation',
+      stated('replacement_cost', 'Valuation: replacement cost'),
+      'Actual cash value is the cost to replace the property less depreciation.',
+    ],
     [
       'contents',
       stated('60000', 'Contents $60,000'),

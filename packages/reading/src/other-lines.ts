@@ -104,20 +104,17 @@ const isGeneral = (text: string) =>
       .replace(general, ''),
   );
 
-/** A different amount beside the item's name, or the other choice. */
+/** A different amount beside the item's name, the other choice, or a condition for the same one. */
 function statesAnother(itemId: ItemId, value: Value, sentence: string, isPlain: boolean): boolean {
   const item: CoverageItem = catalogue[itemId];
   const stated = value.status === 'stated' ? value.value : null;
   if (item.type === 'choice') {
-    const other = item.worstToBest.find(
-      (option) => option.value !== stated && pattern(option.label).test(sentence),
+    // Also in one case only: a loss is then settled the other way. Only a definition changes nothing.
+    const isConditional = /\b(?:only (?:if|when)|unless)\b/i.test(sentence);
+    return item.worstToBest.some(
+      ({ value, label }) =>
+        (value !== stated || isConditional) && pattern(`${label}(?! (?:is|means) )`).test(sentence),
     );
-    if (!other) return false;
-    const rest = namesIn(sentence, 0).reduce(
-      (left, { start, end }) => left.replace(sentence.slice(start, end), ''),
-      sentence,
-    );
-    return isGeneral(rest.replace(pattern(other.label), '').replace(/valu\w+/gi, ''));
   }
   const amounts = findAmounts(sentence).filter(({ unit }) => unit === item.type);
   const isOtherCover = !itemId.includes('deductible') && otherCover.test(sentence);
