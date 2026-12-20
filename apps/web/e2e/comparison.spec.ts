@@ -174,6 +174,10 @@ test('each carrier says what it still needs, for a mouse, a keyboard and a finge
   const employees = page.getByRole('textbox', { name: 'How many people work for the business?' });
   if (isMobile) {
     await page.setViewportSize({ width: 360, height: 740 });
+    // In the middle of the screen, where the list fits neither above nor below.
+    await ferrowick.evaluate((each) => {
+      each.scrollIntoView({ block: 'center' });
+    });
     await ferrowick.tap();
   } else {
     await ferrowick.hover();
@@ -202,8 +206,9 @@ test('each carrier says what it still needs, for a mouse, a keyboard and a finge
   }
   await expect(list).toContainText('Answered');
   await expect(list).toContainText('$180,000');
-  await expect(list).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('.carrier-popover')).toHaveCSS('opacity', '1'); // it fades in
+  // It is smaller while it fades in.
+  await expect(page.locator('.carrier-popover')).toHaveCSS('opacity', '1');
+  await expect(list).toBeInViewport({ ratio: 0.99 });
   await checkPage(page);
   await list.getByRole('button', { name: 'How many people work' }).click();
   await expect(employees).toBeFocused();

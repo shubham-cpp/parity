@@ -68,6 +68,7 @@ interface CardProps {
 function CarrierCard(props: CardProps) {
   const { carrier, asked, isShown, isStaying, onShow, onPoint, onGo } = props;
   const button = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   /** A finger also enters and leaves, but it cannot only look. */
   const isTouch = useRef(false);
   const open = asked.filter(({ answer }) => answer === undefined);
@@ -75,7 +76,7 @@ function CarrierCard(props: CardProps) {
 
   const list = (
     // It can take the focus, so that a press on its text does not count as leaving it.
-    <div className="carrier-list" tabIndex={-1}>
+    <div ref={content} className="carrier-list" tabIndex={-1}>
       <p>
         <strong>What {carrier.name} asks.</strong> It is a fictional carrier, made for this demo.
       </p>
@@ -143,6 +144,10 @@ function CarrierCard(props: CardProps) {
         getPopupContainer={(trigger) => trigger.parentElement ?? document.body}
         onOpenChange={(isHovered) => {
           if (!isTouch.current) onPoint(isHovered);
+        }}
+        // In the middle of a phone's screen, it fits neither above the button nor below it.
+        afterOpenChange={(isOpen) => {
+          if (isOpen && isStaying) content.current?.scrollIntoView({ block: 'nearest' });
         }}
       >
         <CardButton
