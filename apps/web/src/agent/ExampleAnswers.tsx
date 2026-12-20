@@ -8,10 +8,9 @@ export function ExampleAnswers({ hasAnswers, onUse }: { hasAnswers: boolean; onU
   const opener = useFocusReturn(isAsking);
   return (
     <div className="origin">
-      <strong>Example data</strong>
       <p>
-        This business is made up, so nobody can look its answers up. You can fill the form with
-        made-up ones. They replace what is in the form.
+        <strong>Example data</strong> This business is made up. You can fill the form with made-up
+        answers, which replace what is in it.
       </p>
       {isAsking ? (
         <div className="item-actions" role="group" aria-label="Replace your answers?">

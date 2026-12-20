@@ -33,5 +33,14 @@ export function AmountInput({ value = '', onChange, ...props }: Props) {
     onChange?.(grouped);
   }
 
-  return <Input className="amount" autoComplete="off" {...props} value={value} onChange={change} />;
+  return (
+    <Input
+      className="amount"
+      autoComplete="off"
+      maxLength={30}
+      {...props}
+      value={value}
+      onChange={change}
+    />
+  );
 }

@@ -15,6 +15,8 @@ export const premiumQuestion: FormQuestion = {
   followUp: null,
 };
 
+export const EXAMPLE_NEWS = 'The example answers are filled in.';
+
 export interface FormState {
   /** The newest reply: the questions to show, and the saved answers. */
   view: SubmissionView;
@@ -58,9 +60,12 @@ export function replied(
   const removed = view.questions.filter(isNotIn(reply));
   const back = added.filter(({ id }) => !isExample && id in view.answers && id in reply.answers);
   const elsewhere = added.filter((question) => question.chapter !== chapter);
+  // The example also answers the questions that it brings up.
+  const open = added.filter(({ id }) => !isExample || !(id in reply.answers));
   const news = [
+    isExample && EXAMPLE_NEWS,
     ...[chapter, ...reply.chapters.map(({ id }) => id).filter((id) => id !== chapter)].map((id) => {
-      const here = added.filter((question) => question.chapter === id);
+      const here = open.filter((question) => question.chapter === id);
       const { title } = reply.chapters.find((each) => each.id === id) ?? {};
       const where = id === chapter || !title ? '' : ` in “${title}”`;
       return (
@@ -83,6 +88,24 @@ export function replied(
     news: news.filter(Boolean).join(' '),
     fromBefore: new Set([...fromBefore, ...back.map(({ id }) => id)]),
   };
+}
+
+/** Who has all answers, and who still waits for one of these. Nobody knows yet who will give a quote. */
+export function stillNeededText(
+  missing: readonly FormQuestion[],
+  carriers: readonly CarrierName[],
+): string {
+  const isWaiting = ({ id }: CarrierName) => missing.some(({ neededBy }) => neededBy.includes(id));
+  const namesOf = (some: readonly CarrierName[]) => listOf(some.map(({ name }) => name));
+  const waiting = carriers.filter(isWaiting);
+  const ready = carriers.filter((carrier) => !isWaiting(carrier));
+  return [
+    ready.length > 0 && `${namesOf(ready)} ${ready.length === 1 ? 'has' : 'have'} all answers.`,
+    waiting.length > 0 &&
+      `${namesOf(waiting)} cannot give a quote until every question is answered that ${waiting.length === 1 ? 'it asks' : 'they ask'}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function neededByText({ neededBy }: FormQuestion, carriers: readonly CarrierName[]): string {

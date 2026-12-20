@@ -2,20 +2,21 @@
 
 .form-start {
   display: grid;
-  gap: 1rem 3rem;
-  padding-bottom: 1.5rem;
-}
-
-.form-start > p {
-  max-width: 34rem;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
 }
 
 .form-start .origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
   margin: 0;
+  padding-block: 0.5rem;
 }
 
 .form-start .origin p {
-  margin-block: 0.25rem 0.75rem;
+  flex: 1 1 18rem;
 }
 
 .form-layout {
@@ -105,9 +106,21 @@ html:has(.form-progress) {
 }
 
 .carrier-list {
-  max-height: min(24rem, 40dvh);
+  max-height: min(32rem, 60dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .carrier-popover {
+    animation-duration: 1ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :root .carrier-popover .ant-popover-container {
+    border: 2px solid CanvasText;
+  }
 }
 
 .carrier-list:focus-visible {
@@ -373,12 +386,6 @@ html:has(.save-failed) {
   .chapters {
     grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
     gap: 0;
-  }
-}
-
-@media (min-width: 60rem) {
-  .form-start {
-    grid-template-columns: minmax(0, 1fr) 27rem;
   }
 }
 

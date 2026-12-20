@@ -13,6 +13,7 @@ import { chaptersOf } from './chapters';
 import { ExampleAnswers } from './ExampleAnswers';
 import {
   changeOf,
+  EXAMPLE_NEWS,
   neededByText,
   PREMIUM,
   PREMIUM_CHAPTER,
@@ -20,6 +21,7 @@ import {
   questionOf,
   replied,
   savedIn,
+  stillNeededText,
   typedIn,
   type FormState,
 } from './form-state';
@@ -37,6 +39,7 @@ import {
 import { HeldAnswers, NotSaved } from './SaveProblems';
 import { Steps } from './Steps';
 import { useSlide } from './useSlide';
+import { useTurnGuard } from './useTurnGuard';
 import { dollars, plural } from './wording';
 
 /** How long the agent stops typing before the text is saved. */
@@ -51,7 +54,9 @@ export function QuestionForm({
 }) {
   const { policyId } = loaded;
   const navigate = useNavigate();
-  const { hash, key: visit } = useLocation();
+  const { hash, key } = useLocation();
+  // Following a link to another question on this page can leave the key as it is.
+  const visit = `${key}${hash}`;
   const queryClient = useQueryClient();
   const [{ view, chapter, unseen, news, fromBefore, isReloaded }, setForm] = useState<FormState>({
     view: loaded,
@@ -74,6 +79,8 @@ export function QuestionForm({
   const [showMissing, setShowMissing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const runOne = useOneAtATime();
+  const layout = useRef<HTMLDivElement>(null);
+  const onTurn = useTurnGuard(layout);
 
   const [saver] = useState(
     () =>
@@ -218,7 +225,7 @@ export function QuestionForm({
       chapter,
       unseen: new Set(),
       view: { ...view, currentPremiumCents, answers: { ...view.answers, ...answers } },
-      news: 'The example answers are filled in.',
+      news: EXAMPLE_NEWS,
       fromBefore: new Set(),
       isExample: true,
       isReloaded: false,
@@ -245,11 +252,13 @@ export function QuestionForm({
       return;
     }
     setShowMissing(true);
+    onTurn();
     goTo(first.id);
   }
 
   /** From the end of a chapter, so the agent has to start at the top of the next one. */
   function turnTo(chapter: string) {
+    onTurn();
     openChapter(chapter);
     setTarget({ id: 'chapter' });
   }
@@ -272,6 +281,12 @@ export function QuestionForm({
     shown.map(({ question }) => question.id).join(),
   );
   const missing = withoutAnswer(questions);
+  const asked = chapters.flatMap(({ questions }) =>
+    questions.map(({ question }) => {
+      const answer = toAnswer(question, entryOf(question));
+      return { question, answer: answer === undefined ? undefined : answerText(question, answer) };
+    }),
+  );
   const answered = questions.length - missing.length;
   const hasAnswers =
     view.currentPremiumCents !== null ||
@@ -313,7 +328,7 @@ export function QuestionForm({
         )}
       </div>
 
-      <div className="form-layout">
+      <div ref={layout} className="form-layout">
         <div className="form-top">
           <p className="form-progress">
             <span>
@@ -327,18 +342,13 @@ export function QuestionForm({
           </p>
           <CarrierCards
             carriers={carriers}
-            asked={chapters.flatMap(({ questions }) =>
-              questions.map(({ question }) => {
-                const answer = toAnswer(question, entryOf(question));
-                return {
-                  question,
-                  answer: answer === undefined ? undefined : answerText(question, answer),
-                };
-              }),
-            )}
+            asked={asked}
             shown={shownCarrier}
             onShow={setShownCarrier}
-            onGo={goTo}
+            onGo={(id) => {
+              onTurn();
+              goTo(id);
+            }}
           />
         </div>
         <p className="visually-hidden" role="status">
@@ -357,7 +367,10 @@ export function QuestionForm({
           current={current?.id ?? ''}
           open={new Set(withoutAnswer([...questions, premiumQuestion]).map(({ id }) => id))}
           unseen={unseen}
-          onOpen={openChapter}
+          onOpen={(id) => {
+            onTurn();
+            openChapter(id);
+          }}
         />
 
         <div ref={main} className="form-main">
@@ -403,8 +416,8 @@ export function QuestionForm({
             {showMissing && missing.length > 0 && (
               <div className="form-missing">
                 <p>
-                  <strong>{plural(missing.length, 'question')} without an answer.</strong> A carrier
-                  that needs one cannot give a quote yet. The others can.
+                  <strong>{plural(missing.length, 'question')} without an answer.</strong>{' '}
+                  {stillNeededText(missing, carriers)}
                 </p>
                 <Button onClick={() => void runOne(() => seeQuotes(true))}>
                   See the quotes without them
@@ -490,7 +503,7 @@ function startOf(view: SubmissionView, linked: string): string {
 
 /** Only when the policy states the very amount that the question asks for. */
 function policyAmountFor({ id, hint }: FormQuestion, view: SubmissionView): number | undefined {
-  if (id === PREMIUM) return view.printedPremiumCents ?? undefined;
+  if (id === PREMIUM) return view.printedPremiumCents || undefined;
   if (!hint?.isSameAmount || hint.value.status !== 'stated') return undefined;
   return typeof hint.value.value === 'number' ? hint.value.value : undefined;
 }

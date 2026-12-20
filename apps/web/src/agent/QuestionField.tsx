@@ -81,7 +81,11 @@ export function QuestionField(props: Props) {
   const isText = type === 'money' || type === 'count';
   const described = `${followUp ? `${id}-because ` : ''}${id}-help${error ? ` ${id}-error` : ''}`;
 
-  const canTakeOver = policyAmount !== undefined && toAnswer(question, entry) !== policyAmount;
+  const canTakeOver =
+    policyAmount !== undefined &&
+    toAnswer(question, entry) !== policyAmount &&
+    // An amount that the field would refuse is only shown.
+    toAnswer(question, toEntry(question, policyAmount)) === policyAmount;
 
   return (
     <div
