@@ -85,9 +85,12 @@ them, also across a page break, and the title of the part they are in. A part en
 such as "Section II. Liability" or "Change endorsement (NM 30 02)", and not at the end of a page. Where no title is
 recognised, none is shown.
 
-The values stand in two groups. "Look closer" has the reason on each card: the policy writes the value differently,
-such as "$2M" or "three days", its line says more, another line may change it, or there is no value that could be
-used. "Written the same way" holds the rest, where the stated value stands in the marked words as it is
+The values stand in two groups. "Look closer" has the reason on each card, and keeps it after the press: the policy
+writes the value differently, such as "$2M" or "three days", its line denies or replaces something, another line may
+change it, or there is no value that could be used. What says nothing against a value, such as a form number, a
+premium or a general condition, is a note on its row and moves nothing: with it, nearly every value of an ordinary
+policy would need a closer look, and none would stand out. In the recorded samples, every value that was read wrong
+or that an endorsement changes is in "Look closer", and a test keeps it so. "Written the same way" holds the rest, where the stated value stands in the marked words as it is
 (`written-same.ts`). That is a help for looking and not a verdict. Such a value can still be last year's limit, so each
 one needs its own press as well, and the screen says that the group does not make it right. The groups depend only on
 what was read, so nothing moves from one to the other.

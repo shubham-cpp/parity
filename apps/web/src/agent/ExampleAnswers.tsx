@@ -10,7 +10,7 @@ export function ExampleAnswers({ hasAnswers, onUse }: { hasAnswers: boolean; onU
     <div className="origin">
       <p>
         <strong>Example data</strong> This business is made up. You can fill the form with made-up
-        answers, which replace what is in it.
+        answers. They replace yours.
       </p>
       {isAsking ? (
         <div className="item-actions" role="group" aria-label="Replace your answers?">

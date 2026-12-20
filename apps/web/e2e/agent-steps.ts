@@ -24,12 +24,16 @@ export const value = (page: Page, itemId: string) => page.locator(`#${itemId}`);
 export const currentValue = (page: Page) => page.locator('.item-marked');
 /** Confirms what was read. A form with a choice has another button: "Confirm for Spoilage". */
 export const accept = (item: Locator) => item.getByRole('button', { name: /^Confirm (?!for )/ });
+/** Waits until the form takes a press again after it turned to another part. */
+export const turned = (page: Page) => page.waitForTimeout(450);
 /** Opens one part of the form with the questions. */
-export const openChapter = (page: Page, title: string) =>
-  page
+export async function openChapter(page: Page, title: string) {
+  await page
     .getByRole('navigation', { name: 'Parts of the form' })
     .getByRole('button', { name: new RegExp(`^${title}`) })
     .click();
+  await turned(page);
+}
 export const card = (page: Page, name: string) =>
   page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
 /** The phone run checks the narrow width and the desktop run the others. */

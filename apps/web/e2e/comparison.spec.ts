@@ -7,6 +7,7 @@ import {
   currentValue,
   fits,
   openChapter,
+  turned,
   value,
 } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
@@ -139,6 +140,10 @@ test('declines and missing answers stay with their own carrier', async ({ page }
   await checks.fill('');
   await button(page, 'See the quotes').click();
   await expect(checks).toBeFocused();
+  await expect(page.getByText(/without an answer/)).toContainText(
+    'Northgale and Ferrowick have all answers. Brindlemoor cannot give a quote',
+  );
+  await turned(page);
   await button(page, 'See the quotes without them').click();
   await expect(card(page, 'Ferrowick')).toContainText('$3,083');
   await expect(card(page, 'Brindlemoor')).toContainText('Needs 1 more answer');
@@ -189,6 +194,11 @@ test('each carrier says what it still needs, for a mouse, a keyboard and a finge
     await expect(ferrowick).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Tab');
     await expect(list.getByRole('button').first()).toBeFocused();
+
+    // The list that is in use stays when the mouse passes another carrier.
+    await button(page, /^Northgale/).hover();
+    await page.waitForTimeout(500);
+    await expect(list).toContainText('What Ferrowick asks.');
   }
   await expect(list).toContainText('Answered');
   await expect(list).toContainText('$180,000');
@@ -199,6 +209,29 @@ test('each carrier says what it still needs, for a mouse, a keyboard and a finge
   await expect(employees).toBeFocused();
   await expect(employees).toBeInViewport({ ratio: 1 });
   await expect(list).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(list).toHaveCount(0);
+});
+
+test('a double click turns the form once, and a link works each time', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const policy = await confirmedPolicy(page, 'juniper-street-bakery');
+  await page.goto(`${policy}/questions`);
+  await expect(page.getByRole('radiogroup').first()).toBeInViewport({ ratio: 1 });
+  await button(page, 'Next: Property').dblclick();
+  await expect(page.getByRole('heading', { level: 2, name: 'Property' })).toBeFocused();
+  await turned(page);
+  await expect(page.getByRole('heading', { level: 2, name: 'Property' })).toBeVisible();
+  await expect(page.locator('.form-main :checked')).toHaveCount(0);
+
+  const follow = (id: string) => page.evaluate((id) => (location.hash = id), id);
+  const employees = page.getByRole('textbox', { name: 'How many people work' });
+  await follow('employees');
+  await expect(employees).toBeFocused();
+  await follow('contents_value');
+  await expect(page.getByRole('textbox', { name: 'What would it cost' })).toBeFocused();
+  await follow('employees');
+  await expect(employees).toBeFocused();
 });
 
 test('a corrected policy value opens an accepted loss again, also for an old window', async ({
@@ -262,14 +295,17 @@ test('a policy that is silent about a value can still become ready', async ({ pa
   await choose('Does the business rent all of its premises?', 'Yes');
   await choose(/card payments/, 'No');
   await button(page, 'Next: Property').click();
+  await turned(page);
   await fill('What would it cost to replace all equipment', '90,000');
   await choose(/below ground/, 'No');
   await choose(/markets/, 'No');
   await button(page, 'Next: Food and kitchen').click();
+  await turned(page);
   await choose(/alcohol/, 'No');
   await choose(/Would work stop/, 'No');
   await fill(/refrigerated and frozen/, '0');
   await button(page, 'Next: People and driving').click();
+  await turned(page);
   await fill('How many trips a week', '0');
   await fill('How many people work for the business?', '4');
   await expect(button(page, /✓ All answered$/)).toHaveCount(3);

@@ -739,6 +739,120 @@ describe('the form', () => {
     expect(document.activeElement).toBe(card);
   });
 
+  it('ignores the rest of a double click after the form turned', async () => {
+    formServer(carriers);
+    open('/policies/p1/questions');
+    const press = (name: string, detail: number) =>
+      fireEvent.click(screen.getByRole('button', { name }), { detail });
+    await screen.findByRole('heading', { level: 1 });
+    press('Next: Property', 1);
+    press('Next: Food and kitchen', 2);
+    const heading = (name: string) => screen.queryByRole('heading', { level: 2, name });
+    expect(heading('Property')).toBeTruthy();
+    const yes = within(screen.getByRole('radiogroup', { name: /below ground/ })).getByRole(
+      'radio',
+      {
+        name: 'Yes',
+      },
+    );
+    await pause(420);
+    fireEvent.click(yes, { detail: 2 }); // a slow double click is still one
+    expect((yes as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(yes, { detail: 1 });
+    expect((yes as HTMLInputElement).checked).toBe(true);
+    press('Next: Food and kitchen', 0); // a key
+    expect(heading('Food and kitchen')).toBeTruthy();
+    press('Next: People and driving', 1); // a second finger, at once
+    expect(heading('People and driving')).toBeNull();
+  });
+
+  it('keeps a pressed list while the mouse passes other carriers', async () => {
+    formServer(carriers);
+    open('/policies/p1/questions');
+    const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} `) });
+    const passOver = async (name: string, pointerType = 'mouse') => {
+      const item = card(name).closest('li') as HTMLElement;
+      fireEvent.pointerEnter(item, { pointerType });
+      fireEvent.pointerEnter(card(name), { pointerType });
+      fireEvent.mouseEnter(card(name));
+      await pause(200);
+    };
+    const shown = () => document.querySelector('.carrier-list')?.textContent ?? '';
+    await screen.findByRole('heading', { level: 1 });
+
+    await passOver('Ferrowick', 'touch');
+    expect(shown(), 'a finger only presses').toBe('');
+    await passOver('Northgale');
+    expect(shown()).toContain('What Northgale asks.');
+    fireEvent.click(card('Ferrowick'));
+    expect(document.activeElement).toBe(card('Ferrowick'));
+    await passOver('Brindlemoor');
+    expect(card('Ferrowick').getAttribute('aria-expanded')).toBe('true');
+    expect(card('Brindlemoor').closest('li')?.querySelector('.carrier-list')).toBeNull();
+  });
+
+  it('follows a link to another question each time, also when only the hash changes', async () => {
+    formServer(carriers);
+    const router = open('/policies/p1/questions');
+    await screen.findByRole('heading', { level: 1 });
+    for (const [id, text] of [
+      ['employees', employees],
+      ['contents_value', shared.contents_value.text],
+      ['employees', employees],
+    ]) {
+      await act(() => router.navigate(`#${id}`));
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: text ?? '' }));
+    }
+  });
+
+  it('names the carriers that have all answers, and those that wait for one', async () => {
+    const answers = { ...juniperStreetBakery.answers } as SubmissionView['answers'];
+    const { view } = formServer(carriers, {}, answers);
+    const only = view().questions.find(({ neededBy }) => neededBy.length === 1);
+    const { [only?.id ?? '']: _, ...rest } = answers;
+    formServer(carriers, {}, rest);
+    open('/policies/p1/questions');
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.click(button('See the quotes'));
+    const message = (await screen.findByText(/^1 question without an answer/)).closest('p');
+    const name = carriers.find(({ id }) => id === only?.neededBy[0])?.name ?? '';
+    expect(message?.textContent).toMatch(/ and \w+ have all answers\./);
+    expect(message?.textContent).toContain(
+      `${name} cannot give a quote until every question is answered that it asks.`,
+    );
+  });
+
+  it('announces no example question as open that the example answers', async () => {
+    const answers = juniperStreetBakery.answers as SubmissionView['answers'];
+    const example = { answers, currentPremiumCents: 3_476_00 };
+    formServer(carriers, { example }, {});
+    open('/policies/p1/questions');
+    fireEvent.click(await screen.findByRole('button', { name: 'Use example answers' }));
+    await screen.findAllByRole('button', { name: /✓ All answered$/ });
+    await screen.findByText('Saved');
+    expect(screen.getByText(/The example answers are filled in/).textContent).toBe(
+      'The example answers are filled in.',
+    );
+  });
+
+  it('offers no amount of the policy that the field would refuse', async () => {
+    const { view } = formServer(carriers);
+    const value = money(2_000_000_000);
+    const questions = view().questions.map((question) =>
+      question.id === 'contents_value'
+        ? { ...question, hint: { itemId: 'contents' as const, value, isSameAmount: true } }
+        : question,
+    );
+    formServer(carriers, { questions });
+    open('/policies/p1/questions#contents_value');
+    const field = await screen.findByRole<HTMLInputElement>('textbox', {
+      name: shared.contents_value.text,
+    });
+    expect(field.maxLength).toBe(30);
+    expect(screen.getByText('$2,000,000,000')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Same as the policy/ })).toBeNull();
+  });
+
   it('says that everything is answered, and not that the carrier will quote', async () => {
     formServer(carriers, {}, juniperStreetBakery.answers as SubmissionView['answers']);
     open('/policies/p1/questions');

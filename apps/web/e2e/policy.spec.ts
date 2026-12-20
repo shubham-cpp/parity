@@ -164,14 +164,20 @@ test('items without a value need a choice, with the keyboard', async ({ page }) 
 
 test('other lines about an item can be read and shown in the text', async ({ page }) => {
   await read(page, 'Harbor Thistle Grill');
+  const mark = page.locator('.sheets mark');
+  const backup = value(page, 'water_backup');
+  await expect(backup.getByText('May change this:')).toBeVisible();
+  await backup.locator('.item-notes').getByRole('button', { name: 'Show on page 1' }).click();
+  await expect(mark).toBeInViewport();
+  await expect(mark).toContainText('Water backup and sump overflow');
+
   const spoilage = value(page, 'spoilage');
-  await expect(spoilage.getByText(/^May change this, page \d/)).toBeVisible();
+  await expect(spoilage.getByText(/^More about this on page/)).toBeVisible();
   await words(page, 'spoilage').click();
   const others = spoilage.locator('details');
   await others.locator('summary').click();
   const line = others.getByRole('listitem').last();
   await line.getByRole('button', { name: /^Show on page/ }).click();
-  const mark = page.locator('.sheets mark');
   await expect(mark).toBeInViewport();
   await expect(mark).toHaveText((await line.locator('q').textContent()) ?? 'missing');
   await checkPage(page);
@@ -206,7 +212,7 @@ test('the words of the policy open with a finger and with the keyboard', async (
 }) => {
   await read(page, 'Juniper Street Bakery');
   await expect(page.getByRole('heading', { name: 'Look closer' })).toBeVisible();
-  await expect(page.getByText('0 of 16 confirmed')).toBeVisible();
+  await expect(page.getByText('0 of 2 confirmed')).toBeVisible();
   const open = words(page, 'medical_expenses');
   const excerpt = value(page, 'medical_expenses').getByRole('figure');
   if (isMobile) {
@@ -222,12 +228,67 @@ test('the words of the policy open with a finger and with the keyboard', async (
   // Text at twice the size, as a person who sees badly sets it.
   await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
   expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
   ).toBeLessThanOrEqual(0);
   for (const each of await page.locator('.item-words, .item-answer button').all()) {
     const box = await each.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
+});
+
+test('a row keeps its height when it is confirmed, and a change can be cancelled', async ({
+  page,
+  isMobile,
+}) => {
+  await read(page, 'Harbor Thistle Grill');
+  const heights = () =>
+    page.locator('.items .item').evaluateAll((all) => all.map((each) => each.clientHeight));
+  const before = await heights();
+  const first = value(page, 'each_occurrence');
+  for (const item of [first, value(page, 'valuation')]) {
+    await accept(item).click();
+    await expect(item).toContainText('Confirmed');
+    await look(page);
+  }
+  expect(await heights()).toEqual(before);
+
+  const change = first.getByRole('button', { name: /^Change/ });
+  await change.click();
+  const main = page.locator('.item .ant-btn-primary');
+  await expect(main).toHaveCount(1); // only the marked value has one
+  if (isMobile) {
+    await words(page, 'each_occurrence').click();
+    for (const each of await first.locator('button, summary, .answers label').all()) {
+      const box = await each.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+  await first.getByRole('button', { name: /^Keep \$1,000,000/ }).click();
+  await expect(change).toBeFocused();
+  await change.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(change).toBeFocused();
+  await confirmed(page, 2);
+});
+
+test('a slow save takes the agent nowhere, and other presses wait their turn', async ({ page }) => {
+  await read(page, 'Harbor Thistle Grill');
+  await page.route('**/api/v1/policies/*?revision=*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
+  const press = async (itemId: string) => {
+    await accept(value(page, itemId)).click();
+    await look(page);
+  };
+  await press('each_occurrence');
+  await press('contents');
+  await accept(value(page, 'spoilage')).focus();
+  await confirmed(page, 2);
+  await expect(accept(value(page, 'spoilage'))).toBeFocused();
+  await expect(value(page, 'spoilage')).toHaveClass(/item-marked/);
 });
 
 test('the demo takes its own samples as files, and says why it takes no others', async ({
