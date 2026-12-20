@@ -135,7 +135,7 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
   const different = kinds.reduce((sum, [, count]) => sum + count, 0);
   return (
     <>
-      <p className="quote-price">
+      <p className="quote-price meta">
         <strong className="price">{dollars(premiumCents)}</strong> a year
         {differenceCents !== null && (
           <span className="quote-difference">{differenceText(differenceCents)}</span>

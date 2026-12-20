@@ -102,8 +102,11 @@ html:has(.form-progress) {
   width: min(24rem, calc(100vw - 2.5rem));
 }
 
+/* The ring around a question needs the space at its sides. */
 .carrier-list {
   max-height: min(32rem, 60dvh);
+  margin-inline: -0.3125rem;
+  padding: 0.3125rem;
   overflow-y: auto;
   overscroll-behavior: contain;
   font: var(--text);
@@ -149,11 +152,6 @@ html:has(.form-progress) {
   background: var(--teal-tint);
 }
 
-.carrier-question:focus-visible,
-.chapter:focus-visible {
-  outline-offset: -2px;
-}
-
 .carrier-answer {
   padding: 0.5rem 0.25rem;
 }
@@ -164,7 +162,7 @@ html:has(.form-progress) {
   display: flex;
   gap: 0.25rem;
   margin: 1.25rem 0 0;
-  padding: 0.25rem;
+  padding: 0.3125rem;
   overflow-x: auto;
   border-radius: 0.75rem;
   background: var(--fill);
@@ -257,12 +255,6 @@ html:has(.form-progress) {
   content: '';
 }
 
-.question-because,
-.question-help {
-  color: var(--soft);
-  font: var(--small);
-}
-
 .question-marked :is(.question-because, .question-help) {
   color: var(--body);
 }
@@ -338,11 +330,6 @@ html:has(.form-progress) {
   font-weight: var(--medium);
 }
 
-:root .yes-no label:has(:focus-visible) {
-  outline: 2px solid var(--teal);
-  outline-offset: 2px;
-}
-
 :root .yes-no label:has(:checked:disabled) {
   background: var(--fill-press);
   color: var(--ink);
@@ -372,12 +359,6 @@ html:has(.form-progress) {
   white-space: normal;
 }
 
-.form-missing {
-  display: grid;
-  justify-items: start;
-  gap: 0.75rem;
-}
-
 .save-failed {
   position: sticky;
   bottom: 1rem;
@@ -399,13 +380,6 @@ html:has(.form-progress) {
 /* The field that the agent is in stays above the message. */
 html:has(.save-failed) {
   scroll-padding-bottom: 20rem;
-}
-
-.save-failed ul {
-  display: grid;
-  gap: 0.5rem;
-  padding-inline-start: 1.125rem;
-  list-style: disc;
 }
 
 .form-reloaded {

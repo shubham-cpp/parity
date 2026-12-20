@@ -48,10 +48,17 @@ export function SharePanel({ link }: { link: string | null }) {
           {news}
         </p>
       </div>
-      <figure className="share-code">
+      <figure className="share-code meta">
         {/* Drawn in the browser, because the link must not reach another service. */}
         <div aria-hidden>
-          <QRCode type="svg" value={link} size={192} color={colors.ink} bgColor={colors.ground} />
+          <QRCode
+            type="svg"
+            value={link}
+            size={192}
+            bordered={false}
+            color={colors.ink}
+            bgColor={colors.ground}
+          />
         </div>
         <figcaption>QR code with the same link, to scan with a phone</figcaption>
       </figure>

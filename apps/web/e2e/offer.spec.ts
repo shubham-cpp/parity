@@ -116,6 +116,7 @@ test('the bakery goes from a ready review to a bound policy, on two devices', as
   await sign.click();
   const name = client.getByRole('textbox', { name: 'Your full name' });
   await expect(name).toBeFocused();
+  await expect(name).toHaveCSS('border-top-color', 'rgb(162, 55, 23)');
   await name.fill('Maria Lopez');
   await sign.click();
   const agree = client.getByRole('checkbox', { name: /^I have read what changes/ });

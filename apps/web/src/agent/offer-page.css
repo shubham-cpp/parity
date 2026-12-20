@@ -71,8 +71,11 @@
 
 .share-code {
   max-width: 12rem;
-  color: var(--soft);
-  font: var(--small);
+}
+
+/* The card is its edge. */
+:root .share-code .ant-qrcode {
+  padding: 0;
 }
 
 .share-code figcaption {
@@ -87,13 +90,6 @@
   .share-code {
     text-align: center;
   }
-}
-
-.bind,
-.take-back {
-  display: grid;
-  justify-items: start;
-  gap: 0.75rem;
 }
 
 .finished p {

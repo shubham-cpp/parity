@@ -63,14 +63,6 @@
   padding: 0.875rem 1rem;
 }
 
-.offer-item-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-}
-
 .offer-item h3 {
   font-size: 1.125rem;
   letter-spacing: -0.012em;
@@ -97,16 +89,8 @@
   }
 }
 
-.offer-why dt {
-  color: var(--soft);
-  font: var(--small);
-}
-
 .offer-list small {
   display: block;
-  color: var(--soft);
-  font: var(--small);
-  letter-spacing: normal;
 }
 
 .offer-why {
@@ -150,15 +134,6 @@
   gap: 0.75rem;
   font-weight: 500;
   cursor: pointer;
-}
-
-.offer-choice label:has(:focus-visible) {
-  outline: 2px solid var(--teal);
-  outline-offset: 3px;
-}
-
-.offer-choice input:focus-visible {
-  outline: none;
 }
 
 .offer-choice input,
@@ -228,20 +203,10 @@ h2 + .offer-fold {
   min-height: 2.75rem;
   margin-top: 0.375rem;
   padding-block: 0.5625rem;
-  transition: border-color var(--fast);
 }
 
-.offer-field :is(input[type='text'], textarea):hover {
-  border-color: var(--ink);
-}
-
-.offer-field :is(input[type='text'], textarea):focus {
-  border-color: var(--teal);
-  outline: none;
-  box-shadow: var(--focused);
-}
-
-.offer-field [aria-invalid='true'] {
+/* Also while the pointer or the focus is on it. */
+.offer-field :is(input[type='text'], textarea)[aria-invalid='true'] {
   border-color: var(--bad);
 }
 
@@ -304,10 +269,5 @@ h2 + .offer-fold {
 
   .offer-price-new .offer-bar i {
     background: Highlight;
-  }
-
-  /* The shadow around a field is gone. */
-  .offer-field :is(input[type='text'], textarea):focus {
-    outline: 2px solid Highlight;
   }
 }

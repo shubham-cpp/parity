@@ -210,7 +210,7 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
 
           {/* After the list, so that on a phone an agent works down to it and never has to go back up. */}
           <aside className="card review-aside" aria-label="This quote">
-            <p className="quote-price">
+            <p className="quote-price meta">
               <strong className="price">{dollars(quoted.premiumCents)}</strong> a year
               {quoted.differenceCents !== null && (
                 <span className="quote-difference">{differenceText(quoted.differenceCents)}</span>
@@ -295,7 +295,7 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
       </Lockable>
 
       {/* On a phone the price and what is left are out of sight while the agent works down the list. */}
-      <div className="review-bar">
+      <div className="bottom-bar review-bar">
         <p>
           <strong>{dollars(quoted.premiumCents)}</strong> a year
           <span>{open.length === 0 ? 'Nothing left to resolve' : `${open.length} to resolve`}</span>

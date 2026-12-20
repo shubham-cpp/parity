@@ -1,4 +1,4 @@
-import { dollars, type Result } from '@parity/coverage';
+import { dollars, type Finding, type Result } from '@parity/coverage';
 import type { StatusTone } from '@parity/ui/plain';
 
 /* Words for the pages of both the agent and the client. Those for items and values are in the package,
@@ -15,6 +15,17 @@ export const resultTone: Record<Result, StatusTone> = {
   same: 'plain',
   not_applicable: 'plain',
 };
+
+/** The same for one item. A deductible or a wait is worse when it goes up. */
+export function findingTone({ result, current, quote }: Finding): StatusTone {
+  const isHigher =
+    current.status === 'stated' &&
+    quote.status === 'stated' &&
+    typeof current.value === 'number' &&
+    typeof quote.value === 'number' &&
+    quote.value > current.value;
+  return result === 'reduced' && isHigher ? 'more' : resultTone[result];
+}
 
 /** The items that can be folded away. */
 export function unchangedText(findings: readonly { finding: { result: Result } }[]): string {

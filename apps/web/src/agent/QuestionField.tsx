@@ -94,7 +94,7 @@ export function QuestionField(props: Props) {
       className={`question${isUnder ? ' question-under' : ''}${isMarked ? ' question-marked' : ''}`}
     >
       {followUp && (
-        <p id={`${id}-because`} className="question-because">
+        <p id={`${id}-because`} className="question-because meta">
           {followUp.because}
         </p>
       )}
@@ -168,7 +168,7 @@ export function QuestionField(props: Props) {
           </Button>
         )}
       </div>
-      <div id={`${id}-help`} className="question-help">
+      <div id={`${id}-help`} className="question-help meta">
         {isFromBefore && (
           <p>
             <strong>This is your answer from before. Check that it is still right.</strong>

@@ -45,6 +45,10 @@
   font: var(--text);
 }
 
+.added span {
+  text-wrap: balance;
+}
+
 .added li {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -154,11 +158,6 @@
   font-weight: 500;
 }
 
-.restore p {
-  color: var(--body);
-  font: var(--text);
-}
-
 .restore .restore-worse {
   color: var(--bad);
   font-weight: 500;
@@ -211,17 +210,10 @@
 }
 
 .review-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin: 1.5rem -1.5rem 0;
-  padding: 0.625rem 1.5rem;
-  border-top: 1px solid var(--line);
-  background: var(--ground);
 }
 
 /* The bar must not lie over a button that Tab has just reached. */
@@ -242,11 +234,6 @@
 }
 
 @media (max-width: 40rem) {
-  .review-bar {
-    margin-inline: -1rem;
-    padding-inline: 1rem;
-  }
-
   .finding {
     padding: 1rem;
   }
@@ -269,6 +256,12 @@
 @media (min-width: 60rem) {
   .review {
     grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+
+  /* As wide as the list below them. */
+  .page-head:has(~ .review) > .note,
+  .returned:has(~ .review) {
+    max-width: calc(100% - 21.75rem);
   }
 
   .review-aside {

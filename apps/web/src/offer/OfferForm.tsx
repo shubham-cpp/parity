@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 import { isUnanswered, messageOf, RequestError } from '../request';
 import {
   dollars,
+  findingTone,
   isWorse,
   listOf,
   offerPrice,
   plural,
-  resultTone,
   unchangedText,
 } from '../wording';
 import { useOneAtATime } from '../useOneAtATime';
@@ -456,13 +456,13 @@ interface AskedProps {
 /** One thing that the client gives up, and whether they accept that. */
 function AskedItem({ item, carrierName, choice, isMissing, onChoose }: AskedProps) {
   const { finding, currentFrom, quoteFrom, acceptedBecause, words } = item;
-  const { itemId, result, current, reason } = finding;
+  const { itemId, current, reason } = finding;
   const { label } = words;
   return (
     <li className="offer-item">
       <div className="offer-item-head">
         <h3>{label}</h3>
-        <StatusLabel tone={resultTone[result]}>{words.result}</StatusLabel>
+        <StatusLabel tone={findingTone(finding)}>{words.result}</StatusLabel>
       </div>
       <p className="offer-what">{words.explanation}</p>
       <dl className="values">

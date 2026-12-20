@@ -28,11 +28,21 @@
   outline-offset: 1px;
 }
 
+/* As words in a line, so that a second line never holds one label alone. */
 .quote-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  margin-block: 0.875rem 0.625rem;
+  margin-block: 0.875rem 0.375rem;
+  line-height: 0;
+  text-wrap: balance;
+}
+
+.quote-counts li {
+  display: inline-block;
+  margin: 0 0.25rem 0.25rem 0;
+}
+
+.quote-counts .parity-status {
+  gap: 0.25rem;
+  padding-inline: 0.375rem 0.5rem;
 }
 
 .quote-counts:empty {
@@ -109,19 +119,9 @@
 }
 
 .no-quote {
-  display: grid;
   align-content: start;
-  justify-items: start;
-  gap: 0.75rem;
   color: var(--body);
   font: var(--text);
-}
-
-.no-quote ul {
-  display: grid;
-  gap: 0.5rem;
-  padding-inline-start: 1.125rem;
-  list-style: disc;
 }
 
 /* The price and the covers on one side, what is worse on the other. */
