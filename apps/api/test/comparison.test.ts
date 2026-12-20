@@ -125,8 +125,29 @@ describe('the form', () => {
     expect(questions.find(({ id }) => id === 'contents_value')?.hint).toEqual({
       itemId: 'contents',
       value: money(180_000),
+      isSameAmount: true,
     });
     expect(example).toEqual(bakeryAnswers);
+  });
+
+  it('says where each question belongs, and which one brought it up', async () => {
+    const { chapters, questions } = await save(bakeryAnswers);
+    expect(chapters.map(({ title }) => title)).toEqual([
+      'The business',
+      'Property',
+      'Food and kitchen',
+      'People and driving',
+    ]);
+    const ids = new Set(chapters.map(({ id }) => id));
+    expect(questions.every(({ chapter }) => ids.has(chapter))).toBe(true);
+    expect(questions.find(({ id }) => id === 'deep_frying')).toMatchObject({
+      chapter: 'food',
+      followUp: { question: 'business_type', because: 'Because the business sells food' },
+    });
+    expect(questions.find(({ id }) => id === 'business_type')?.followUp).toBeNull();
+    // The limit for spoilage is not what the refrigerated inventory is worth.
+    const same = questions.filter(({ hint }) => hint?.isSameAmount);
+    expect(same.map(({ id }) => id)).toEqual(['contents_value']);
   });
 
   it('starts without answers, and offers example answers only for the bakery', async () => {
@@ -757,6 +778,7 @@ describe('another set of carriers', () => {
           id: 'has_generator',
           text: 'Is there a generator?',
           clientText: 'Do you have a generator?',
+          chapter: 'property',
           type: 'yes_no',
         },
       },
@@ -780,7 +802,11 @@ describe('another set of carriers', () => {
   it('adds a fourth carrier to the form, the quotes and the reviews', () =>
     withCarriers([...carriers, fourth], async () => {
       const { questions } = await save(bakeryAnswers);
-      expect(questions.at(-1)).toMatchObject({ id: 'has_generator', neededBy: ['fourth'] });
+      expect(questions.at(-1)).toMatchObject({
+        id: 'has_generator',
+        chapter: 'property',
+        neededBy: ['fourth'],
+      });
       expect((await quotes())[2]).toMatchObject({
         carrier: { name: 'Fourth' },
         result: { status: 'incomplete' },

@@ -20,7 +20,11 @@ describe('a carrier decides from its own questions only', () => {
   const driving = carrierWith({
     questions: [
       { ask: shared.takes_property_off_site },
-      { ask: shared.staff_drive, when: { question: 'takes_property_off_site', is: true } },
+      {
+        ask: shared.staff_drive,
+        when: { question: 'takes_property_off_site', is: true },
+        because: 'Because',
+      },
     ],
     declines: [{ when: { question: 'staff_drive', is: true }, reason: 'No drivers.' }],
   });
@@ -117,7 +121,7 @@ describe('a detailed question replaces the simple one', () => {
     id: 'asks_after_yes',
     questions: [
       { ask: shared.keeps_perishables },
-      { ask: shared.perishable_stock_value, when: anyStock },
+      { ask: shared.perishable_stock_value, when: anyStock, because: 'Because' },
     ],
   });
 
@@ -140,14 +144,18 @@ describe('a detailed question replaces the simple one', () => {
     id: 'stock_if_driving',
     questions: [
       { ask: shared.staff_drive },
-      { ask: shared.perishable_stock_value, when: { question: 'staff_drive', is: true } },
+      {
+        ask: shared.perishable_stock_value,
+        when: { question: 'staff_drive', is: true },
+        because: 'Because',
+      },
     ],
   });
   const tripsIfStock = carrierWith({
     id: 'trips_if_stock',
     questions: [
       { ask: shared.keeps_perishables },
-      { ask: shared.staff_trips_per_week, when: anyStock },
+      { ask: shared.staff_trips_per_week, when: anyStock, because: 'Because' },
     ],
   });
 
@@ -214,7 +222,11 @@ describe('the detailed question is asked only after a yes to the simple one', ()
     id: 'follow_up',
     questions: [
       { ask: shared.keeps_perishables },
-      { ask: shared.perishable_stock_value, when: { question: 'keeps_perishables', is: true } },
+      {
+        ask: shared.perishable_stock_value,
+        when: { question: 'keeps_perishables', is: true },
+        because: 'Because',
+      },
     ],
   });
 

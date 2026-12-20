@@ -25,10 +25,21 @@ const questionBase = {
   /** Ids of the carriers that need the answer. */
   neededBy: z.array(z.string()),
   /** What the confirmed policy says about the same thing. Never used as the answer. */
-  hint: z.strictObject({ itemId: itemIdSchema, value: anyValueSchema }).nullable(),
+  hint: z
+    .strictObject({
+      itemId: itemIdSchema,
+      value: anyValueSchema,
+      /** Whether the question asks for this same amount, so that the agent may take it over. */
+      isSameAmount: z.boolean(),
+    })
+    .nullable(),
+  /** The id of the chapter it is asked in. */
+  chapter: z.string(),
+  /** The question in this form whose answer brought this one up, and the reason in words. */
+  followUp: z.strictObject({ question: z.string(), because: z.string() }).nullable(),
 };
 
-/** One question to show. The web app knows these types, and no question by name. */
+/** One question to show. The web app knows these types, and no question or chapter by name. */
 export const questionSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...questionBase, type: z.enum(['yes_no', 'money', 'count']) }),
   z.strictObject({
@@ -42,6 +53,8 @@ export type FormQuestion = z.infer<typeof questionSchema>;
 /** `GET /policies/:id/submission` */
 export const submissionViewSchema = policyRefSchema.extend({
   carriers: z.array(carrierNameSchema),
+  /** The parts of the form that ask something now, in order. */
+  chapters: z.array(z.strictObject({ id: z.string(), title: z.string() })),
   /** What to ask now. It changes with the answers. */
   questions: z.array(questionSchema),
   /** Every stored answer, also those to questions that are not asked now. */

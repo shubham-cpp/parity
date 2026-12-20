@@ -22,9 +22,11 @@ const fourth: Carrier = {
         id: 'has_generator',
         text: 'Is there a backup generator?',
         clientText: 'Do you have a backup generator?',
+        chapter: 'food',
         type: 'yes_no',
       },
       when: { question: 'keeps_perishables', is: true },
+      because: 'Because there is refrigerated inventory',
     },
   ],
   declines: [

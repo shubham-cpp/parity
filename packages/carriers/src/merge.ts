@@ -1,4 +1,4 @@
-import type { Carrier } from './carrier.js';
+import type { AskedQuestion, Carrier } from './carrier.js';
 import {
   derive,
   isAnswerTo,
@@ -23,12 +23,19 @@ export interface FormQuestion {
   question: Question;
   /** Ids of the carriers that need this answer. */
   neededBy: string[];
+  /** The question on the form whose answer brought this one up. Null when it is asked anyway. */
+  followUp: FollowUp | null;
+}
+
+export interface FollowUp {
+  question: string;
+  because: string;
 }
 
 type AnswerTo = (id: string) => Answer | undefined;
 
 /** What a carrier may ask. `quote` declines owners for every carrier, so every carrier asks this. */
-export const questionsOf = (carrier: Carrier): readonly { ask: Question; when?: Condition }[] => [
+export const questionsOf = (carrier: Carrier): readonly AskedQuestion[] => [
   { ask: shared.rents_premises },
   ...carrier.questions,
 ];
@@ -47,11 +54,13 @@ function conditionsFor(carrier: Carrier, id: string): Condition[] | undefined {
 const allMet = (conditions: Condition[], answerTo: AnswerTo) =>
   conditions.every((when) => meets(when, answerTo(when.question)));
 
-/** The questions a carrier needs now. What another carrier asks can never bring one up. */
+/** What a carrier asks now. What another carrier asks can never bring one up. */
+const askedNow = (carrier: Carrier, answerTo: AnswerTo): AskedQuestion[] =>
+  questionsOf(carrier).filter(({ ask }) => allMet(conditionsFor(carrier, ask.id) ?? [], answerTo));
+
+/** The questions a carrier needs now. */
 export const neededQuestions = (carrier: Carrier, answerTo: AnswerTo): Question[] =>
-  questionsOf(carrier)
-    .map(({ ask }) => ask)
-    .filter(({ id }) => allMet(conditionsFor(carrier, id) ?? [], answerTo));
+  askedNow(carrier, answerTo).map(({ ask }) => ask);
 
 /** One form for all carriers: each question once, and only the ones that apply so far. */
 export function merge(carriers: readonly Carrier[], given: Answers): Form {
@@ -93,18 +102,30 @@ export function merge(carriers: readonly Carrier[], given: Answers): Form {
 
   // Step 2: ask what each carrier needs.
   const asked = new Map<string, FormQuestion>();
+  const askedAnyway = new Set<string>();
   const answers: Record<string, Answer> = {};
   for (const carrier of carriers) {
-    for (const question of neededQuestions(carrier, answerTo)) {
+    for (const { ask: question, when, because } of askedNow(carrier, answerTo)) {
       const ask = detailFor.get(question.id) ?? question;
-      const entry = asked.get(ask.id) ?? { question: ask, neededBy: [] };
+      const entry = asked.get(ask.id) ?? { question: ask, neededBy: [], followUp: null };
       if (!entry.neededBy.includes(carrier.id)) entry.neededBy.push(carrier.id);
+      if (when) {
+        const cause = detailFor.get(when.question)?.id ?? when.question;
+        // "Any?" and "how much?" can be one question here, and that does not follow itself.
+        if (cause !== ask.id) entry.followUp ??= { question: cause, because };
+      } else {
+        askedAnyway.add(ask.id);
+      }
       asked.set(ask.id, entry);
       for (const { id } of [question, ask]) {
         const answer = answerTo(id);
         if (answer !== undefined) answers[id] = answer;
       }
     }
+  }
+  for (const id of askedAnyway) {
+    const entry = asked.get(id);
+    if (entry) entry.followUp = null;
   }
   return { questions: [...asked.values()], answers };
 }

@@ -15,12 +15,25 @@ export const brindlemoor: Carrier = {
     {
       ask: shared.refrigeration_contract,
       when: { question: 'perishable_stock_value', atLeast: 1 },
+      because: 'Because there is refrigerated inventory',
     },
     { ask: shared.staff_trips_per_week },
-    { ask: shared.driver_checks, when: { question: 'staff_trips_per_week', atLeast: 1 } },
+    {
+      ask: shared.driver_checks,
+      when: { question: 'staff_trips_per_week', atLeast: 1 },
+      because: 'Because employees drive for work',
+    },
     { ask: shared.relies_on_equipment },
-    { ask: shared.deep_frying, when: { question: 'business_type', isOneOf: foodBusinesses } },
-    { ask: shared.fire_suppression, when: { question: 'deep_frying', is: true } },
+    {
+      ask: shared.deep_frying,
+      when: { question: 'business_type', isOneOf: foodBusinesses },
+      because: 'Because the business sells food',
+    },
+    {
+      ask: shared.fire_suppression,
+      when: { question: 'deep_frying', is: true },
+      because: 'Because food is deep-fried',
+    },
   ],
   declines: [
     {

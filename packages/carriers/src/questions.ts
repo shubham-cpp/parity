@@ -4,6 +4,15 @@ import type { ItemId } from '@parity/coverage';
 export type Answer = boolean | number | string;
 export type Answers = Readonly<Record<string, Answer | undefined>>;
 
+/** The parts of the form, in the order the agent goes through them. */
+export const chapters = [
+  { id: 'business', title: 'The business' },
+  { id: 'property', title: 'Property' },
+  { id: 'food', title: 'Food and kitchen' },
+  { id: 'people', title: 'People and driving' },
+] as const;
+export type ChapterId = (typeof chapters)[number]['id'];
+
 export type Question = {
   /** Carriers that need the same fact use the same id, so it is asked once. */
   id: string;
@@ -11,14 +20,22 @@ export type Question = {
   text: string;
   /** As the client reads it in an offer, next to the answer that they confirm. */
   clientText: string;
+  /** The part of the form it belongs to. */
+  chapter: ChapterId;
   /** Set when a more detailed question already answers this one. */
   derivedFrom?: Derivation;
   /** The policy item whose value helps to answer this. Only a hint, never an answer. */
-  hintFrom?: ItemId;
+  hintFrom?: Hint;
 } & (
   | { type: 'yes_no' | 'money' | 'count' }
   | { type: 'choice'; options: readonly { value: string; label: string }[] }
 );
+
+interface Hint {
+  item: ItemId;
+  /** Whether both are the same amount, so that the agent may take the policy's over. */
+  isSameAmount: boolean;
+}
 
 interface Derivation {
   /** The id of the more detailed question. Its answer is a number. */

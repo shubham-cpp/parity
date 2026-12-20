@@ -1,4 +1,5 @@
 import {
+  chapters,
   isAnswerTo,
   juniperStreetBakery,
   questionsOf,
@@ -75,6 +76,9 @@ export class SubmissionsService {
     return {
       ...refOf(policy),
       carriers: this.carriers.map(({ id, name }) => ({ id, name })),
+      chapters: chapters.filter(({ id }) =>
+        form.questions.some(({ question }) => question.chapter === id),
+      ),
       questions: questionsIn(form, current),
       answers: policy.answers,
       printedPremiumCents: printedPremium(policy.pages),
@@ -111,11 +115,17 @@ export function printedPremium(pages: readonly string[]): number | null {
 }
 
 function questionsIn({ questions }: Form, current: Policy): SubmissionView['questions'] {
-  return questions.map(({ question, neededBy }) => {
-    const { id, text, hintFrom } = question;
-    const known = hintFrom && current[hintFrom].status !== 'unknown';
-    const hint = known ? { itemId: hintFrom, value: current[hintFrom] } : null;
-    const base = { id, text, neededBy, hint };
+  return questions.map(({ question, neededBy, followUp }) => {
+    const { id, text, chapter, hintFrom } = question;
+    const hint =
+      hintFrom && current[hintFrom.item].status !== 'unknown'
+        ? {
+            itemId: hintFrom.item,
+            value: current[hintFrom.item],
+            isSameAmount: hintFrom.isSameAmount,
+          }
+        : null;
+    const base = { id, text, chapter, neededBy, followUp, hint };
     return question.type === 'choice'
       ? { ...base, type: question.type, options: [...question.options] }
       : { ...base, type: question.type };

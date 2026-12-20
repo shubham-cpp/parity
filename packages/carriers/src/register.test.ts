@@ -14,7 +14,11 @@ describe('register', () => {
         id: 'b',
         questions: [
           { ask: shared.keeps_perishables },
-          { ask: shared.perishable_stock_value, when: { question: 'keeps_perishables', is: true } },
+          {
+            ask: shared.perishable_stock_value,
+            when: { question: 'keeps_perishables', is: true },
+            because: 'Because',
+          },
         ],
       }),
     ];
@@ -37,11 +41,39 @@ describe('register', () => {
       'circular conditions',
       {
         questions: [
-          { ask: shared.fire_suppression, when: yes },
-          { ask: shared.deep_frying, when: { question: 'fire_suppression', is: true } },
+          { ask: shared.fire_suppression, when: yes, because: 'Because' },
+          {
+            ask: shared.deep_frying,
+            when: { question: 'fire_suppression', is: true },
+            because: 'Because',
+          },
         ],
       },
       'a condition on "deep_frying"',
+    ],
+    [
+      'a follow-up without a reason',
+      {
+        questions: [
+          { ask: shared.deep_frying },
+          { ask: shared.fire_suppression, when: yes, because: ' ' },
+        ],
+      },
+      '"fire_suppression" does not say why it is asked',
+    ],
+    [
+      'a question in a chapter that does not exist',
+      { questions: [{ ask: { ...shared.takes_cards, chapter: 'pets' as 'food' } }] },
+      '"takes_cards" is in no part of the form',
+    ],
+    [
+      'a yes or no question that is called the same amount as a limit',
+      {
+        questions: [
+          { ask: { ...shared.takes_cards, hintFrom: { item: 'contents', isSameAmount: true } } },
+        ],
+      },
+      '"takes_cards" is not the same amount as "contents"',
     ],
     [
       'a decline on a question it does not ask',
@@ -69,6 +101,7 @@ describe('register', () => {
           {
             ask: shared.deep_frying,
             when: { question: 'business_type', isOneOf: ['cafe', 'casino'] },
+            because: 'Because',
           },
         ],
       },
@@ -79,7 +112,11 @@ describe('register', () => {
       {
         questions: [
           { ask: shared.business_type },
-          { ask: shared.deep_frying, when: { question: 'business_type', isOneOf: [] } },
+          {
+            ask: shared.deep_frying,
+            when: { question: 'business_type', isOneOf: [] },
+            because: 'Because',
+          },
         ],
       },
       'a condition on "business_type"',
@@ -115,6 +152,7 @@ describe('register', () => {
               id: 'modern',
               text: 'Modern?',
               clientText: 'Modern?',
+              chapter: 'business',
               type: 'yes_no',
               derivedFrom: { question: 'takes_cards', bands: [{ from: 0, answer: true }] },
             },
@@ -308,7 +346,10 @@ it('accepts carriers whose conditions point at each other, and merge settles the
   const follow = (id: string, first: Carrier['questions'][number]['ask'], then: typeof first) =>
     carrierWith({
       id,
-      questions: [{ ask: first }, { ask: then, when: { question: first.id, is: true } }],
+      questions: [
+        { ask: first },
+        { ask: then, when: { question: first.id, is: true }, because: 'Because' },
+      ],
     });
   const pair = register([
     follow('a', shared.deep_frying, shared.takes_cards),

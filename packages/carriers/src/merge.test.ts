@@ -8,6 +8,7 @@ import {
   shared,
   type Answer,
   type Answers,
+  type Carrier,
   type Condition,
   type Form,
   type Question,
@@ -82,8 +83,16 @@ describe('merge: conditional questions', () => {
     const chain = carrierWith({
       questions: [
         { ask: shared.deep_frying },
-        { ask: shared.fire_suppression, when: { question: 'deep_frying', is: true } },
-        { ask: shared.refrigeration_contract, when: { question: 'fire_suppression', is: true } },
+        {
+          ask: shared.fire_suppression,
+          when: { question: 'deep_frying', is: true },
+          because: 'Because',
+        },
+        {
+          ask: shared.refrigeration_contract,
+          when: { question: 'fire_suppression', is: true },
+          because: 'Because',
+        },
       ],
     });
     const answers = { deep_frying: true, fire_suppression: true, refrigeration_contract: true };
@@ -91,6 +100,65 @@ describe('merge: conditional questions', () => {
     const changed = merge([chain], { ...answers, deep_frying: false });
     expect(Object.keys(asked(changed))).toEqual(['deep_frying']);
     expect(changed.answers).toEqual({ deep_frying: false });
+  });
+});
+
+describe('merge: what a follow-up follows', () => {
+  const followUps = (group: readonly Carrier[], answers: Answers) =>
+    Object.fromEntries(
+      merge(group, answers).questions.flatMap(({ question, followUp }) =>
+        followUp ? [[question.id, followUp.question]] : [],
+      ),
+    );
+
+  it('names the question on the form, also when it replaced the one in the condition', () => {
+    const given = { ...juniperStreetBakery.answers, deep_frying: true };
+    for (const group of [carriers, carriers.toReversed()]) {
+      expect(followUps(group, given)).toEqual({
+        refrigeration_contract: 'perishable_stock_value',
+        driver_checks: 'staff_trips_per_week',
+        deep_frying: 'business_type',
+        fire_suppression: 'deep_frying',
+      });
+    }
+    const contract = merge(carriers, given).questions.find(
+      ({ question }) => question.id === 'refrigeration_contract',
+    );
+    expect(contract?.followUp?.because).toBe('Because there is refrigerated inventory');
+  });
+
+  const when = { question: 'takes_cards', is: true };
+  const follows = carrierWith({
+    id: 'follows',
+    questions: [
+      { ask: shared.takes_cards },
+      { ask: shared.employees, when, because: 'Because cards are taken' },
+    ],
+  });
+  const always = carrierWith({ id: 'always', questions: [{ ask: shared.employees }] });
+
+  it('is nothing when another carrier asks it anyway', () => {
+    expect(followUps([follows], { takes_cards: true })).toEqual({ employees: 'takes_cards' });
+    expect(followUps([follows, always], { takes_cards: true })).toEqual({});
+    expect(followUps([always, follows], { takes_cards: true })).toEqual({});
+  });
+
+  it('is never the question itself', () => {
+    const howMuchAfterAny = carrierWith({
+      id: 'how_much',
+      questions: [
+        { ask: shared.staff_drive },
+        {
+          ask: shared.staff_trips_per_week,
+          when: { question: 'staff_drive', is: true },
+          because: 'Because employees drive',
+        },
+      ],
+    });
+    expect(followUps([howMuchAfterAny], { staff_drive: true })).toEqual({
+      staff_trips_per_week: 'staff_drive',
+    });
+    expect(followUps([howMuchAfterAny, detailed], { staff_trips_per_week: 3 })).toEqual({});
   });
 });
 
@@ -130,7 +198,7 @@ describe('merge: the same fact at two levels of detail', () => {
       id: 'later',
       questions: [
         { ask: shared.takes_cards },
-        { ask: copy, when: { question: 'takes_cards', is: true } },
+        { ask: copy, when: { question: 'takes_cards', is: true }, because: 'Because' },
       ],
     });
     expect(asked(merge([simple, asksLater, detailed], { takes_cards: false }))).toEqual({

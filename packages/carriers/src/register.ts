@@ -1,7 +1,7 @@
 import { catalogue, compareItem, itemIds, type CoverageItem, type Policy } from '@parity/coverage';
 import type { Carrier } from './carrier.js';
 import { questionsOf } from './merge.js';
-import { isAnswerTo, type Condition, type Question } from './questions.js';
+import { chapters, isAnswerTo, type Condition, type Question } from './questions.js';
 import { coverFor } from './quote.js';
 
 /** Ids are used in addresses, and as names of database fields, where a dot has a meaning. */
@@ -42,11 +42,23 @@ const isAmount = (value: number) => Number.isSafeInteger(value) && value >= 0;
 /** Returns the questions by id. Adds them to `definitions`, which all carriers share. */
 function checkQuestions(carrier: Carrier, definitions: Map<string, Question>, check: Check): Asked {
   const asked = new Map<string, Question>();
-  for (const { ask, when } of questionsOf(carrier)) {
-    const { id, derivedFrom } = ask;
+  for (const { ask, when, because } of questionsOf(carrier)) {
+    const { id, derivedFrom, hintFrom } = ask;
     check(plainId.test(id), `the question id "${id}" must be like "annual_sales"`);
     // Only questions above this one are in `asked` yet, so conditions can never form a circle.
-    if (when) checkCondition(when, asked, check);
+    if (when) {
+      checkCondition(when, asked, check);
+      check(because.trim() !== '', `"${id}" does not say why it is asked`);
+    }
+    check(
+      chapters.some((chapter) => chapter.id === ask.chapter),
+      `"${id}" is in no part of the form`,
+    );
+    check(
+      !hintFrom?.isSameAmount ||
+        (ask.type === 'money' && catalogue[hintFrom.item].type === 'money'),
+      `"${id}" is not the same amount as "${hintFrom?.item ?? ''}"`,
+    );
     check(!asked.has(id), `"${id}" is asked twice`);
     check(
       JSON.stringify(definitions.get(id) ?? ask) === JSON.stringify(ask),

@@ -12,7 +12,11 @@ export const ferrowick: Carrier = {
     { ask: shared.contents_value },
     { ask: shared.employees },
     { ask: shared.keeps_perishables },
-    { ask: shared.refrigeration_contract, when: { question: 'keeps_perishables', is: true } },
+    {
+      ask: shared.refrigeration_contract,
+      when: { question: 'keeps_perishables', is: true },
+      because: 'Because there is refrigerated inventory',
+    },
     { ask: shared.staff_drive },
     { ask: shared.property_below_ground },
     { ask: shared.takes_property_off_site },
