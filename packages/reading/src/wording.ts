@@ -94,6 +94,20 @@ export const exclusion =
 export const change =
   /\b(?:amend\w*|cancel\w*|change[ds]?|delet\w*|increased?|instead|no longer|now|reduc\w*|remov\w*|replaced|void)\b/i;
 
+/** The same words when they do change something, unlike "each payment reduces the aggregate". */
+export const changed =
+  /\b(?:added|amend(?:ed|s)|cancel(?:led|ed|s)|change[ds]|delete[ds]?|endorsement|increased|instead|now|reduced|remove[ds]?|replace[ds]|void|no longer(?! than))\b/i;
+
+/** What stands below this on a page belongs to a change of the policy. */
+export const startsEndorsement = /\bthis endorsement\b|\bendorsement (?:number|no\.?)?:? ?\d/i;
+
+/** Only says how far a limit goes. It denies nothing. */
+export const cap = /\bno (?:earlier|later|less|longer|more) than\b|\band no more\b|\bno matter\b/gi;
+
+/** With nothing but these around the item, a sentence is about all of it and not about one case. */
+export const general =
+  /\b(?:all|also|and?|any|appl(?:y|ies|icable)|are|at|be|because|by|caused|claims?|costs?|cover(?:age|ed|s)?|damaged?|declarations|do(?:es)?|each|expenses?|for|form|from|has|have|in|insur\w+|is|it|items?|kind|limits?|loss(?:es)?|of|on|or|our|pa(?:id|y|ys|yment)|policy|property|protection|provid\w+|purchased|results?|settled?|shown|stock|that|the|this|to|under|up|valued|was|we|were|will|with|you|your)\b/gi;
+
 /** Words that are not worth a note when nothing else is left in the line. */
 export const filler =
   /^(?:(?:after|an?|are|at|cover(?:age|ed|s)?|first|for|in|insurance|is|limits?|of|pay|per|starts|the|to|up|we|will|you)[\s.,:]*)+$/i;

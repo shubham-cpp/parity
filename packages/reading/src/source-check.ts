@@ -2,15 +2,8 @@ import type { Extracted, ExtractedItem, Failure, Source } from '@parity/contract
 import { catalogue, itemIds, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
 import { findAmounts } from './amounts.js';
 import type { Claim, Claims } from './claims.js';
-import {
-  cut,
-  flatten,
-  mentionsOf,
-  otherLines,
-  overlaps,
-  readDocument,
-  type Doc,
-} from './document.js';
+import { cut, flatten, mentionsOf, overlaps, readDocument, type Doc } from './document.js';
+import { otherLines } from './other-lines.js';
 import {
   condition,
   exclusion,
@@ -45,7 +38,7 @@ function checkItem(itemId: ItemId, { value, page, quote }: Claim, doc: Doc): Ext
     source,
     extra: [],
     named: true,
-    mentions: otherLines(itemId, doc, source),
+    mentions: otherLines(itemId, { status: 'unknown' }, doc, source),
   });
 
   const places = findQuote(doc, flatten(quote ?? '').trim());
@@ -67,7 +60,7 @@ function checkItem(itemId: ItemId, { value, page, quote }: Claim, doc: Doc): Ext
       source,
       extra: extraWords(itemId, line, held, doc),
       named: own.some((mention) => overlaps(mention, line)),
-      mentions: otherLines(itemId, doc, source),
+      mentions: otherLines(itemId, value, doc, source),
     };
   }
   return refused(possible[0] ? 'not_supported' : 'wrong_item', possible[0] ?? first);

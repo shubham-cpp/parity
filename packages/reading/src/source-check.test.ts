@@ -140,7 +140,7 @@ describe('notes that help to look', () => {
       ),
     ).toEqual([
       '! The limit for spoilage in the Declarations\nis replaced by $5,000.',
-      '! Perishable stock on a vehicle is not covered.',
+      'Perishable stock on a vehicle is not covered.',
       'Form 31 Spoilage',
     ]);
   });
@@ -157,7 +157,7 @@ describe('notes that help to look', () => {
       'The limit per occurrence does not apply to spoilage.',
       'The spoilage limit is now $1,000 for one occurrence.',
     ]) {
-      expect(found(line)).toEqual([`! ${line}`]);
+      expect(found(line)).toEqual([line.includes('now') ? `! ${line}` : line]);
     }
   });
 
@@ -166,6 +166,71 @@ describe('notes that help to look', () => {
     expect(
       others('spoilage', stated('50000', 'Spoilage $50,000'), 'Spoilage $50,000', change),
     ).toEqual([`! ${change}`]);
+  });
+
+  it.for<[ItemId, ReturnType<typeof stated>, string, string]>([
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'it is deleted', 'Spoilage is deleted.'],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'not covered', 'Spoilage is not covered.'],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'a contraction', 'We don’t cover spoilage.'],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'a title', 'Spoilage exclusion (NM 21 09)'],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'none', 'Spoilage limit: none'],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'another limit', 'Spoilage NM 1 $5,000 $9'],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'it before', 'We pay $5,000 for spoilage.'],
+    [
+      'spoilage',
+      stated('50000', 'Spoilage $50,000'),
+      'one case, in an endorsement',
+      'Endorsement number: 1\nSpoilage in a vehicle is not covered.',
+    ],
+    ['cyber', excluded('We do not cover cyber'), 'a limit after all', 'Cyber incident $25,000'],
+    [
+      'valuation',
+      stated('replacement_cost', 'Valuation: replacement cost'),
+      'the other choice',
+      'Contents are valued at actual cash value.',
+    ],
+    ['property_deductible', stated('500', 'Property deductible $500'), 'more', 'Deductible: $900'],
+  ])('may change %s: %s, %s', ([itemId, claim, , line]) => {
+    expect(others(itemId, claim, claim.quote ?? '', line)).toEqual([
+      `! ${line.split('\n').at(-1)}`,
+    ]);
+  });
+
+  it.for<[ItemId, ReturnType<typeof stated>, string]>([
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'Spoilage caused by a flood is not covered.'],
+    [
+      'spoilage',
+      stated('50000', 'Spoilage $50,000'),
+      'We pay for spoilage for no more than 9 days.',
+    ],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'Spoilage NM 10 31 $50,000 $210'],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'A deductible of $750 applies to spoilage.'],
+    ['spoilage', stated('50000', 'Spoilage $50,000'), 'Spoilage $50,000, Contents $90,000'],
+    ['cyber', excluded('We do not cover cyber'), 'Cyber incident exclusion'],
+    [
+      'contents',
+      stated('60000', 'Contents $60,000'),
+      'We pay $2,500 for jewelry, even when the limit for contents is higher.',
+    ],
+    [
+      'general_aggregate',
+      stated('2000000', 'General aggregate $2,000,000'),
+      'Each payment reduces the aggregate that is left.',
+    ],
+    [
+      'property_deductible',
+      stated('500', 'Property deductible $500'),
+      'Windstorm or hail deductible: at least $2,500',
+    ],
+  ])('only to read for %s: %s', ([itemId, claim, line]) => {
+    expect(others(itemId, claim, claim.quote ?? '', line)).toEqual([line]);
+  });
+
+  it('shows a sentence that began on the line above from its start', () => {
+    const page = 'Payment for other losses. The cover for\nspoilage ends when you move.';
+    expect(
+      others('spoilage', stated('50000', 'Spoilage $50,000'), 'Spoilage $50,000', page),
+    ).toEqual(['The cover for\nspoilage ends when you move.']);
   });
 
   it.for<[string, string]>([

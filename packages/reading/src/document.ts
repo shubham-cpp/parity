@@ -1,6 +1,6 @@
-import type { Mention, Source } from '@parity/contracts';
+import type { Source } from '@parity/contracts';
 import type { ItemId } from '@parity/coverage';
-import { change, exclusion, pattern, wordings } from './wording.js';
+import { pattern, wordings } from './wording.js';
 
 /** One line of the document. Positions are those in its page. */
 export interface Line extends Source {
@@ -32,7 +32,8 @@ export function readDocument(pageTexts: readonly string[]): Doc {
 export const cut = (text: string, start: number, end: number) =>
   text.slice(0, start) + ' '.repeat(end - start) + text.slice(end);
 
-function namesIn(text: string, lineStart: number): Line['names'] {
+/** Where the text names an item in full. */
+export function namesIn(text: string, lineStart: number): Line['names'] {
   let rest = text;
   const names: Line['names'] = [];
   // The order of `wordings`: what belongs to one name is not used for a later one.
@@ -52,54 +53,20 @@ function namesIn(text: string, lineStart: number): Line['names'] {
 }
 
 /** The line without the names of all other items. */
-const about = (itemId: ItemId, { text, start, names }: Line) =>
+export const about = (itemId: ItemId, { text, start, names }: Line) =>
   names
     .filter((name) => name.itemId !== itemId)
     .reduce((left, name) => cut(left, name.start - start, name.end - start), text);
-
-/** The same, and without "for one occurrence" when the line names only other items. */
-function withoutCount(itemId: ItemId, line: Line): string {
-  const text = about(itemId, line);
-  const namesOnlyOthers = line.names.length > 0 && !line.names.some((n) => n.itemId === itemId);
-  if (itemId !== 'each_occurrence' || !namesOnlyOthers) return text;
-  return text.replace(/\b(?:any one|each|one|per) occurrence\b/gi, (found) =>
-    ' '.repeat(found.length),
-  );
-}
 
 /** Every place that is about the item, however it is worded. */
 export const mentionsOf = (itemId: ItemId, doc: Doc): Source[] =>
   findIn(doc, itemId, (line) => about(itemId, line));
 
-/**
- * The other lines that the agent may want to read, the most important first: those that change
- * something, then those that leave something out. In a line that changes something, a name inside
- * another one counts too: "The spoilage deductible and limit are now $1,000". Apart from that, "the
- * spoilage limit is the most we pay for one occurrence" is not about the limit for each occurrence.
- */
-export function otherLines(itemId: ItemId, doc: Doc, source: Source | null): Mention[] {
-  const found = findIn(doc, itemId, (line) =>
-    change.test(line.text) ? line.text : withoutCount(itemId, line),
-  );
-  const isSource = (line?: Line) => line && source && overlaps(line, source);
-  const others: { rank: number; mention: Mention }[] = [];
-  for (const [index, line] of doc.lines.entries()) {
-    const shown = others.at(-1)?.mention;
-    if (shown && overlaps(line, shown)) continue;
-    if (isSource(line) || !found.some((place) => overlaps(line, place))) continue;
-    // A small letter means that the sentence goes on, and "is replaced by" may be in that part.
-    const next = doc.lines[index + 1];
-    const goesOn = next?.page === line.page && /^[a-z]/.test(next.text) && !isSource(next);
-    const text = goesOn ? `${line.text} ${next.text}` : line.text;
-    const rank = change.test(text) ? 0 : exclusion.test(text) ? 1 : 2;
-    const { page, start } = line;
-    const end = goesOn && rank < 2 ? next.end : line.end;
-    others.push({ rank, mention: { page, start, end, mayChange: rank < 2 } });
-  }
-  return others.sort((a, b) => a.rank - b.rank).map(({ mention }) => mention);
-}
-
-function findIn({ pages, lines }: Doc, itemId: ItemId, textOf: (line: Line) => string): Source[] {
+export function findIn(
+  { pages, lines }: Doc,
+  itemId: ItemId,
+  textOf: (line: Line) => string,
+): Source[] {
   const { name, any } = wordings[itemId];
   // Only the start has to be a whole word: "spoil" also finds "spoiled".
   const words = new RegExp(`(?<!\\w)(?:${name}|${any})`, 'gi');
