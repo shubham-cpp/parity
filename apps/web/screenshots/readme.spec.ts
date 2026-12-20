@@ -21,7 +21,7 @@ test('the pictures in the README', async ({ page, browser }) => {
   await page.goto('/policies/new');
   await button(page, 'Read policy Juniper Street Bakery').click();
   await expect(page.getByText('0 of 18 values confirmed')).toBeVisible();
-  await scrollTo(page, 'Juniper Street Bakery');
+  await scrollTo(page, 'Check each value');
   await save(page, 'values');
 
   await page.goto('/');

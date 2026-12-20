@@ -63,7 +63,8 @@ pnpm dev
 ```
 
 Open <http://127.0.0.1:5173>. Ctrl-C stops everything. Without an AI key the samples show their recorded results;
-[development](docs/development.md) explains live reading, the other commands and the ports.
+[development](docs/development.md) explains live reading, the other commands and the ports, and
+[design](docs/design.md) what the colours and styles are for.
 
 ## Tests
 
