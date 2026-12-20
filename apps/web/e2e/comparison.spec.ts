@@ -140,7 +140,7 @@ test('declines and missing answers stay with their own carrier', async ({ page }
   await checks.fill('');
   await button(page, 'See the quotes').click();
   await expect(checks).toBeFocused();
-  await expect(page.getByText(/without an answer/)).toContainText(
+  await expect(page.locator('.form-missing')).toContainText(
     'Northgale and Ferrowick have all answers. Brindlemoor cannot give a quote',
   );
   await turned(page);

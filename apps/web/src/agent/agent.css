@@ -113,8 +113,8 @@
 /* Where the agent is. The bar above each step fills up like the mark. */
 
 .case-steps {
-  display: grid;
-  grid-template-columns: repeat(5, auto);
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.375rem;
   max-width: 30rem;
   margin-bottom: clamp(1.25rem, 3vw, 2rem);
@@ -124,6 +124,7 @@
 }
 
 .case-steps li {
+  flex: 1 1 auto;
   padding-top: 0.375rem;
   border-top: 0.3125rem solid var(--line);
   color: var(--muted);

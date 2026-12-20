@@ -37,6 +37,7 @@
 /* Also as high while waiting as afterwards. */
 .check-head {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 2.5rem;
   min-height: 11.75rem;
@@ -660,10 +661,10 @@
   }
 
   .items .item-status {
+    display: flex;
     flex: 1 1 9rem;
-    grid-auto-flow: column;
-    justify-content: start;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
   }
 }
 
