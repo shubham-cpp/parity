@@ -2,12 +2,23 @@ import type { ReadPolicy, Source } from '@parity/contracts';
 import { itemIds, type ItemId, type Value } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Item } from './Item';
 import type { Shown } from './PolicyText';
 import { groupText, hasCoverage } from './wording';
-import { groupsOf } from './written-same';
+import { alsoOnLine, groupsOf } from './written-same';
+
+/** What became of the last change of each item from this page. */
+export type Saves = Partial<
+  Record<
+    ItemId,
+    | { state: 'sending' }
+    /** It can be stored although no reply came. */
+    | { state: 'saved'; wasLost?: true }
+    | { state: 'failed'; message: string }
+  >
+>;
 
 interface Props {
   policy: ReadPolicy;
@@ -15,12 +26,7 @@ interface Props {
   shown: Shown | null;
   /** Changes whenever the page goes to another item by itself. */
   step: object | null;
-  savingId: ItemId | undefined;
-  failed: { itemId: ItemId; message: string } | undefined;
-  /** The item whose last change from this page is stored. */
-  savedId: ItemId | undefined;
-  /** It is stored although no reply came. */
-  wasLost: boolean;
+  saves: Saves;
   onByHand: () => void;
   onLook: (itemId: ItemId) => void;
   onShowInText: (itemId: ItemId, source: Source) => void;
@@ -32,10 +38,7 @@ export function Values({
   policy,
   shown,
   step,
-  savingId,
-  failed,
-  savedId,
-  wasLost,
+  saves,
   onByHand,
   onLook,
   onShowInText,
@@ -127,39 +130,54 @@ export function Values({
                   {done} of {ids.length} confirmed
                 </p>
               </div>
-              <p className="section-note">{groupText[group].text}</p>
+              <p className="section-note">
+                {groupText[group].text}
+                {group === 'same' && ids.some((id) => hasNotes(items[id])) && groupText.same.notes}
+              </p>
               <ul
                 className={group === 'closer' ? 'cards' : 'items'}
                 aria-labelledby={`group-${group}`}
-                aria-busy={savingId !== undefined}
-                onKeyDown={ignoreHeldEnter}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter') return;
+                  const itemId = ids.find(
+                    (id) => id === (event.target as Element).closest('li.item')?.id,
+                  );
+                  const isElsewhere = itemId && shown?.itemId !== itemId;
+                  // A key that is held down repeats itself, and would confirm one item after the other.
+                  // The mouse can have marked another item, and then this one is not in view.
+                  if (event.repeat || isElsewhere) event.preventDefault();
+                  if (isElsewhere) onLook(itemId);
+                }}
               >
-                {ids.map((itemId) => (
-                  <Item
-                    key={itemId}
-                    itemId={itemId}
-                    item={items[itemId]}
-                    pages={pages}
-                    hasCoverage={hasCoverage(
-                      itemId,
-                      (id) => items[id].confirmed?.value ?? items[id].value,
-                    )}
-                    isMarked={shown?.itemId === itemId}
-                    saving={savingId === itemId}
-                    isSaved={savedId === itemId}
-                    wasLost={savedId === itemId && wasLost}
-                    error={failed?.itemId === itemId ? failed.message : undefined}
-                    onLook={() => {
-                      onLook(itemId);
-                    }}
-                    onShowInText={(source) => {
-                      onShowInText(itemId, source);
-                    }}
-                    onConfirm={(value) => {
-                      if (isMeant(itemId)) onConfirm(itemId, value);
-                    }}
-                  />
-                ))}
+                {ids.map((itemId) => {
+                  const save = saves[itemId];
+                  return (
+                    <Item
+                      key={itemId}
+                      itemId={itemId}
+                      item={items[itemId]}
+                      pages={pages}
+                      hasCoverage={hasCoverage(
+                        itemId,
+                        (id) => items[id].confirmed?.value ?? items[id].value,
+                      )}
+                      isMarked={shown?.itemId === itemId}
+                      saving={save?.state === 'sending'}
+                      isSaved={save?.state === 'saved'}
+                      wasLost={save?.state === 'saved' && save.wasLost === true}
+                      error={save?.state === 'failed' ? save.message : undefined}
+                      onLook={() => {
+                        onLook(itemId);
+                      }}
+                      onShowInText={(source) => {
+                        onShowInText(itemId, source);
+                      }}
+                      onConfirm={(value) => {
+                        if (isMeant(itemId)) onConfirm(itemId, value);
+                      }}
+                    />
+                  );
+                })}
               </ul>
             </section>
           );
@@ -187,7 +205,7 @@ function useIsMeant(step: object | null) {
     const now = performance.now();
     const { current } = last;
     // After a failed save, the same item can be confirmed again at once.
-    const isNext = current !== null && current.itemId !== itemId;
+    const isNext = current !== null && current.itemId !== itemId && wentAt.current > current.at;
     if (isNext && (now - current.at < DOUBLE_PRESS_MS || now - wentAt.current < UNSEEN_MS)) {
       return false;
     }
@@ -196,7 +214,5 @@ function useIsMeant(step: object | null) {
   };
 }
 
-/** A key that is held down repeats itself, and would confirm one item after the other. */
-function ignoreHeldEnter(event: KeyboardEvent) {
-  if (event.repeat && event.key === 'Enter') event.preventDefault();
-}
+const hasNotes = ({ extra, mentions }: ReadPolicy['items'][ItemId]) =>
+  alsoOnLine(extra).length > 0 || mentions.length > 0;

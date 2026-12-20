@@ -121,9 +121,9 @@ const textOf = (itemId: ItemId) => item(itemId).element.textContent;
 const change = (itemId: ItemId) => {
   fireEvent.click(item(itemId).getByRole('button', { name: /^Change/ }));
 };
-/** Accepts the value as it was read, or sends the form. */
+/** Accepts the value as it was read, or sends the form. jsdom never ends the animation of "loading". */
 const confirm = (itemId: ItemId) => {
-  fireEvent.click(item(itemId).getByRole('button', { name: /^Confirm/ }));
+  fireEvent.click(item(itemId).getByRole('button', { name: /^(loading )?Confirm/ }));
 };
 /** Opens what stands around the policy's words. */
 const openWords = (itemId: ItemId) => {
@@ -201,7 +201,7 @@ it('does not take the second press of a slow double click', async () => {
   saved('each_occurrence');
   confirm('each_occurrence');
   await opened(itemIds[1]);
-  skipped += 300; // enough to see the item, but too soon after the last press
+  skipped += 210; // enough to see the item, but too soon after the last press
   confirm('general_aggregate');
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -241,6 +241,148 @@ it('does not take an impatient press that meets the next item as it opens', asyn
   confirm('general_aggregate');
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+describe('while a save takes long', () => {
+  /** Holds each answer back until it is asked for. */
+  function slowServer() {
+    const answers: ((reply: Response | Error) => void)[] = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          answers.push((reply) => {
+            if (reply instanceof Error) reject(reply);
+            else resolve(reply);
+          });
+        }),
+    );
+    const sent = () => fetchMock.mock.calls.slice(1);
+    return {
+      sent,
+      answer: async (reply: Response | Error) => {
+        await waitFor(() => {
+          expect(answers.length).toBeGreaterThan(0);
+        });
+        answers.shift()?.(reply);
+        await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+      },
+    };
+  }
+  const storedAs = (revision: number, ...done: ItemId[]) =>
+    Response.json({
+      ...policyView(Object.fromEntries(done.map((itemId) => [itemId, statedValue(itemId)]))),
+      revision,
+    });
+  const buttonOf = (itemId: ItemId) => item(itemId).getByRole('button', { name: /Confirm/ });
+  const press = (itemId: ItemId) => {
+    act(() => {
+      buttonOf(itemId).focus();
+    });
+    confirm(itemId);
+  };
+
+  it('leaves the agent in the item they went on to, also in a form', async () => {
+    await openPolicy();
+    const server = slowServer();
+    press('each_occurrence');
+    change('contents');
+    const amount = await screen.findByRole<HTMLInputElement>('textbox');
+    amount.focus();
+    fireEvent.change(amount, { target: { value: '12' } });
+    await server.answer(storedAs(4, 'each_occurrence'));
+    expect(textOf('each_occurrence')).toContain('Corrected');
+    expect(document.activeElement).toBe(amount);
+    expect(amount.value).toBe('12');
+    expect(marked()).toBe('contents');
+  });
+
+  it('sends every press in order, each with the revision before it', async () => {
+    await openPolicy();
+    const server = slowServer();
+    press('each_occurrence');
+    press('contents');
+    press('contents');
+    press('cyber');
+    await waitFor(() => {
+      expect(server.sent()).toHaveLength(1);
+    });
+    expect(document.querySelectorAll('.ant-btn-loading')).toHaveLength(3);
+    await server.answer(storedAs(4, 'each_occurrence'));
+    await server.answer(storedAs(5, 'each_occurrence', 'contents'));
+    await server.answer(storedAs(6, 'each_occurrence', 'contents', 'cyber'));
+    expect(server.sent().map(([url]) => url)).toEqual([
+      '/api/v1/policies/p1?revision=3',
+      '/api/v1/policies/p1?revision=4',
+      '/api/v1/policies/p1?revision=5',
+    ]);
+    expect([1, 2, 3].map(sentBody)).toMatchObject([
+      { itemId: 'each_occurrence' },
+      { itemId: 'contents' },
+      { itemId: 'cyber' },
+    ]);
+    // From the last one that was pressed to the next open item, and not to one in between.
+    await opened('general_aggregate');
+  });
+
+  it('says what failed at its own item, and saves the others', async () => {
+    await openPolicy();
+    const server = slowServer();
+    press('each_occurrence');
+    press('contents');
+    await server.answer(refusal(503, 'SERVICE_UNAVAILABLE', 'Please try again shortly.'));
+    expect(textOf('each_occurrence')).toContain('Please try again shortly.');
+    await server.answer(storedAs(4, 'contents'));
+    expect(textOf('contents')).toContain('Corrected');
+    expect(textOf('contents')).not.toContain('try again');
+    expect(textOf('each_occurrence')).toContain('Please try again shortly.');
+    expect(server.sent().map(([url]) => url)).toEqual([
+      '/api/v1/policies/p1?revision=3',
+      '/api/v1/policies/p1?revision=3',
+    ]);
+  });
+
+  it('saves nothing over a change in another window that the agent has not seen', async () => {
+    await openPolicy();
+    fetchMock.mockImplementation((_, init) =>
+      Promise.resolve(
+        init?.method === 'PATCH'
+          ? refusal(409, 'CASE_CHANGED', 'Nothing was saved.')
+          : storedAs(9, 'medical_expenses'),
+      ),
+    );
+    press('each_occurrence');
+    press('contents');
+    await item('contents').findByText(/^Not saved/);
+    await item('each_occurrence').findByText(/^Not saved/);
+    const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+    expect(patches.map(([url]) => url)).toEqual([
+      '/api/v1/policies/p1?revision=3',
+      '/api/v1/policies/p1?revision=3',
+    ]);
+  });
+});
+
+it('closes the form again without a change, with the button and with Escape', async () => {
+  await openPolicy(policyView({ spoilage: { status: 'stated', value: 7_00 } }));
+  for (const [itemId, label] of [
+    ['spoilage', 'Keep $7 for Spoilage'],
+    ['contents', 'Cancel for Business personal property'],
+  ] as const) {
+    change(itemId);
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: '9' } });
+    fireEvent.click(item(itemId).getByRole('button', { name: label }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    const button = item(itemId).getByRole('button', { name: /^Change/ });
+    expect(document.activeElement).toBe(button);
+    change(itemId);
+    // What was typed before is gone.
+    expect((await screen.findByRole<HTMLInputElement>('textbox')).value).not.toBe('9');
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(document.activeElement).toBe(item(itemId).getByRole('button', { name: /^Change/ }));
+  }
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  // A form that has to be there cannot be closed.
+  expect(item('water_backup').queryByRole('button', { name: /^(Keep|Cancel)/ })).toBeNull();
 });
 
 it('says that values can be changed only while they can', async () => {
@@ -343,7 +485,7 @@ it('shows a source in its place, with notes that help to look', async () => {
   expect(excerpt.querySelector('mark')?.textContent).toBe('Spoilage $50,000');
   expect(within(excerpt).getByText('Spoiled stock needs a log.')).toBeTruthy();
   expect(screen.getByText('Also on this line: NM 10')).toBeTruthy();
-  expect(textOf('spoilage')).toContain('May change this, page 1: “Spoiled stock needs a log.”');
+  expect(textOf('spoilage')).toContain('May change this: Spoiled stock needs a log.Show on page 1');
   const button = screen.getByRole('button', { name: 'Confirm $50,000 for Spoilage' });
   const about = (button.getAttribute('aria-describedby') ?? '').split(' ');
   expect(about.map((id) => document.getElementById(id)?.textContent).join()).toContain(
@@ -351,7 +493,12 @@ it('shows a source in its place, with notes that help to look', async () => {
   );
 
   screen.getByText('Read the other line about this').click();
-  fireEvent.click(screen.getByRole('button', { name: 'Show on page 1' }));
+  const [inNote, inList] = screen.getAllByRole('button', { name: 'Show on page 1' });
+  for (const show of [inList, inNote]) {
+    openWords('contents'); // marks another line
+    fireEvent.click(show ?? document.body);
+    expect(document.querySelector('.sheets mark')?.textContent).toBe('Spoiled stock needs a log.');
+  }
   expect(document.querySelector('.sheets mark')?.textContent).toBe('Spoiled stock needs a log.');
   // Going on within the item leaves that line marked.
   fireEvent.focus(button);
@@ -611,6 +758,37 @@ describe('two groups', () => {
     await wait(200);
     expect(marked()).toBe('spoilage');
     expect(document.activeElement).toBe(document.body); // the focus stays
+  });
+
+  it('marks and confirms the same item with the keyboard, wherever the mouse is', async () => {
+    await openPolicy(plainView());
+    const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    const button = item('contents').getByRole('button', { name: /^Confirm/ });
+    act(() => {
+      button.focus();
+    });
+    expect(button.matches(':focus-visible')).toBe(true);
+    fireEvent.pointerMove(item('spoilage').element, { pointerType: 'mouse' });
+    await wait();
+    expect(marked()).toBe('contents');
+    // After a press with the mouse nothing shows the focus, so the mouse can mark another item.
+    fireEvent.click(document.getElementById('spoilage-words') ?? document.body);
+    expect(marked()).toBe('spoilage');
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(false); // only goes back to it
+    expect(marked()).toBe('contents');
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+  });
+
+  it('keeps the reason on a card after it is confirmed', async () => {
+    const closed: ItemId[] = ['water_backup', 'medical_expenses', 'spoilage'];
+    await openPolicy(plainView(Object.fromEntries(closed.map((id) => [id, statedValue(id)]))));
+    expect(textOf('water_backup')).toContain('names another coverage and not this one');
+    expect(textOf('water_backup')).not.toContain('Look for the line');
+    expect(textOf('medical_expenses')).toContain('The policy writes this differently');
+    expect(textOf('spoilage')).toContain('May change this');
+    for (const { id } of document.querySelectorAll('.cards .item')) {
+      expect(document.querySelectorAll(`#${id} .item-notes > *`).length).toBeGreaterThan(0);
+    }
   });
 
   it('takes a quick press on an item that the mouse has just marked', async () => {

@@ -300,6 +300,12 @@ importers:
       '@parity/carriers':
         specifier: workspace:*
         version: link:../../packages/carriers
+      '@parity/reading':
+        specifier: workspace:*
+        version: link:../../packages/reading
+      '@parity/samples':
+        specifier: workspace:*
+        version: link:../../packages/samples
       '@playwright/test':
         specifier: 1.65.2
         version: 1.65.2

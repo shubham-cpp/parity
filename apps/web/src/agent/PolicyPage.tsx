@@ -1,6 +1,12 @@
 import type { ConfirmRequest, PolicyView, ReadPolicy } from '@parity/contracts';
 import { isSameValue, itemIds, type ItemId } from '@parity/coverage';
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import {
+  notifyManager,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
@@ -14,7 +20,6 @@ import {
 } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
-import { useOneAtATime } from '../useOneAtATime';
 import { LoadProblem } from './LoadProblem';
 import { Lockable, LockedNote } from './Locked';
 import { PolicyText, type Shown } from './PolicyText';
@@ -23,7 +28,7 @@ import { showWhole } from './showWhole';
 import { Steps } from './Steps';
 import { useIsBusy } from './useIsBusy';
 import { useReading, type Reading } from './useReading';
-import { Values } from './Values';
+import { Values, type Saves } from './Values';
 import { WaitingItems } from './WaitingItems';
 import { afterReload, originText } from './wording';
 import { shownOrder } from './written-same';
@@ -96,48 +101,93 @@ function PolicyCheck({ policy, query }: Props) {
     else start(read);
   }
 
-  const confirm = useMutation({
-    mutationFn: (change: ConfirmRequest) => confirmPolicy(policy.id, read?.revision ?? 0, change),
-    onSuccess: (updated, { itemId }) => {
-      queryClient.setQueryData(['policy', policy.id], updated);
-      // The next item that is still open, and after the last one those that were skipped.
-      const order = shownOrder(updated);
-      const after = order.indexOf(itemId) + 1;
-      const next = [...order.slice(after), ...order.slice(0, after)].find((candidate) =>
-        isOpen(updated, candidate),
-      );
-      setStep({ goTo: next ?? 'done' });
-      if (next) setShown(sourceOf(updated, next));
-    },
-    onError: async (error) => {
+  const { mutateAsync: send } = useMutation({
+    mutationFn: ({ revision, change }: { revision: number; change: ConfirmRequest }) =>
+      confirmPolicy(policy.id, revision, change),
+  });
+  const [saves, setSaves] = useState<Saves>({});
+  const setSave = (itemId: ItemId, save: Saves[ItemId]) => {
+    setSaves((now) => ({ ...now, [itemId]: save }));
+  };
+  const sending = useRef(new Set<ItemId>());
+  /** The revision after all that was sent. A change that failed leaves the one before it. */
+  const latest = useRef<Promise<number>>(undefined);
+
+  /**
+   * Saves one change after the other. Each one builds on those from this page only, so after a change
+   * in another window the API refuses them all, and the agent looks again.
+   */
+  async function save(change: ConfirmRequest, seen: number) {
+    const { itemId } = change;
+    if (sending.current.has(itemId)) return;
+    sending.current.add(itemId);
+    setSave(itemId, { state: 'sending' });
+    const before = latest.current ?? Promise.resolve(seen);
+    const reply = before.then((revision) => send({ revision, change }));
+    const after = reply.then(
+      ({ revision }) => revision,
+      () => before,
+    );
+    latest.current = after;
+    const key = ['policy', policy.id];
+    try {
+      const updated = await reply;
+      const { activeElement } = document;
+      const isHere =
+        activeElement === document.body ||
+        Boolean(document.getElementById(itemId)?.contains(activeElement));
+      queryClient.setQueryData(key, updated);
+      // After the page has got the policy: the form that was just saved has to be gone first, because
+      // what is below it moves up.
+      notifyManager.schedule(() => {
+        setSave(itemId, { state: 'saved' });
+        if (isHere) goOn(updated, itemId);
+      });
+    } catch (reason) {
+      const error = reason as Error;
       // The page shows something that may no longer be true, or the demo has ended. The message waits
       // for the reload, and what was typed stays in the form.
       const isRefused = error instanceof RequestError && error.status === 409;
       if (isRefused || isUnanswered(error) || sessionEnded(error)) {
-        await queryClient.invalidateQueries({ queryKey: ['policy', policy.id] });
+        await queryClient.invalidateQueries({ queryKey: key });
       }
-    },
-  });
+      const isReloaded = queryClient.getQueryState(key)?.status !== 'error';
+      const now = queryClient.getQueryData<PolicyView>(key);
+      const stored = now?.state === 'read' ? now.items[itemId].confirmed : null;
+      // A reply can get lost on its way back, after the change came.
+      const isSaved =
+        isUnanswered(error) && isReloaded && stored && isSameValue(stored.value, change.value);
+      notifyManager.schedule(() => {
+        setSave(
+          itemId,
+          isSaved
+            ? { state: 'saved', wasLost: true }
+            : { state: 'failed', message: (isReloaded ? afterReload : messageOf)(error) },
+        );
+      });
+    } finally {
+      sending.current.delete(itemId);
+      if (latest.current === after) latest.current = undefined;
+    }
+  }
 
-  const runOne = useOneAtATime();
-
-  // A reply can get lost on its way back. The page then loads again, and shows whether the change came.
-  const { itemId: sentFor, value: sent } = confirm.variables ?? {};
-  const stored = sentFor && read?.items[sentFor].confirmed;
-  const savedAnyway =
-    isUnanswered(confirm.error) &&
-    !query.isError &&
-    stored &&
-    sent &&
-    isSameValue(stored.value, sent)
-      ? sentFor
-      : undefined;
+  /** To the next item that is still open, and after the last one to those that were skipped. */
+  function goOn(updated: ReadPolicy, itemId: ItemId) {
+    const order = shownOrder(updated);
+    const after = order.indexOf(itemId) + 1;
+    const open = [...order.slice(after), ...order.slice(0, after)].filter((id) =>
+      isOpen(updated, id),
+    );
+    const next = open.find((id) => !sending.current.has(id));
+    if (open.length > 0 && !next) return;
+    setStep({ goTo: next ?? 'done' });
+    if (next) setShown(sourceOf(updated, next));
+  }
 
   // After every render, because the saved policy can arrive one render later than the rest.
   const went = useRef<Step>(null);
   useEffect(() => {
-    // The form that was just saved has to be gone first, because what is below it moves up.
-    if (!step?.goTo || went.current === step || confirm.isPending) return;
+    if (!step?.goTo || went.current === step) return;
     const target = document.getElementById(step.goTo) ?? document.getElementById('nothing');
     if (!target) return;
     went.current = step;
@@ -184,17 +234,7 @@ function PolicyCheck({ policy, query }: Props) {
                 policy={read}
                 shown={shown}
                 step={step}
-                savingId={confirm.isPending ? confirm.variables.itemId : undefined}
-                failed={
-                  confirm.isError && !savedAnyway
-                    ? {
-                        itemId: confirm.variables.itemId,
-                        message: (query.isError ? messageOf : afterReload)(confirm.error),
-                      }
-                    : undefined
-                }
-                savedId={confirm.isSuccess ? sentFor : savedAnyway}
-                wasLost={savedAnyway !== undefined}
+                saves={saves}
                 onByHand={() => {
                   start(read);
                 }}
@@ -206,8 +246,7 @@ function PolicyCheck({ policy, query }: Props) {
                   setShown({ itemId, source, jump: true });
                 }}
                 onConfirm={(itemId, value) => {
-                  const change = { itemId, read: read.items[itemId].value, value };
-                  void runOne(() => confirm.mutateAsync(change));
+                  void save({ itemId, read: read.items[itemId].value, value }, read.revision);
                 }}
               />
             </Lockable>

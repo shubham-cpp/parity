@@ -16,29 +16,41 @@ export { currentText, describe, quoteText };
 export { notIncludedLabel, resultLabel, resultLabels } from '@parity/coverage';
 export * from '../wording';
 
-/** Why there is no value to accept, and what to look for. */
-export const failureText: Record<Failure, string> = {
-  not_found:
-    'The AI found nothing about this. That does not mean it is not covered. Look for it in the policy, also under another name.',
-  no_source:
-    'The words the AI gave as its source are not in this policy. Look for the value yourself.',
-  wrong_page:
-    'The AI gave the wrong page for these words, so the value was refused. Read the marked line and enter what it says.',
-  wrong_item:
-    'The marked line names another coverage and not this one, so the value was refused. Look for the line about this one.',
-  not_supported:
-    'The marked line is about this item, but the value the AI read is not in it. Read the line and enter what it says.',
+/** Why there is no value to accept, and what to do about it. */
+export const failureText: Record<Failure, { reason: string; todo: string }> = {
+  not_found: {
+    reason: 'The AI found nothing about this. That does not mean it is not covered.',
+    todo: 'Look for it in the policy, also under another name.',
+  },
+  no_source: {
+    reason: 'The words the AI gave as its source are not in this policy.',
+    todo: 'Look for the value yourself.',
+  },
+  wrong_page: {
+    reason: 'The AI gave the wrong page for these words, so the value was refused.',
+    todo: 'Read the marked line and enter what it says.',
+  },
+  wrong_item: {
+    reason: 'The marked line names another coverage and not this one, so the value was refused.',
+    todo: 'Look for the line about this one.',
+  },
+  not_supported: {
+    reason:
+      'The marked line is about this item, but the value the AI read is not in it, so it was refused.',
+    todo: 'Read the line and enter what it says.',
+  },
 };
 
 /** What both groups of values have in common. Each sentence has to be true for every item in it. */
 export const groupText = {
   closer: {
     title: 'Look closer',
-    text: 'The policy says these in other words, says more about them, or leaves something unclear.',
+    text: 'Each one says what to look at: other words, something missing, or words that may change it.',
   },
   same: {
     title: 'Written the same way',
     text: 'The policy’s words hold the same value. That does not make it right, so compare each one.',
+    notes: ' A note says what else the policy has about it.',
   },
 } as const;
 

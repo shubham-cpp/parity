@@ -20,7 +20,12 @@ interface Props {
   /** The answer for a value that cannot be found. Null when there has to be a value. */
   unknownLabel?: string | null;
   submitLabel?: ReactNode;
+  /** Whether its button stands out. On a page with many forms only one does. */
+  isMain?: boolean;
+  cancelLabel?: ReactNode;
   onConfirm: (value: Value) => void;
+  /** Closes the form without a change. Without it, the form has no such button. */
+  onCancel?: (() => void) | undefined;
 }
 
 interface Fields {
@@ -40,7 +45,10 @@ export function ItemForm({
   question = 'What does the policy say?',
   unknownLabel = 'I cannot tell from this policy',
   submitLabel = 'Confirm',
+  isMain = true,
+  cancelLabel = 'Cancel',
   onConfirm,
+  onCancel,
 }: Props) {
   const [form] = Form.useForm<Fields>();
   const answer = Form.useWatch('answer', form);
@@ -63,6 +71,9 @@ export function ItemForm({
         item,
         initial?.status === 'not_included' && !canBeAbsent ? null : initial,
       )}
+      onKeyDown={({ key }) => {
+        if (key === 'Escape' && !saving) onCancel?.();
+      }}
       onFinish={(fields) => {
         onConfirm(toValue(item, fields));
       }}
@@ -110,9 +121,21 @@ export function ItemForm({
           {error}
         </p>
       )}
-      <Button type="primary" htmlType="submit" loading={saving} disabled={disabled}>
-        {submitLabel}
-      </Button>
+      <div className="form-actions">
+        <Button
+          type={isMain ? 'primary' : 'default'}
+          htmlType="submit"
+          loading={saving}
+          disabled={disabled}
+        >
+          {submitLabel}
+        </Button>
+        {onCancel && (
+          <Button type="link" disabled={saving || disabled} onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+        )}
+      </div>
     </Form>
   );
 }

@@ -1,11 +1,12 @@
-import type { Confirmed, PolicyItems, Source } from '@parity/contracts';
+import type { Confirmed, Mention, PolicyItems, Source } from '@parity/contracts';
 import { labelOf, type ItemId, type Value } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
+import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { ItemAnswer } from './ItemAnswer';
 import { ItemContext } from './ItemContext';
-import { describe, failureText } from './wording';
-import { quoteOf, standsIn } from './written-same';
+import { describe, failureText, listOf } from './wording';
+import { alsoOnLine, findingsOf, quoteOf } from './written-same';
 
 export interface ItemProps {
   itemId: ItemId;
@@ -36,7 +37,6 @@ export function Item(props: ItemProps) {
   const { value, confirmed } = item;
   const [isOpen, setIsOpen] = useState(false);
   const quote = quoteOf(item, pages);
-  const about = `${itemId}-about`;
 
   const pointing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stopPointing = () => {
@@ -60,7 +60,8 @@ export function Item(props: ItemProps) {
         if (pointerType !== 'mouse' || isMarked) return;
         pointing.current ??= setTimeout(() => {
           pointing.current = undefined;
-          onLook();
+          // The item with the keyboard's focus is the one that Enter confirms, so it keeps the mark.
+          if (!document.querySelector('.item :focus-visible')) onLook();
         }, POINT_MS);
       }}
       onPointerLeave={stopPointing}
@@ -68,7 +69,7 @@ export function Item(props: ItemProps) {
       <h4 id={`${itemId}-label`} className="item-label">
         {labelOf(itemId)}
       </h4>
-      <div id={about} className="item-about">
+      <div className="item-about">
         <dl className="item-pair">
           <div>
             <dt>Policy</dt>
@@ -85,6 +86,9 @@ export function Item(props: ItemProps) {
               >
                 <span>{quote ? <mark>{quote}</mark> : 'No words found'}</span>
               </button>
+              <div id={`${itemId}-context`} hidden={!isOpen} className="item-context">
+                {isOpen && <ItemContext {...props} />}
+              </div>
             </dd>
           </div>
           <div className="item-value">
@@ -92,10 +96,7 @@ export function Item(props: ItemProps) {
             <dd>{describe(itemId, confirmed?.value ?? value)}</dd>
           </div>
         </dl>
-        <Warnings {...props} />
-      </div>
-      <div id={`${itemId}-context`} hidden={!isOpen} className="item-context">
-        {isOpen && <ItemContext {...props} />}
+        <Notes {...props} />
       </div>
       <div className="item-answer">
         {confirmed && (
@@ -103,7 +104,7 @@ export function Item(props: ItemProps) {
             <strong aria-hidden>{describe(itemId, confirmed.value)}</strong> {status(confirmed)}
           </p>
         )}
-        <ItemAnswer {...props} about={about} />
+        <ItemAnswer {...props} about={`${itemId}-words ${itemId}-notes`} />
       </div>
     </li>
   );
@@ -123,36 +124,62 @@ function status({ value, how }: Confirmed) {
   );
 }
 
-/** What to look at before confirming. Having none is not a sign that all is well. */
-function Warnings({ itemId, item, pages }: ItemProps) {
-  const { value, failure, claimed, extra, named, mentions, confirmed } = item;
-  const quote = quoteOf(item, pages);
+/**
+ * Why to look closer, also after it is confirmed, and what else the policy says about the item. Having
+ * no notes is not a sign that all is well.
+ */
+function Notes({ itemId, item, pages, onShowInText }: ItemProps) {
+  const { failure, claimed, extra, mentions, confirmed } = item;
+  const { reasons, turnedBy } = findingsOf(itemId, item, pages);
+  const has = (reason: (typeof reasons)[number]) => reasons.includes(reason);
   const changes = mentions.filter(({ mayChange }) => mayChange);
   const [first] = changes;
-  const isConverted =
-    quote !== null && value.status === 'stated' && !standsIn(quote, itemId, value);
+  const onLine = alsoOnLine(extra);
+  const isOpen = !confirmed;
   const notes = [
     claimed && (
       <>
         Value that was refused: <strong>{describe(itemId, claimed)}</strong>
       </>
     ),
-    isConverted && 'The policy writes this differently. Check that it means the same.',
-    !named && 'The marked line does not name this item.',
-    extra.length > 0 && `Also on this line: ${extra.join(', ')}`,
+    has('no_words') && 'The words that this value came from are missing.',
+    has('other_words') && 'The policy writes this differently. Check that it means the same.',
+    has('not_named') && 'The marked line does not name this item.',
+    has('turned') && `Its line says “${turnedBy ?? ''}”, so read all of it.`,
+    has('other_amount') && 'Its line also states another amount.',
+    onLine.length > 0 && `Also on this line: ${onLine.join(', ')}`,
     first && (
-      <>
-        <strong>May change this, page {first.page}:</strong> “{quoteOf({ source: first }, pages)}”
-      </>
+      <span className="may-change">
+        <strong>May change this:</strong> <q>{quoteOf({ source: first }, pages)}</q>
+        <Button
+          type="link"
+          size="small"
+          disabled={false} // also while everything else is locked
+          onClick={() => {
+            onShowInText(first);
+          }}
+        >
+          Show on page {first.page}
+        </Button>
+      </span>
     ),
     changes.length === 2 && '1 more line may change this',
     changes.length > 2 && `${changes.length - 1} more lines may change this`,
+    mentions.length > changes.length && `More about this on ${pagesOf(mentions)}`,
   ].filter(Boolean);
   return (
-    <>
-      {failure && !confirmed && <p className="item-failure">{failureText[failure]}</p>}
-      {value.status === 'not_included' && !confirmed && (
-        <p>Choose the answer yourself: if “Not covered” is wrong, a loss stays hidden.</p>
+    <div id={`${itemId}-notes`} className="item-notes">
+      {has('no_value') && (
+        <p className="item-failure">
+          {failureText[failure ?? 'not_found'].reason}
+          {isOpen && ` ${failureText[failure ?? 'not_found'].todo}`}
+        </p>
+      )}
+      {has('not_covered') && (
+        <p>
+          The AI read that this is not covered.
+          {isOpen && ' Choose the answer yourself: if that is wrong, a loss stays hidden.'}
+        </p>
       )}
       {notes.length > 0 && (
         <ul className="notes">
@@ -161,6 +188,11 @@ function Warnings({ itemId, item, pages }: ItemProps) {
           ))}
         </ul>
       )}
-    </>
+    </div>
   );
+}
+
+function pagesOf(mentions: Mention[]): string {
+  const pages = [...new Set(mentions.filter((m) => !m.mayChange).map(({ page }) => page))];
+  return `${pages.length === 1 ? 'page' : 'pages'} ${listOf(pages.sort((a, b) => a - b).map(String))}`;
 }

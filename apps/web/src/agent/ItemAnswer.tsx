@@ -42,6 +42,13 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
     ref.current?.querySelector<HTMLElement>('[data-first], input:checked, input')?.focus();
   }, [hasNews, isSaved]);
 
+  const wasCancelled = useRef(false);
+  useEffect(() => {
+    if (correcting || !wasCancelled.current) return;
+    wasCancelled.current = false;
+    ref.current?.querySelector<HTMLElement>('.item-change')?.focus();
+  }, [correcting]);
+
   const ofItem = (
     <>
       {' '}
@@ -77,7 +84,25 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
             </>
           }
           submitLabel={<>Confirm{ofItem}</>}
+          isMain={isMarked}
+          cancelLabel={
+            <span>
+              {confirmed?.value.status === 'stated'
+                ? `Keep ${describe(itemId, confirmed.value)}`
+                : 'Cancel'}
+              {ofItem}
+            </span>
+          }
           onConfirm={onConfirm}
+          onCancel={
+            correcting
+              ? () => {
+                  wasCancelled.current = true;
+                  setCorrecting(false);
+                  setBegun(undefined);
+                }
+              : undefined
+          }
         />
       ) : (
         <>

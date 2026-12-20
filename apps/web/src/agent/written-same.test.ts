@@ -1,7 +1,7 @@
 import type { ExtractedItem, PolicyItems } from '@parity/contracts';
 import { itemIds, type ItemId, type Value } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
-import { groupsOf, shownOrder, standsIn } from './written-same';
+import { alsoOnLine, findingsOf, groupsOf, shownOrder, standsIn } from './written-same';
 
 const stated = (value: number | string | boolean) => ({ status: 'stated', value }) as Value;
 
@@ -40,12 +40,97 @@ describe('whether the words hold the value', () => {
     ['Actual cash value', 'valuation', stated('replacement_cost')],
     ['RC', 'valuation', stated('replacement_cost')],
     ['Equipment breakdown Included', 'equipment_breakdown', stated(true)],
-    ['Equipment breakdown Not covered', 'equipment_breakdown', stated(true)],
-    ['Not valued at replacement cost', 'valuation', stated('replacement_cost')],
     ['Cyber incident Not covered', 'cyber', { status: 'not_included' }],
     ['Cyber incident', 'cyber', { status: 'unknown' }],
   ])('%s: no', ([text, itemId, value]) => {
     expect(standsIn(text, itemId, value)).toBe(false);
+  });
+});
+
+describe('what a line says about its value', () => {
+  const reasons = (itemId: ItemId, value: Value, quote: string, page = quote) => {
+    const start = page.indexOf(quote);
+    const item = { value, failure: null, claimed: null, extra: [], named: true, mentions: [] };
+    const source = { page: 1, start, end: start + quote.length };
+    return findingsOf(itemId, { ...item, source }, [page]).reasons;
+  };
+  const limit = stated(25_000_00);
+
+  it.for<[string, ItemId, Value]>([
+    ['Spoilage up to $25,000 is not covered.', 'spoilage', limit],
+    ['Spoilage coverage of $25,000 is deleted.', 'spoilage', limit],
+    ['We no longer pay $25,000 for spoilage.', 'spoilage', limit],
+    ['We don’t pay $25,000 for spoilage.', 'spoilage', limit],
+    ['We pay neither $25,000 nor less for spoilage.', 'spoilage', limit],
+    ['The spoilage limit of $25,000 is void.', 'spoilage', limit],
+    ['The limit for spoilage is reduced to $25,000.', 'spoilage', limit],
+    ['Spoilage $25,000, only if listed', 'spoilage', limit],
+    ["Equipment breakdown isn't covered.", 'equipment_breakdown', stated(true)],
+    ['Equipment breakdown isn’t covered.', 'equipment_breakdown', stated(true)],
+    ['Equipment breakdown cannot be covered.', 'equipment_breakdown', stated(true)],
+    ['Covered without equipment breakdown', 'equipment_breakdown', stated(true)],
+    ['Valuation: replacement cost is deleted.', 'valuation', stated('replacement_cost')],
+    ['Damaged property isn’t valued at replacement cost.', 'valuation', stated('replacement_cost')],
+  ])('can turn the value around: %s', ([text, itemId, value]) => {
+    expect(reasons(itemId, value, text)).toEqual(['turned']);
+  });
+
+  it.for([
+    ['in the rest of its line', 'Spoilage $25,000', 'Spoilage $25,000 was removed'],
+    ['on the next line', 'Spoilage of $25,000', 'Spoilage of $25,000\nis not covered.\nOther'],
+    ['on the line above', 'for spoilage $25,000', 'We do not pay\nfor spoilage $25,000'],
+  ] as const)('reads the whole sentence: %s', ([, quote, page]) => {
+    expect(reasons('spoilage', limit, quote, page)).toEqual(['turned']);
+  });
+
+  it.for([
+    'Spoilage $5,000 $25,000',
+    'Spoilage $25,000 $50,000',
+    'Spoilage $25,000, $10,000 for ice cream',
+    'Spoilage $25,000 or 2% of contents',
+  ])('states another amount: %s', (text) => {
+    expect(reasons('spoilage', limit, text)).toEqual(['other_amount']);
+  });
+
+  it.for([
+    'Spoilage $25,000',
+    'Spoilage NM 10 31 $25,000 $500 $210',
+    'Spoilage $25,000 per occurrence Included',
+    'We will pay no more than $25,000 for spoilage.',
+    'For spoilage we pay $25,000, and no more.',
+    'Spoilage $25,000\nWater backup Not covered',
+  ])('is calm: %s', (text) => {
+    expect(reasons('spoilage', limit, text.split('\n')[0] ?? '', text)).toEqual([]);
+  });
+
+  it.for<[string, string[], string[]]>([
+    [
+      'a form number and a premium',
+      ['NM 20 01', 'per occurrence $890'],
+      ['NM 20 01', 'per occurrence $890'],
+    ],
+    [
+      'a form number in other words',
+      ['form NM 10 20', '48 hours $120'],
+      ['NM 10 20', '48 hours $120'],
+    ],
+    ['a short phrase', ['any one premises Included'], ['any one premises Included']],
+    ['one word', ['Glass'], ['Glass']],
+    ['the rest of a label', ['of business personal property'], []],
+    ['the rest of a number', ['Up to twelve'], []],
+    ['the rest of "not applicable"', ['applicable'], []],
+    [
+      'halves of sentences',
+      [
+        'A. We settle a loss to business personal property at',
+        'Actual',
+        'is the cost to replace the property less',
+      ],
+      [],
+    ],
+    ['an amount in half a sentence', ['is the most we pay, or $500'], ['$500']],
+  ])('says what else is on the line: %s', ([, extra, shown]) => {
+    expect(alsoOnLine(extra)).toEqual(shown);
   });
 });
 
@@ -87,7 +172,7 @@ describe('the two groups', () => {
       true,
     ],
     ['a line that may change it', { mentions: [{ ...mention, mayChange: true }] }, false],
-    ['something else on its line', { extra: ['NM 10'] }, false],
+    ['something else on its line', { extra: ['NM 10'] }, true],
     ['a line that does not name it', { named: false }, false],
     ['a failure', { failure: 'wrong_page' }, false],
     ['no source', { source: null }, false],

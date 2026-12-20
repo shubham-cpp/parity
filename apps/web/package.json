@@ -29,6 +29,8 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@parity/carriers": "workspace:*",
+    "@parity/reading": "workspace:*",
+    "@parity/samples": "workspace:*",
     "@playwright/test": "1.65.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
