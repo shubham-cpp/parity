@@ -131,6 +131,7 @@ export function offerView(changes: Partial<Offer> = {}, revision = 20): OfferVie
     currentPremiumCents: snapshot.currentPremiumCents,
     sent: { carrierId: 'northgale', state: offer.state },
     prepared: { values: false, answers: false },
+    needsAnswers: false,
     offer,
   };
 }

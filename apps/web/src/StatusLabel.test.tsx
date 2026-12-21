@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 
-import { StatusLabel } from './index';
+import { StatusLabel } from './StatusLabel';
 
 afterEach(cleanup);
 

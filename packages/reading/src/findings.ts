@@ -1,8 +1,8 @@
-import type { ExtractedItem, PolicyItems, ReadPolicy, Source } from '@parity/contracts';
-import { catalogue, itemIds } from '@parity/coverage';
+import type { ExtractedItem, Findings, Reason, Source } from '@parity/contracts';
+import { catalogue, describe } from '@parity/coverage';
 import type { CoverageItem, ItemId, Value } from '@parity/coverage';
 
-import { describe } from './wording';
+import { cap } from './wording.js';
 
 /** A whole number with its unit. “$1,000,000”, “$1.5M” and “$1,000 million” do not hold “$1,000”. */
 const dollars =
@@ -42,14 +42,12 @@ export function standsIn(text: string, itemId: ItemId, value: Value): boolean {
   }
 }
 
-export const quoteOf = ({ source }: Pick<ExtractedItem, 'source'>, pages: readonly string[]) =>
-  source && (pages[source.page - 1]?.slice(source.start, source.end) ?? null);
+const quoteOf = ({ page, start, end }: Source, pages: readonly string[]) =>
+  pages[page - 1]?.slice(start, end) ?? null;
 
 /** Words that can deny, limit or replace the value that stands beside them. */
 const turning =
   /\b(?:added|amended|cancel(?:l?ed|s)|cannot|change[ds]|declined|delete[ds]?|endorsement|except\w*|exclu\w+|expire[ds]?|if|increased|instead|last|neither|never|no|none|nor|not|now|only|optional|previous\w*|prior|reduced|remove[ds]?|replace[ds]|subject|unless|until|void|without)\b|\w+n['’]t\b/i;
-/** These say how far a limit goes, and deny nothing. */
-const cap = /\bno (?:earlier|later|less|longer|more) than\b|\band no more\b/gi;
 
 /** The lines of the source, with the lines above and below that belong to the same sentence. */
 function sentenceOf({ page, start, end }: Source, pages: readonly string[]): string {
@@ -90,26 +88,12 @@ function statesAnother(text: string, itemId: ItemId, value: Value): boolean {
   );
 }
 
-export type Reason =
-  | 'no_value'
-  | 'not_covered'
-  | 'no_words'
-  | 'not_named'
-  | 'other_words'
-  | 'turned'
-  | 'other_amount'
-  | 'other_line';
-
-export interface Findings {
-  /** Why an item needs a closer look. Without one, it can still be wrong. */
-  reasons: Reason[];
-  /** The word in its line that can turn the value around. */
-  turnedBy: string | undefined;
-}
-
 const listed = (...reasons: (Reason | false)[]) => reasons.filter((reason) => reason !== false);
 
-/** What was seen that speaks against a value. It depends only on what was read. */
+/**
+ * What was seen that speaks against a value. An item without a reason is written the same way in
+ * the policy, which helps an agent to look and is no verdict.
+ */
 export function findingsOf(
   itemId: ItemId,
   item: ExtractedItem,
@@ -118,66 +102,23 @@ export function findingsOf(
   const { value, source, named, mentions } = item;
   const otherLine = mentions.some(({ mayChange }) => mayChange) && 'other_line';
   if (item.failure !== null || value.status === 'unknown') {
-    return { reasons: listed('no_value', otherLine), turnedBy: undefined };
+    return { reasons: listed('no_value', otherLine), turnedBy: null };
   }
-  const quote = quoteOf(item, pages);
+  const quote = source && quoteOf(source, pages);
   const text = source && quote ? sentenceOf(source, pages) : '';
   const isAbsent = value.status === 'not_included';
   // That "not" is in the words for "Not covered" says nothing new.
-  const turnedBy = isAbsent ? undefined : turning.exec(text.replaceAll(cap, ''))?.[0];
+  const turnedBy = isAbsent ? null : (turning.exec(text.replaceAll(cap, ''))?.[0] ?? null);
   return {
     reasons: listed(
       isAbsent && 'not_covered',
       !quote && 'no_words',
       !named && 'not_named',
       !isAbsent && Boolean(quote) && !standsIn(quote ?? '', itemId, value) && 'other_words',
-      turnedBy !== undefined && 'turned',
+      turnedBy !== null && 'turned',
       statesAnother(text, itemId, value) && 'other_amount',
       otherLine,
     ),
     turnedBy,
   };
-}
-
-const connects = /^(?:an?|and|are|as|at|by|from|in|is|of|or|the|to|up|with)\b/i;
-
-const size = (part: string) => part.split(' ').length;
-
-/**
- * What else is on the line, without the halves of sentences that are left when the name and the
- * value are taken out: a form number, an amount, or a short phrase.
- */
-export function alsoOnLine(extra: readonly string[]): string[] {
-  const isProse = extra.some((part) => connects.test(part) || size(part) > 8);
-  return extra.flatMap((part) => {
-    const form = /\b[A-Z]{2,4} \d[\d ]*\d\b/.exec(part)?.[0];
-    if (form) return form;
-    const isShort = size(part) <= 8 && !connects.test(part);
-    if (/[$%]/.test(part)) {
-      return isShort ? part : (part.match(/\$ ?\d[\d,.]*(?:\d| million)|\d[\d.]* ?%/g) ?? []);
-    }
-    const isPhrase = size(part) > 1 || !/^[a-z]/.test(part);
-    return isShort && isPhrase && !isProse ? part : [];
-  });
-}
-
-export interface Groups {
-  closer: ItemId[];
-  same: ItemId[];
-}
-
-/** Depends only on what was read, so an item stays in its place when it is confirmed. */
-export function groupsOf({ items, pages }: Pick<ReadPolicy, 'pages'> & { items: PolicyItems }) {
-  const groups: Groups = { closer: [], same: [] };
-  for (const itemId of itemIds) {
-    const { reasons } = findingsOf(itemId, items[itemId], pages);
-    groups[reasons.length === 0 ? 'same' : 'closer'].push(itemId);
-  }
-  return groups;
-}
-
-/** The items in the order they are shown, which is also the order in which the page goes on. */
-export function shownOrder(policy: ReadPolicy): ItemId[] {
-  const { closer, same } = groupsOf(policy);
-  return [...closer, ...same];
 }

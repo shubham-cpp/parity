@@ -50,11 +50,17 @@ export const answersFor = (carrier: Carrier, { answers }: Form): Answers =>
       .map(({ id }) => [id, answers[id]]),
   );
 
+const unansweredFor = (carrier: Carrier, { answers }: Form) =>
+  neededQuestions(carrier, (id) => answers[id]).filter(({ id }) => answers[id] === undefined);
+
+/** Whether the carrier still needs an answer, so that its quote is `incomplete`. */
+export const needsAnswers = (carrier: Carrier, form: Form) =>
+  unansweredFor(carrier, form).length > 0;
+
 /** A carrier's own decision, from its definition and the answers it needs itself. */
 export function quote(carrier: Carrier, form: Form, choices: Choices = {}): QuoteResult {
   const carrierId = carrier.id;
-  const needed = neededQuestions(carrier, (id) => form.answers[id]);
-  const unanswered = needed.filter(({ id }) => form.answers[id] === undefined);
+  const unanswered = unansweredFor(carrier, form);
   if (unanswered.length > 0) {
     const missing = new Set(unanswered.map((question) => askedFor(form, question).id));
     return { status: 'incomplete', carrierId, missing: [...missing] };

@@ -1,10 +1,10 @@
 import type { ReviewItem } from '@parity/contracts';
 import { canBeAccepted, labelOf } from '@parity/coverage';
-import { StatusLabel } from '@parity/ui';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
 import type { Decision } from '../api';
+import { StatusLabel } from '../StatusLabel';
 import { AcceptForm } from './AcceptForm';
 import { Button } from './controls';
 import { ItemForm } from './ItemForm';

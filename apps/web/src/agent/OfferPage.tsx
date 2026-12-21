@@ -1,5 +1,4 @@
 import type { Offer, OfferState, OfferView } from '@parity/contracts';
-import { Icon } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -7,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 
 import { bindOffer, getOffer, isUnanswered, messageOf, sessionEnded, takeBackOffer } from '../api';
 import { FreshDemo } from '../FreshDemo';
+import { Icon } from '../Icon';
 import { OfferRecord } from '../OfferRecord';
 import { PageLoading, PageMessage } from '../PageStates';
 import { PageTitle } from '../PageTitle';
@@ -147,7 +147,7 @@ function Outdated({ view, state, failure, onFailure }: OutdatedProps) {
   return (
     <>
       <title>{`${heading}: ${title} | Parity`}</title>
-      <Steps policyId={policyId} current="offer" sent={sent} />
+      <Steps policyId={policyId} current="offer" sent={sent} needsAnswers={view.needsAnswers} />
       <header className="page-head">
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">{heading}</PageTitle>
@@ -206,7 +206,7 @@ function OfferOut({ view, offer, staleSince, failure, onFailure }: Props) {
   return (
     <>
       <title>{`${titles[state]}: ${title} | Parity`}</title>
-      <Steps policyId={policyId} current="offer" sent={sent} />
+      <Steps policyId={policyId} current="offer" sent={sent} needsAnswers={view.needsAnswers} />
       <header className="page-head">
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">{titles[state]}</PageTitle>

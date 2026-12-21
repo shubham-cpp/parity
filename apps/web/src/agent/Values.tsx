@@ -1,15 +1,15 @@
 import type { ReadPolicy, Source } from '@parity/contracts';
 import { itemIds } from '@parity/coverage';
 import type { ItemId, Value } from '@parity/coverage';
-import { StatusLabel } from '@parity/ui';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
+import { StatusLabel } from '../StatusLabel';
 import { Button } from './controls';
 import { Item } from './Item';
 import type { Shown } from './PolicyText';
+import { alsoOnLine, groupsOf } from './read-items';
 import { groupText, hasCoverage } from './wording';
-import { alsoOnLine, groupsOf } from './written-same';
 
 /** What became of the last change of each item from this page. */
 export type Saves = Partial<

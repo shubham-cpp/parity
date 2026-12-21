@@ -1,5 +1,4 @@
 import './start.css';
-import { Icon, StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 
@@ -8,8 +7,10 @@ import { CoverStrip } from './CoverStrip';
 import { DemoStatus } from './DemoStatus';
 import { example, policyWords } from './example';
 import { FreshDemo } from './FreshDemo';
+import { Icon } from './Icon';
 import { Note } from './Note';
 import { PageTitle } from './PageTitle';
+import { StatusLabel } from './StatusLabel';
 import { useOneAtATime } from './useOneAtATime';
 import { dollars } from './wording';
 

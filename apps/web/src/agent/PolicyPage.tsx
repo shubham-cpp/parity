@@ -23,6 +23,7 @@ import { Lockable, LockedNote } from './Locked';
 import { PolicyText } from './PolicyText';
 import type { Shown } from './PolicyText';
 import { retry } from './queries';
+import { shownOrder } from './read-items';
 import { showWhole } from './showWhole';
 import { Steps } from './Steps';
 import { useIsBusy } from './useIsBusy';
@@ -32,7 +33,6 @@ import { Values } from './Values';
 import type { Saves, Step } from './Values';
 import { WaitingItems } from './WaitingItems';
 import { afterReload, originText } from './wording';
-import { shownOrder } from './written-same';
 
 /** How often to ask for a reading that another request does. */
 const ASK_AGAIN_MS = 2_000;
@@ -201,6 +201,7 @@ function PolicyCheck({ policy, query }: Props) {
         current="policy"
         sent={policy.sent}
         confirmed={Boolean(read?.confirmedPolicy)}
+        needsAnswers={read?.needsAnswers ?? true}
       />
       <header className="page-head">
         <p className="case-name case-line">

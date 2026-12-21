@@ -1,8 +1,8 @@
 # Design
 
-The colours, the font and the sizes are defined once, in [`packages/ui/src/tokens.ts`](../packages/ui/src/tokens.ts).
-Ant Design and our own CSS both read them from there. CSS uses them as variables, such as `var(--teal)`. Styles that
-several pages share are in [`apps/web/src/app.css`](../apps/web/src/app.css), and each page has its own file for the
+The colours, the font and the sizes are defined once, as CSS variables in
+[`apps/web/src/tokens.css`](../apps/web/src/tokens.css), such as `var(--teal)`. A script that needs one reads it from
+there. Styles that several pages share are in [`apps/web/src/app.css`](../apps/web/src/app.css), and each page has its own file for the
 rest.
 
 ## What the values mean
@@ -41,4 +41,5 @@ rest.
 The strip of blocks shows all covers of a quote, the worst first. A lost cover is empty, a reduced one is half full, an
 unclear one is hatched, and a better one is green. The words beside it say the same.
 
-The client's page does not load Ant Design, so that it opens fast on a phone. It uses the same values and shared styles.
+The client's page loads no router and nothing made for the agent, so that it opens fast on a phone. It uses the same
+values and shared styles.

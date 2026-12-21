@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 
 import { Logger } from '@nestjs/common';
-import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { carriers, juniperStreetBakery } from '@parity/carriers';
 import type { Carrier } from '@parity/carriers';
@@ -16,17 +15,16 @@ import {
 import type { ClientOffer, Offer, Snapshot } from '@parity/contracts';
 import { catalogue, explanations } from '@parity/coverage';
 import { Types } from 'mongoose';
-import type { Connection } from 'mongoose';
 import request from 'supertest';
-import type { Response, Test } from 'supertest';
+import type { Test } from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { Cases } from '../src/cases/cases.js';
 import { OFFER_FORMAT } from '../src/database/models.js';
 import { fingerprint } from '../src/offers/snapshot.js';
-import { startTestApi, Visitor } from './api.js';
-import { TestMongod } from './mongod.js';
+import { refused, startTestApi, startTestServer, Visitor } from './api.js';
+import type { TestServer } from './api.js';
 
 const { answers, currentPremiumCents } = juniperStreetBakery;
 /** The day after today, by the calendar of UTC, which every place on earth accepts. */
@@ -36,26 +34,18 @@ const startsOn = inDays(1);
 const northgale = { carrierId: 'northgale', startsOn };
 const reason = 'Your inventory stands well above the floor, so a backup would damage little.';
 
-let mongod: TestMongod;
-let app: NestExpressApplication;
-let database: Connection;
+let server: TestServer;
 let visitor: Visitor;
 let policyId: string;
 
 beforeAll(async () => {
-  mongod = await TestMongod.create();
-  await mongod.start();
-  app = await startTestApi(mongod.uri, { WORKSPACES_PER_HOUR: 1000 });
-  database = app.get<Connection>(getConnectionToken());
+  server = await startTestServer({ WORKSPACES_PER_HOUR: 1000 });
 });
-afterAll(async () => {
-  await app.close();
-  await mongod.destroy();
-});
+afterAll(() => server.stop());
 /** The bakery with Northgale: two things restored, one left for the client to accept. */
 beforeEach(async () => {
-  await database.collection('counters').deleteMany({});
-  visitor = await Visitor.withDemo(app);
+  await server.database.collection('counters').deleteMany({});
+  visitor = await Visitor.withDemo(server.app);
   policyId = await visitor.confirmSample('juniper-street-bakery');
   await visitor.patch(path('/submission'), { answers, currentPremiumCents }).expect(200);
   await resolve();
@@ -86,8 +76,8 @@ async function offerNow(by = visitor): Promise<Offer> {
   return offer;
 }
 /** The client, who has the link and nothing else. */
-const client = (token: string, rest = '', body: object = {}, server = app): Test =>
-  request(server.getHttpServer())
+const client = (token: string, rest = '', body: object = {}, host = server.app): Test =>
+  request(host.getHttpServer())
     .post(`/api/v1/client-offer${rest}`)
     .set('Authorization', `Bearer ${token}`)
     .send(body);
@@ -104,12 +94,7 @@ async function sign(token: string) {
   await client(token, '/signature', signatureFor(await opened(token))).expect(200);
 }
 const refusal = { items: ['water_backup'], note: 'We had a flood in 2019.' };
-
-function refused(response: Response, code: string, status = 409) {
-  expect(response.status, JSON.stringify(response.body)).toBe(status);
-  expect(response.body).toMatchObject({ error: { code } });
-}
-const stored = () => database.collection('policies').findOne({ _id: idOf(policyId) });
+const stored = () => server.database.collection('policies').findOne({ _id: idOf(policyId) });
 const idOf = (id: string) => new Types.ObjectId(id);
 
 describe('sending', () => {
@@ -153,7 +138,7 @@ describe('sending', () => {
   });
 
   it('says who gave each value', async () => {
-    const { items } = readPolicySchema.parse((await visitor.get(path(''))).body);
+    const { items } = await visitor.policy(policyId);
     const read = items.medical_expenses.value;
     const value = { status: 'stated', value: 6_000_00 };
     await visitor.patch(path(''), { itemId: 'medical_expenses', read, value }).expect(200);
@@ -181,7 +166,7 @@ describe('sending', () => {
   });
 
   it('never says that the agent gave a value that the demo filled in', async () => {
-    const other = await Visitor.withDemo(app);
+    const other = await Visitor.withDemo(server.app);
     const { id } = readPolicySchema.parse((await other.post('policies/prepared', {})).body);
     policyId = id;
     visitor = other;
@@ -337,10 +322,10 @@ describe('the first day of the new policy', () => {
     expect(offer.snapshot.startsOn).toBe(day);
     expect(fingerprint({ ...offer.snapshot, startsOn: inDays(1) })).not.toBe(offer.fingerprint);
     await sign(token);
-    await database
+    await server.database
       .collection('policies')
       .updateOne({ _id: idOf(policyId) }, { $set: { expiresAt: new Date(Date.now() + 1e9) } });
-    await database
+    await server.database
       .collection('workspaces')
       .updateMany({}, { $set: { expiresAt: new Date(Date.now() + 1e9) } });
 
@@ -361,7 +346,7 @@ describe('the first day of the new policy', () => {
   it('leaves taking back as the way out', async () => {
     const token = await send();
     await sign(token);
-    await database
+    await server.database
       .collection('policies')
       .updateOne({ _id: idOf(policyId) }, { $set: { 'offer.snapshot.startsOn': inDays(-3) } });
     expect((await offerNow()).blocks).toContain('start_passed');
@@ -443,10 +428,10 @@ describe('the link', () => {
       createHash('sha256').update(token).digest('hex'), // what the database holds
     ];
     const replies = await Promise.all(wrong.map((each) => client(each)));
-    replies.push(await request(app.getHttpServer()).post('/api/v1/client-offer').send({}));
+    replies.push(await request(server.app.getHttpServer()).post('/api/v1/client-offer').send({}));
     const signing = signatureFor(await opened(token));
     replies.push(await client('x', '/signature', signing), await client('x', '/refusal', refusal));
-    await database
+    await server.database
       .collection('policies')
       .updateOne({ _id: idOf(policyId) }, { $set: { expiresAt: new Date(Date.now() - 1) } });
     replies.push(
@@ -466,7 +451,7 @@ describe('the link', () => {
     await send();
     const another = new Types.ObjectId();
     const { _id, ...copy } = (await stored()) ?? {};
-    const insert = database
+    const insert = server.database
       .collection('policies')
       .insertOne({ ...copy, _id: another, sha256: 'another' });
     await expect(insert).rejects.toThrow(/E11000.*offer\.tokenHash/);
@@ -475,7 +460,7 @@ describe('the link', () => {
   it('limits wrong tries, and still opens for the right client', async () => {
     const token = await send();
     await client('x').expect(404);
-    await database.collection('counters').updateMany({}, { $set: { count: 300 } });
+    await server.database.collection('counters').updateMany({}, { $set: { count: 300 } });
     refused(await client('x'), 'TOO_MANY_TRIES', 429);
     await opened(token);
     await opened(token); // the first time is another path in the code
@@ -485,7 +470,7 @@ describe('the link', () => {
     const token = await send();
     const cookies = [`__Host-session=${token}`, `session=${token}`];
     for (const page of ['', '/submission', '/quotes', '/reviews/northgale', '/offer']) {
-      const response = await request(app.getHttpServer())
+      const response = await request(server.app.getHttpServer())
         .get(`/api/v1/${path(page)}`)
         .set('Authorization', `Bearer ${token}`)
         .set('Cookie', cookies);
@@ -496,7 +481,7 @@ describe('the link', () => {
       ['post', '/binding'],
       ['delete', ''],
     ] as const) {
-      const anyone = request(app.getHttpServer());
+      const anyone = request(server.app.getHttpServer());
       const response = await anyone[method](`/api/v1/${path(`/offer${rest}`)}?revision=0`)
         .set('Authorization', `Bearer ${token}`)
         .set('Cookie', cookies)
@@ -529,7 +514,7 @@ describe('the link', () => {
 
   it('keeps the offer of another demo out of reach', async () => {
     await send();
-    const other = await Visitor.withDemo(app);
+    const other = await Visitor.withDemo(server.app);
     await other.get(path('/offer')).expect(404);
     await other.delete(path('/offer?revision=0')).expect(404);
     await other.post(path('/offer/binding?revision=0'), {}).expect(404);
@@ -562,7 +547,7 @@ describe('the link', () => {
       const token = await send();
       await sign(token);
       await client(token, '/signature', { name: 1 }).expect(400);
-      const policies = database.model('Policy');
+      const policies = server.database.model('Policy');
       const broken = vi.spyOn(policies, 'findOneAndUpdate').mockImplementation(() => {
         throw new Error('The database is broken');
       });
@@ -753,7 +738,7 @@ describe('an offer that another release stored in another format', () => {
     ['a newer one', { $set: { 'offer.format': 99, 'offer.snapshot': { pages: [] } } }],
   ];
   const change = async (update: object) => {
-    await database.collection('policies').updateOne({ _id: idOf(policyId) }, update);
+    await server.database.collection('policies').updateOne({ _id: idOf(policyId) }, update);
   };
 
   it.each(others)('cannot be read, signed or bound: %s', async (_, other) => {
@@ -849,7 +834,7 @@ describe('what the client reads', () => {
   });
 
   it('says what accepting means when nobody knows the value of today', async () => {
-    const { items } = readPolicySchema.parse((await visitor.get(path(''))).body);
+    const { items } = await visitor.policy(policyId);
     const read = items.business_income_waiting_period.value;
     const value = { status: 'unknown' };
     await visitor
@@ -876,7 +861,7 @@ describe('binding', () => {
     const seen = await revision();
     const bind = () => visitor.post(path(`/offer/binding?revision=${seen}`), {});
     // All of them read the signed offer before the first one binds it.
-    const cases = app.get(Cases);
+    const cases = server.app.get(Cases);
     const find = cases.find.bind(cases);
     const everyoneHasRead = Promise.withResolvers<undefined>();
     let reads = 0;
@@ -922,7 +907,7 @@ describe('binding', () => {
     const changed = carriers.map((each) =>
       each.id === 'northgale' ? { ...each, ...change } : each,
     );
-    const next = await startTestApi(mongod.uri, {}, [], changed);
+    const next = await startTestApi(server.mongod.uri, {}, [], changed);
     try {
       await run(next);
     } finally {
@@ -980,7 +965,7 @@ describe('binding', () => {
   it('does not blame the quote when the case itself cannot be read', async () => {
     const token = await send();
     await sign(token);
-    await database
+    await server.database
       .collection('policies')
       .updateOne({ _id: idOf(policyId) }, { $unset: { 'confirmed.water_backup': 1 } });
     const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
@@ -1009,7 +994,7 @@ describe('binding', () => {
   ])('stops when the database has another version of %s', async (_, $set) => {
     const token = await send();
     await sign(token);
-    await database.collection('policies').updateOne({ _id: idOf(policyId) }, { $set });
+    await server.database.collection('policies').updateOne({ _id: idOf(policyId) }, { $set });
     const response = await post('/binding');
     expect(response.status).toBe(409);
     expect(await offerNow()).toMatchObject({ bound: null });
@@ -1019,7 +1004,7 @@ describe('binding', () => {
 describe('the sentence that the client agrees to', () => {
   it('is worked out again when binding, even if the signature fits the stored one', async () => {
     await sign(await send());
-    const policies = database.collection<{ offer: { snapshot: Snapshot } }>('policies');
+    const policies = server.database.collection<{ offer: { snapshot: Snapshot } }>('policies');
     const { offer } = (await policies.findOne({ _id: idOf(policyId) })) ?? {};
     if (!offer) throw new Error('Expected an offer');
     const snapshot = { ...offer.snapshot, statement: 'I agree to anything.' };
@@ -1027,7 +1012,7 @@ describe('the sentence that the client agrees to', () => {
       'offer.snapshot': snapshot,
       'offer.signature.fingerprint': fingerprint(snapshot),
     };
-    await database.collection('policies').updateOne({ _id: idOf(policyId) }, { $set });
+    await server.database.collection('policies').updateOne({ _id: idOf(policyId) }, { $set });
     refused(await post('/binding'), 'QUOTE_CHANGED');
   });
 });

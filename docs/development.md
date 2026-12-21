@@ -63,5 +63,4 @@ packages/carriers   carrier definitions, the merged question form, quotes, the d
 packages/reading    PDF text, the model call, and the source check
 packages/samples    sample policies, answer keys, recorded readings, the accuracy test
 packages/evals      test cases and pass marks for choosing a model
-packages/ui         theme and shared components
 ```

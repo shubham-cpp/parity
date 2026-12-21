@@ -1,10 +1,10 @@
 import { pdfLimits } from '@parity/contracts/limits';
-import { Icon } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { addPolicy, getSamples, messageOf } from '../api';
+import { Icon } from '../Icon';
 import { Note } from '../Note';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';

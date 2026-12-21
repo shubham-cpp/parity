@@ -21,7 +21,7 @@ import PDFDocument from 'pdfkit';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Env } from '../src/env.js';
-import { startTestApi, Visitor } from './api.js';
+import { refused, startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
 
 const BAKERY = 'juniper-street-bakery';
@@ -459,8 +459,8 @@ describe('live and recorded results', () => {
     const warn = vi.spyOn(Logger.prototype, 'warn');
     const visitor = await Visitor.withDemo(await api({ ...key, ALLOW_ANY_PDF: true }));
     const { id } = await uploaded(visitor, 'Spoilage $5,000');
-    const response = await visitor.read(id).expect(503);
-    expect(response.body).toMatchObject({ error: { code: 'NO_READER' } });
+    const response = await visitor.read(id);
+    refused(response, 'NO_READER', 503);
     for (const said of [response.text, JSON.stringify(warn.mock.calls)]) {
       expect(said).not.toMatch(/Spoilage|secret detail|sk-or/);
     }
@@ -694,7 +694,7 @@ describe('a reading', () => {
     const visitor = await Visitor.withDemo(await api(key));
     const { id } = await visitor.openSample(BAKERY);
     const unknown = { status: 'unknown' };
-    const refused = async () => {
+    const allRefused = async () => {
       for (const send of [
         visitor.patch(`policies/${id}`, { itemId: 'contents', read: unknown, value: unknown }),
         visitor.get(`policies/${id}/submission`),
@@ -703,16 +703,15 @@ describe('a reading', () => {
         visitor.get(`policies/${id}/reviews/northgale`),
         visitor.put(`policies/${id}/reviews/northgale/endorsements/spoilage_50k`),
       ]) {
-        const response = await send.expect(409);
-        expect(response.body).toMatchObject({ error: { code: 'POLICY_NOT_READ' } });
+        refused(await send, 'POLICY_NOT_READ');
       }
     };
-    await refused();
+    await allRefused();
     const reading = visitor.read(id).then(({ body }) => body as unknown);
     await vi.waitFor(async () => {
       expect(await stateOf(visitor, id)).toBe('reading');
     });
-    await refused();
+    await allRefused();
     answer();
     const policy = readPolicySchema.parse(await reading);
     expect(itemIds.every((itemId) => policy.items[itemId].confirmed === null)).toBe(true);
@@ -788,8 +787,7 @@ describe('confirming', () => {
       expect(response.status).toBe(200);
       return readPolicySchema.parse(response.body);
     };
-    const stored = async () =>
-      readPolicySchema.parse((await visitor.get(`policies/${policy.id}`)).body).items;
+    const stored = async () => (await visitor.policy(policy.id)).items;
     return { visitor, policy, send, confirm, stored };
   }
   const openItems = (items: PolicyItems) =>
@@ -828,8 +826,7 @@ describe('confirming', () => {
       ['water_backup', policy.items.water_backup.claimed],
     ] as const) {
       const response = await send({ itemId, read, value: read });
-      expect(response.status).toBe(409);
-      expect(response.body).toMatchObject({ error: { code: 'OTHER_VALUE' } });
+      refused(response, 'OTHER_VALUE');
     }
     expect(openItems(await stored())).toEqual(itemIds);
     const { read: _, ...withoutRead } = confirmation(policy, 'contents');
@@ -864,9 +861,9 @@ describe('confirming', () => {
     const replies = await Promise.all(
       itemIds.map(async (itemId) => send(confirmation(policy, itemId))),
     );
-    const refused = replies.filter(({ status }) => status === 409);
-    expect(refused).toHaveLength(itemIds.length - 1);
-    expect(refused[0]?.body).toMatchObject({ error: { code: 'CASE_CHANGED' } });
+    const lost = replies.filter(({ status }) => status === 409);
+    expect(lost).toHaveLength(itemIds.length - 1);
+    expect(lost[0]?.body).toMatchObject({ error: { code: 'CASE_CHANGED' } });
     const saved = replies.findIndex(({ status }) => status === 200);
     expect(openItems(await stored())).toEqual(itemIds.filter((_, index) => index !== saved));
   });

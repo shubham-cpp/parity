@@ -93,7 +93,7 @@ for them. What says nothing against a value, such as a form number, a premium or
 its row and moves nothing: with it, nearly every value of an ordinary policy would need a closer look, and none
 would stand out. In the recorded samples, every value that was read wrong or that an endorsement changes is in "Look
 closer", and a test keeps it so. "Written the same way" holds the rest, where the stated value stands in the marked
-words as it is (`written-same.ts`). That is a help for looking and not a verdict. Such a value can still be last
+words as it is (`packages/reading/src/findings.ts`, sent with each item as `findings`). That is a help for looking and not a verdict. Such a value can still be last
 year's limit, so each one needs its own press as well, and the screen says that the group does not make it right.
 The groups depend only on what was read, so nothing moves from one to the other.
 

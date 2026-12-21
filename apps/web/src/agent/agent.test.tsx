@@ -1,14 +1,19 @@
-import type { ExtractedItem, Origin, PolicyItems, PolicyView, ReadPolicy } from '@parity/contracts';
+import type {
+  ExtractedItem,
+  Findings,
+  Origin,
+  PolicyItems,
+  PolicyView,
+  ReadPolicy,
+} from '@parity/contracts';
 import { catalogue, itemIds } from '@parity/coverage';
 import type { CoverageItem, ItemId, Value } from '@parity/coverage';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { findingsOf } from '@parity/reading/findings';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { routes } from '../routes';
+import { fetchMock, refusal, renderAt } from '../test-fetch';
 
-const fetchMock = vi.fn<typeof fetch>();
 const now = performance.now.bind(performance);
 let skipped = 0;
 /** An item takes no press in the moment after it appears. */
@@ -17,26 +22,11 @@ const aMomentLater = () => {
 };
 beforeEach(() => {
   vi.spyOn(performance, 'now').mockImplementation(() => now() + skipped);
-  vi.stubGlobal('fetch', fetchMock);
   Element.prototype.scrollIntoView = vi.fn(); // jsdom has no layout
 });
 afterEach(() => {
-  cleanup();
-  fetchMock.mockReset();
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-function renderAt(path: string) {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
-    </QueryClientProvider>,
-  );
-}
-
-const refusal = (status: number, code: string, message: string) =>
-  Response.json({ error: { code, message, requestId: 'r1' } }, { status });
 
 const pages = [
   'Section I. Property\nSpoilage $50,000 NM 10\nSpoiled stock needs a log.\nWater backup $25,000',
@@ -56,6 +46,8 @@ function statedValue(itemId: ItemId): Value {
 }
 
 const plain = { failure: null, claimed: null, extra: [], named: true, mentions: [] };
+/** Until `withFindings` looks at the item. */
+const unseen: Findings = { reasons: [], turnedBy: null };
 
 /** Every item has a value, apart from water backup: for that, the limit of spoilage was offered. */
 function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Origin): ReadPolicy {
@@ -86,10 +78,11 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
         confirmed: confirmed[itemId]
           ? { value: confirmed[itemId], how: 'corrected', at: '2026-12-19T12:00:00.000Z' }
           : null,
+        findings: unseen,
       },
     ]),
   ) as PolicyItems;
-  return {
+  return withFindings({
     state: 'read',
     id: 'p1',
     title: 'Juniper Street Bakery',
@@ -102,11 +95,21 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
     confirmedPolicy: itemIds.every((itemId) => confirmed[itemId])
       ? (confirmed as ReadPolicy['confirmedPolicy'])
       : null,
-  };
+    // No answers yet.
+    needsAnswers: true,
+  });
+}
+
+/** As the API sends it, with what speaks against each value. A test may have changed the items. */
+function withFindings(view: ReadPolicy): ReadPolicy {
+  for (const itemId of itemIds) {
+    view.items[itemId].findings = findingsOf(itemId, view.items[itemId], view.pages);
+  }
+  return view;
 }
 
 async function openPolicy(view = policyView()) {
-  fetchMock.mockResolvedValueOnce(Response.json(view));
+  fetchMock.mockResolvedValueOnce(Response.json(withFindings(view)));
   renderAt('/policies/p1');
   await screen.findByRole('heading', { level: 1, name: 'Check each value' });
   expect(screen.getByText('Juniper Street Bakery')).toBeTruthy();
@@ -726,7 +729,7 @@ describe('two groups', () => {
     const value = { status: 'stated', value: 50_000_00 } as const;
     Object.assign(view.items.general_aggregate, { value });
     Object.assign(view.items.contents, { value });
-    return view;
+    return withFindings(view);
   };
 
   it('goes through what needs a closer look first, and moves nothing that is confirmed', async () => {

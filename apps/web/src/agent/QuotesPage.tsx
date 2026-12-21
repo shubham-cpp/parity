@@ -1,13 +1,13 @@
 import type { Counts, QuotesView, QuoteSummary } from '@parity/contracts';
 import { itemIds, labelOf } from '@parity/coverage';
 import type { Finding } from '@parity/coverage';
-import { StatusLabel } from '@parity/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 
 import { getQuotes, sessionEnded } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
+import { StatusLabel } from '../StatusLabel';
 import { AgentStrip } from './AgentStrip';
 import { LoadProblem } from './LoadProblem';
 import { LockedNote } from './Locked';
@@ -41,22 +41,21 @@ export function QuotesPage() {
   return <LoadProblem what="list of quotes" policyId={id} query={quotes} />;
 }
 
-function titleOf(quoted: number, isWaiting: boolean) {
+function titleOf(quoted: number, needsAnswers: boolean) {
   if (quoted > 0) return `${plural(quoted, 'quote')} beside today’s policy`;
-  return isWaiting ? 'No quotes yet: some answers are missing' : 'No carrier gives a quote';
+  return needsAnswers ? 'No quotes yet: some answers are missing' : 'No carrier gives a quote';
 }
 
 function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
-  const { policyId, title, sent, prepared, currentPremiumCents, quotes } = view;
+  const { policyId, title, sent, prepared, currentPremiumCents, quotes, needsAnswers } = view;
   const quoted = quotes.filter(({ result }) => result.status === 'quoted').length;
-  const isWaiting = quotes.some(({ result }) => result.status === 'incomplete');
   return (
     <>
       <title>{`Quotes for ${title} | Parity`}</title>
-      <Steps policyId={policyId} current="quotes" sent={sent} isWaiting={isWaiting} />
+      <Steps policyId={policyId} current="quotes" sent={sent} needsAnswers={needsAnswers} />
       <header className="page-head">
         <p className="case-name">{title}</p>
-        <PageTitle className="page-title">{titleOf(quoted, isWaiting)}</PageTitle>
+        <PageTitle className="page-title">{titleOf(quoted, needsAnswers)}</PageTitle>
         <p className="lede">
           {currentPremiumCents === null ? (
             <>

@@ -10,45 +10,15 @@ import {
 import type { Carrier } from '@parity/carriers';
 import type { QuotesView, ReviewItem, ReviewView, SubmissionView } from '@parity/contracts';
 import type { Finding, ItemId, Value } from '@parity/coverage';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Matcher } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { routes } from '../routes';
+import { fetchMock, refusal, renderAt, stubLayout } from '../test-fetch';
 
-const fetchMock = vi.fn<typeof fetch>();
-beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
-  // jsdom has no layout.
-  Element.prototype.scrollIntoView = vi.fn();
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe = () => undefined;
-      unobserve = () => undefined;
-      disconnect = () => undefined;
-    },
-  );
-});
-afterEach(() => {
-  cleanup();
-  fetchMock.mockReset();
-  vi.unstubAllGlobals();
-});
+beforeEach(stubLayout);
 
-function open(path: string, client = new QueryClient()) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return router;
-}
-const refusal = (status: number, code: string, message: string) =>
-  Response.json({ error: { code, message, requestId: 'r1' } }, { status });
 const changedElsewhere = () => refusal(409, 'CASE_CHANGED', 'Nothing was saved.');
 const pause = (ms: number) =>
   act(
@@ -65,6 +35,7 @@ const ref = {
   sent: null,
   prepared: { values: false, answers: false },
   revision: 18,
+  needsAnswers: false,
 };
 
 it.each([
@@ -73,7 +44,7 @@ it.each([
   [{ values: false, answers: true }, /filled in the answers about the business, so/, 0],
 ])('says what the demo filled in: %o', async (prepared, text, links) => {
   formServer(carriers, { prepared });
-  open('/policies/p1/questions');
+  renderAt('/policies/p1/questions');
   await screen.findByText(text);
   expect(screen.queryAllByRole('link', { name: 'See the values' })).toHaveLength(links);
   expect(screen.queryByRole('link', { name: 'See the answers' })).toBeNull();
@@ -173,6 +144,8 @@ const contents = finding('contents', 'same', money(180_000), money(180_000));
 const none = { lost: 0, reduced: 0, unclear: 0, improved: 0, gained: 0 };
 const quotesView: QuotesView = {
   ...ref,
+  // Birch still needs an answer.
+  needsAnswers: true,
   currentPremiumCents: 3_476_00,
   quotes: [
     {
@@ -245,7 +218,7 @@ describe('the form', () => {
       ],
     };
     const { saved } = formServer([...carriers, fourth]);
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     await screen.findByRole('heading', { level: 1, name: 'One form for 4 carriers' });
     expect(button(/^Fourth Needs \d+ more$/)).toBeTruthy();
     fireEvent.click(chapter('Property'));
@@ -262,7 +235,7 @@ describe('the form', () => {
 
   it('knows every type of question that a carrier can ask', async () => {
     formServer(carriers);
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     await screen.findByRole('heading', { level: 1 });
     const types = new Set(carriers.flatMap(questionsOf).map(({ ask }) => ask.type));
     expect([...types].toSorted()).toEqual(['choice', 'count', 'money', 'yes_no']);
@@ -271,7 +244,7 @@ describe('the form', () => {
 
   it('brings and removes a follow-up, says so, and keeps the focus and the typed text', async () => {
     formServer(carriers);
-    open('/policies/p1/questions#deep_frying');
+    renderAt('/policies/p1/questions#deep_frying');
     const count = await screen.findByRole('textbox', { name: inventory });
     answerYes(deepFrying);
     // The agent has gone on typing before the reply arrives.
@@ -293,7 +266,7 @@ describe('the form', () => {
 
   it('never has two requests under way, and drops the reply to an older answer', async () => {
     const { saved, save } = formServer(carriers);
-    open('/policies/p1/questions#deep_frying');
+    renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     const finishFirst = heldBack(save);
     const calls = () => fetchMock.mock.calls.length;
@@ -339,7 +312,7 @@ describe('the form', () => {
   it('keeps the saved answer while the text is not one, and says so', async () => {
     const { saved, store } = formServer(carriers);
     store({ answers: { employees: 8 } });
-    open('/policies/p1/questions#employees');
+    renderAt('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     // "12" is still waiting to be saved when the text becomes wrong.
     fireEvent.change(count, { target: { value: '12' } });
@@ -363,7 +336,7 @@ describe('the form', () => {
 
   it('stays on the page until an answer is right, or the agent gives it up', async () => {
     formServer(carriers);
-    const router = open('/policies/p1/questions#employees');
+    const router = renderAt('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     fireEvent.change(count, { target: { value: '35k' } });
     await act(() => router.navigate('/policies/p1'));
@@ -381,7 +354,7 @@ describe('the form', () => {
 
   it('stays on the page after a failed save, and leaves once it is saved', async () => {
     const { saved } = formServer(carriers);
-    const router = open('/policies/p1/questions#deep_frying');
+    const router = renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockResolvedValueOnce(refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
     answerYes(deepFrying, 'No');
@@ -401,7 +374,7 @@ describe('the form', () => {
 
   it('sends nothing more when the agent leaves without saving', async () => {
     const { saved } = formServer(carriers);
-    const router = open('/policies/p1/questions#deep_frying');
+    const router = renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockResolvedValueOnce(refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
     answerYes(deepFrying, 'No');
@@ -413,7 +386,7 @@ describe('the form', () => {
 
   it('names the revision of the reply before it, so one person never competes with themselves', async () => {
     const { saved } = formServer(carriers);
-    open('/policies/p1/questions#deep_frying');
+    renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     for (const answer of ['Yes', 'No', 'Yes']) {
       answerYes(deepFrying, answer);
@@ -429,7 +402,7 @@ describe('the form', () => {
   it('never saves over an answer from another window without asking', async () => {
     const { saved, store } = formServer(carriers);
     store({ answers: { employees: 8 } });
-    open('/policies/p1/questions#employees');
+    renderAt('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     store({ answers: { employees: 80, deep_frying: false } });
     fireEvent.change(count, { target: { value: '12' } });
@@ -458,7 +431,7 @@ describe('the form', () => {
 
   it('drops what was entered when the agent prefers the newer answers', async () => {
     const { saved, store } = formServer(carriers);
-    open('/policies/p1/questions#employees');
+    renderAt('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     store({ answers: { employees: 80 } });
     fireEvent.change(count, { target: { value: '12' } });
@@ -471,7 +444,7 @@ describe('the form', () => {
 
   it('loads the true state after a lost reply, and sees that it was saved', async () => {
     const { saved, save } = formServer(carriers);
-    open('/policies/p1/questions#deep_frying');
+    renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockImplementationOnce((url, init) => {
       save(url, init); // the request arrived, and the reply did not
@@ -487,7 +460,7 @@ describe('the form', () => {
 
   it('lets a save that was lost and arrives late lose', async () => {
     const { saved, save } = formServer(carriers);
-    open('/policies/p1/questions#employees');
+    renderAt('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     let late: Parameters<typeof fetch> | undefined;
     fetchMock.mockImplementationOnce((...request) => {
@@ -504,7 +477,7 @@ describe('the form', () => {
 
   it('keeps the newest entry when an older one could not be saved', async () => {
     const { saved } = formServer(carriers);
-    open('/policies/p1/questions#deep_frying');
+    renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     const fail = heldBack(() => refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
     answerYes(deepFrying);
@@ -521,7 +494,7 @@ describe('the form', () => {
 
   it('saves the last words when the page is closed, also behind a request under way', async () => {
     const { save } = formServer(carriers);
-    open('/policies/p1/questions#employees');
+    renderAt('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     fireEvent.change(count, { target: { value: '8' } });
     const finish = heldBack(save);
@@ -541,7 +514,7 @@ describe('the form', () => {
 
   it('shows that an answer from before counts again when its question comes back', async () => {
     formServer(carriers);
-    open('/policies/p1/questions#deep_frying');
+    renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     answerYes(deepFrying);
     await screen.findByRole('radiogroup', { name: suppression });
@@ -560,7 +533,7 @@ describe('the form', () => {
 
   it('keeps what could not be saved, and sends it again', async () => {
     const { saved } = formServer(carriers);
-    open('/policies/p1/questions#deep_frying');
+    renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockResolvedValueOnce(refusal(503, 'UNAVAILABLE', 'Parity is busy.'));
     answerYes(deepFrying, 'No');
@@ -576,7 +549,7 @@ describe('the form', () => {
 
   it('saves the last words before it shows the quotes', async () => {
     const { saved, save } = formServer(carriers);
-    const router = open('/policies/p1/questions#current_premium');
+    const router = renderAt('/policies/p1/questions#current_premium');
     const pays = await screen.findByRole('textbox', {
       name: 'What does the client pay now for a year?',
     });
@@ -599,7 +572,7 @@ describe('the form', () => {
 
   it('points at the first missing answer, and still lets the agent go on', async () => {
     formServer(carriers);
-    const router = open('/policies/p1/questions');
+    const router = renderAt('/policies/p1/questions');
     await screen.findByRole('heading', { level: 1 });
     fireEvent.click(button('See the quotes'));
     await screen.findByText(/questions without an answer/);
@@ -619,7 +592,7 @@ describe('the form', () => {
       currentPremiumCents: 3_476_00,
     };
     const { saved } = formServer(carriers, { example }, {});
-    open('/policies/p1/questions#employees');
+    renderAt('/policies/p1/questions#employees');
     const count = await screen.findByRole('textbox', { name: employees });
     expect((count as HTMLInputElement).value).toBe('');
     expect(screen.getByText('Example data.')).toBeTruthy();
@@ -634,7 +607,7 @@ describe('the form', () => {
   it('asks before example answers replace what was typed', async () => {
     const example = { answers: { employees: 8 }, currentPremiumCents: 3_476_00 };
     formServer(carriers, { example });
-    open('/policies/p1/questions#employees');
+    renderAt('/policies/p1/questions#employees');
     const count = await screen.findByRole<HTMLInputElement>('textbox', { name: employees });
     fireEvent.change(count, { target: { value: '80' } });
     fireEvent.click(button('Use example answers'));
@@ -664,7 +637,7 @@ describe('the form', () => {
         },
       ],
     });
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     const field = await screen.findByRole('textbox', { name: 'Value?' });
     expect((field as HTMLInputElement).value).toBe('');
     expect(screen.getByText('$50,000')).toBeTruthy();
@@ -682,7 +655,7 @@ describe('the form', () => {
         : question,
     );
     const { saved } = formServer(carriers, { questions });
-    open('/policies/p1/questions#contents_value');
+    renderAt('/policies/p1/questions#contents_value');
     const field = await screen.findByRole<HTMLInputElement>('textbox', {
       name: shared.contents_value.text,
     });
@@ -698,7 +671,7 @@ describe('the form', () => {
 
   it('says where a follow-up is when it belongs to another chapter', async () => {
     formServer(carriers, {}, { rents_premises: true });
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     answerAfter(await screen.findByRole('radiogroup', { name: 'What kind of business is it?' }));
     await screen.findByText(`1 new question in “Food and kitchen”: ${deepFrying}`);
     const food = chapter('Food and kitchen');
@@ -719,7 +692,7 @@ describe('the form', () => {
 
   it('opens a chapter at its top from the end of the one before', async () => {
     formServer(carriers);
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     fireEvent.click(await screen.findByRole('button', { name: 'Next: Property' }));
     const heading = screen.getByRole('heading', { level: 2, name: 'Property' });
     expect(document.activeElement).toBe(heading);
@@ -730,7 +703,7 @@ describe('the form', () => {
 
   it('shows what a carrier still needs, marks it, and goes there', async () => {
     formServer(carriers);
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     const card = await screen.findByRole('button', { name: /^Ferrowick Needs \d+ more$/ });
     fireEvent.click(card);
     expect(card.getAttribute('aria-expanded')).toBe('true');
@@ -752,7 +725,7 @@ describe('the form', () => {
 
   it('ignores the rest of a double click after the form turned', async () => {
     formServer(carriers);
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     const press = (name: string, detail: number) =>
       fireEvent.click(screen.getByRole('button', { name }), { detail });
     await screen.findByRole('heading', { level: 1 });
@@ -779,7 +752,7 @@ describe('the form', () => {
 
   it('keeps a pressed list while the mouse passes other carriers', async () => {
     formServer(carriers);
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} `) });
     const passOver = async (name: string, pointerType = 'mouse') => {
       const item = card(name).closest('li') as HTMLElement;
@@ -803,7 +776,7 @@ describe('the form', () => {
 
   it('follows a link to another question each time, also when only the hash changes', async () => {
     formServer(carriers);
-    const router = open('/policies/p1/questions');
+    const router = renderAt('/policies/p1/questions');
     await screen.findByRole('heading', { level: 1 });
     for (const [id, text] of [
       ['employees', employees],
@@ -821,7 +794,7 @@ describe('the form', () => {
     const only = view().questions.find(({ neededBy }) => neededBy.length === 1);
     const { [only?.id ?? '']: _, ...rest } = answers;
     formServer(carriers, {}, rest);
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     await screen.findByRole('heading', { level: 1 });
     fireEvent.click(button('See the quotes'));
     const message = (await screen.findByText(/^1 question without an answer/)).closest('p');
@@ -836,7 +809,7 @@ describe('the form', () => {
     const answers = juniperStreetBakery.answers as SubmissionView['answers'];
     const example = { answers, currentPremiumCents: 3_476_00 };
     formServer(carriers, { example }, {});
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     fireEvent.click(await screen.findByRole('button', { name: 'Use example answers' }));
     await screen.findAllByRole('button', { name: /✓ All answered$/ });
     await screen.findByText('Saved');
@@ -854,7 +827,7 @@ describe('the form', () => {
         : question,
     );
     formServer(carriers, { questions });
-    open('/policies/p1/questions#contents_value');
+    renderAt('/policies/p1/questions#contents_value');
     const field = await screen.findByRole<HTMLInputElement>('textbox', {
       name: shared.contents_value.text,
     });
@@ -865,14 +838,14 @@ describe('the form', () => {
 
   it('says that everything is answered, and not that the carrier will quote', async () => {
     formServer(carriers, {}, juniperStreetBakery.answers as SubmissionView['answers']);
-    open('/policies/p1/questions');
+    renderAt('/policies/p1/questions');
     expect(await screen.findAllByRole('button', { name: /✓ All answered$/ })).toHaveLength(3);
     expect(chapter('What the client has now').textContent).toContain('Optional');
   });
 
   it('shows the page for an ended demo when an answer comes too late', async () => {
     formServer(carriers);
-    open('/policies/p1/questions#deep_frying');
+    renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: deepFrying });
     fetchMock.mockImplementation(() =>
       Promise.resolve(refusal(401, 'SESSION_ENDED', 'This demo has ended.')),
@@ -889,7 +862,7 @@ it.each([
 ])('explains a %i instead of an empty page', async (status, code, title) => {
   for (const path of ['questions', 'quotes', 'quotes/northgale']) {
     fetchMock.mockImplementation(() => Promise.resolve(refusal(status, code, 'No.')));
-    open(`/policies/p1/${path}`);
+    renderAt(`/policies/p1/${path}`);
     await screen.findByRole('heading', { name: title });
     cleanup();
   }
@@ -898,7 +871,7 @@ it.each([
 describe('the quotes', () => {
   it('show each carrier by itself, with a reason where there is no price', async () => {
     fetchMock.mockResolvedValue(Response.json(quotesView));
-    open('/policies/p1/quotes');
+    renderAt('/policies/p1/quotes');
     await screen.findByRole('heading', { level: 1, name: '1 quote beside today’s policy' });
     const cards = screen.getAllByRole('listitem').filter((item) => item.className === 'quote');
     const [alder, birch, cedar, dogwood] = cards.map((card) => card.textContent);
@@ -928,8 +901,10 @@ describe('the quotes without a price', () => {
     ['declined', 'No carrier gives a quote'],
   ])('say what stands in the way: %s', async (status, title) => {
     const quotes = quotesView.quotes.filter(({ result }) => result.status === status);
-    fetchMock.mockResolvedValue(Response.json({ ...quotesView, quotes }));
-    open('/policies/p1/quotes');
+    fetchMock.mockResolvedValue(
+      Response.json({ ...quotesView, quotes, needsAnswers: status === 'incomplete' }),
+    );
+    renderAt('/policies/p1/quotes');
     await screen.findByRole('heading', { level: 1, name: title });
   });
 });
@@ -999,7 +974,7 @@ describe('a review', () => {
 
   async function openReview(view = start) {
     fetchMock.mockResolvedValueOnce(Response.json(view));
-    open('/policies/p1/quotes/d');
+    renderAt('/policies/p1/quotes/d');
     await screen.findByRole('heading', { level: 1, name: 'Dogwood’s quote' });
   }
   /** Everything but reading, which the steps in the bar do as well. */
@@ -1159,7 +1134,7 @@ describe('a review', () => {
       pages: ['The old copy'],
     });
     fetchMock.mockResolvedValueOnce(Response.json(start));
-    const router = open('/policies/p1/quotes/d', client);
+    const router = renderAt('/policies/p1/quotes/d', client);
     await screen.findByRole('heading', { level: 1, name: 'Dogwood’s quote' });
     fetchMock.mockResolvedValueOnce(Response.json({ ...start, revision: 19 }));
     fireEvent.click(button('Add: Spoilage increased to $50,000'));
@@ -1214,7 +1189,7 @@ describe('a review', () => {
 
   it('waits for an answer that is still being saved', async () => {
     const { save } = formServer(carriers);
-    const router = open('/policies/p1/questions#deep_frying');
+    const router = renderAt('/policies/p1/questions#deep_frying');
     await screen.findByRole('radiogroup', { name: 'Is food deep-fried on site?' });
     const finish = heldBack(save);
     answerYes('Is food deep-fried on site?');

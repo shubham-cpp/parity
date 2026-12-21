@@ -1,40 +1,15 @@
 import type { QuotesView } from '@parity/contracts';
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { focusManager, QueryClient } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 
-import { routes } from './routes';
+import { fetchMock, refusal, renderAt } from './test-fetch';
 import { offerView } from './test-offer';
-
-const fetchMock = vi.fn<typeof fetch>();
-
-beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
-});
-
-afterEach(() => {
-  cleanup();
-  fetchMock.mockReset();
-  vi.unstubAllGlobals();
-});
-
-function renderAt(path: string, queryClient = new QueryClient()) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return router;
-}
 
 const healthy = () => Response.json({ status: 'ok', database: 'up' });
 const unavailable = () =>
   Response.json({ status: 'unavailable', database: 'down' }, { status: 503 });
 
-const refusal = (status: number, code: string, message: string) =>
-  Response.json({ error: { code, message, requestId: 'r' } }, { status });
 const expiresAt = '2026-12-20T12:00:00.000Z';
 /** Answers each request by its method and path. Everything else finds no demo and good health. */
 function server(answers: Record<string, () => Response>) {
@@ -133,6 +108,7 @@ describe('start page', () => {
       sent: null,
       prepared: { values: true, answers: true },
       currentPremiumCents: 347_600,
+      needsAnswers: false,
       quotes: [],
     };
     const changes = server({
@@ -248,6 +224,7 @@ describe('a fresh demo', () => {
         expiresAt,
         sent: { carrierId: 'northgale', state },
         prepared: { values: false, answers: false },
+        needsAnswers: false,
         currentPremiumCents: null,
         quotes: [],
       };

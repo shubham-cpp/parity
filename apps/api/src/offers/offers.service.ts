@@ -8,7 +8,7 @@ import type { Offer, OfferView, SendRequest, SentView } from '@parity/contracts'
 import { canBind } from '@parity/coverage';
 import type { Model } from 'mongoose';
 
-import { caseChanged, Cases, locked, ownedBy, refOf } from '../cases/cases.js';
+import { caseChanged, Cases, locked, ownedBy } from '../cases/cases.js';
 import { carrierIn, CARRIERS } from '../comparison/carriers.js';
 import { isOutdated, OFFER_FORMAT } from '../database/models.js';
 import type { Refusal, StoredOffer, StoredPolicy, Workspace } from '../database/models.js';
@@ -193,7 +193,7 @@ export class OffersService {
   private viewOf(policy: StoredPolicy): OfferView {
     const { offer } = policy;
     return {
-      ...refOf(policy),
+      ...this.cases.refOf(policy),
       offer:
         offer && !isOutdated(offer)
           ? {

@@ -4,7 +4,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ConfirmRequest, PolicyItems, PolicyView } from '@parity/contracts';
 import { itemIds } from '@parity/coverage';
-import { assertPdfFile, PdfError } from '@parity/reading';
+import { assertPdfFile, findingsOf, PdfError } from '@parity/reading';
 import type { PdfProblem } from '@parity/reading';
 import { bakerySample, samples, sha256 } from '@parity/samples';
 import type { Sample } from '@parity/samples';
@@ -83,7 +83,7 @@ export class PoliciesService {
     }
     const isDone = (now: StoredPolicy) =>
       now.offer || (confirmedPolicy(now) && !this.submissions.prepare(now));
-    if (isDone(policy)) return viewOf(policy);
+    if (isDone(policy)) return viewOf(policy, this.cases);
     try {
       const changed = await this.cases.change(workspace, id, policy.revision, (now) => {
         if (!now.extracted) throw notRead();
@@ -97,11 +97,11 @@ export class PoliciesService {
           ...this.submissions.prepare(now),
         };
       });
-      return viewOf(changed);
+      return viewOf(changed, this.cases);
     } catch (error) {
       // Another request of this visitor did the same at the same moment.
       const now = await this.cases.find(workspace, id);
-      if (isDone(now)) return viewOf(now);
+      if (isDone(now)) return viewOf(now, this.cases);
       throw error;
     }
   }
@@ -112,7 +112,7 @@ export class PoliciesService {
     try {
       assertPdfFile(pdf);
       const known = await this.findByHash(workspace, hash);
-      if (known) return viewOf(known);
+      if (known) return viewOf(known, this.cases);
       // Before the file is opened: the public demo never parses a PDF it does not know.
       if (!sample && !this.env.ALLOW_ANY_PDF) {
         throw new ApiException(
@@ -128,7 +128,7 @@ export class PoliciesService {
       if (isDuplicateKey(error)) {
         // Another request of this visitor stored the same PDF first.
         const known = await this.findByHash(workspace, hash);
-        if (known) return viewOf(known);
+        if (known) return viewOf(known, this.cases);
       }
       if (!(error instanceof PdfError)) throw error;
       const { problem } = error;
@@ -204,7 +204,7 @@ export class PoliciesService {
       revision: 0,
       expiresAt: workspace.expiresAt,
     });
-    return viewOf(stored.toObject());
+    return viewOf(stored.toObject(), this.cases);
   }
 
   private findByHash(workspace: Workspace, hash: string) {
@@ -212,7 +212,7 @@ export class PoliciesService {
   }
 
   async get(workspace: Workspace, id: string): Promise<PolicyView> {
-    return viewOf(await this.cases.find(workspace, id));
+    return viewOf(await this.cases.find(workspace, id), this.cases);
   }
 
   /**
@@ -269,11 +269,11 @@ export class PoliciesService {
         confirmed: { ...confirmed, [itemId]: { value, how, at: new Date().toISOString() } },
       };
     });
-    return viewOf(policy);
+    return viewOf(policy, this.cases);
   }
 }
 
-function viewOf(policy: StoredPolicy): PolicyView {
+function viewOf(policy: StoredPolicy, cases: Cases): PolicyView {
   const { _id, title, expiresAt, origin, pages, extracted, confirmed, readingUntil } = policy;
   const { revision } = policy;
   const opened = {
@@ -292,7 +292,11 @@ function viewOf(policy: StoredPolicy): PolicyView {
   const items = Object.fromEntries(
     itemIds.map((itemId) => [
       itemId,
-      { ...extracted[itemId], confirmed: confirmed[itemId] ?? null },
+      {
+        ...extracted[itemId],
+        confirmed: confirmed[itemId] ?? null,
+        findings: findingsOf(itemId, extracted[itemId], pages),
+      },
     ]),
   ) as PolicyItems;
   return {
@@ -301,5 +305,6 @@ function viewOf(policy: StoredPolicy): PolicyView {
     origin,
     items,
     confirmedPolicy: confirmedPolicy(policy),
+    needsAnswers: cases.needsAnswers(policy),
   };
 }

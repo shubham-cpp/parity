@@ -15,7 +15,10 @@ export const policyRefSchema = z.strictObject({
   currentPremiumCents: yearlyPriceSchema.nullable(),
   /** What the prepared example still has from the demo itself, and not from the agent. */
   prepared: z.strictObject({ values: z.boolean(), answers: z.boolean() }),
+  /** Whether a carrier still needs an answer. True until the policy is confirmed. */
+  needsAnswers: z.boolean(),
 });
+export type PolicyRef = z.infer<typeof policyRefSchema>;
 
 export const carrierNameSchema = z.strictObject({ id: z.string(), name: z.string() });
 export type CarrierName = z.infer<typeof carrierNameSchema>;

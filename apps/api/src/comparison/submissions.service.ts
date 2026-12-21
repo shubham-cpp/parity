@@ -6,7 +6,7 @@ import type { SaveSubmission, SubmissionView } from '@parity/contracts';
 import type { Policy } from '@parity/coverage';
 import { bakerySample } from '@parity/samples';
 
-import { Cases, refOf } from '../cases/cases.js';
+import { Cases } from '../cases/cases.js';
 import type { StoredPolicy, Workspace } from '../database/models.js';
 import { InvalidRequestException } from '../http/zod.pipe.js';
 import { CARRIERS } from './carriers.js';
@@ -73,7 +73,7 @@ export class SubmissionsService {
   private viewOf(policy: StoredPolicy): SubmissionView {
     const { form, current } = this.cases.clientOf(policy);
     return {
-      ...refOf(policy),
+      ...this.cases.refOf(policy),
       carriers: this.carriers.map(({ id, name }) => ({ id, name })),
       chapters: chapters.filter(({ id }) =>
         form.questions.some(({ question }) => question.chapter === id),

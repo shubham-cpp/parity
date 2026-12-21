@@ -1,12 +1,9 @@
-import type { PolicyItems } from '@parity/contracts';
 import { itemIds, isSameValue } from '@parity/coverage';
 import type { ItemId } from '@parity/coverage';
-// @vitest-environment node
-import { extractFrom, readPdfPages } from '@parity/reading';
-import { samples } from '@parity/samples';
+import { extractFrom, findingsOf, readPdfPages } from '@parity/reading';
 import { expect, it } from 'vitest';
 
-import { groupsOf } from './written-same';
+import { samples } from './index.js';
 
 /** What needs a closer look, as it was recorded. The rest is written the same way. */
 const closerIn: Record<string, ItemId[]> = {
@@ -104,7 +101,9 @@ it.for(samples.map((sample) => [sample.id, sample] as const))('%s', async ([id, 
   const pages = await readPdfPages(sample.pdf);
   const items = extractFrom(sample.recording.output, pages);
   if (!items) throw new Error('The recording is not valid');
-  const { closer } = groupsOf({ pages, items: items as PolicyItems });
+  const closer = itemIds.filter(
+    (itemId) => findingsOf(itemId, items[itemId], pages).reasons.length > 0,
+  );
   for (const itemId of itemIds) {
     if (!isSameValue(items[itemId].value, sample.answers[itemId])) expect(closer).toContain(itemId);
   }

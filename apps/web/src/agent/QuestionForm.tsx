@@ -312,7 +312,7 @@ export function QuestionForm({
         policyId={policyId}
         current="questions"
         sent={view.sent}
-        isWaiting={missing.length > 0}
+        needsAnswers={missing.length > 0}
       />
       <header className="page-head">
         <p className="case-name">{view.title}</p>

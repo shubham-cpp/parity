@@ -1,7 +1,7 @@
-import { StatusLabel } from '@parity/ui';
 import { useQuery } from '@tanstack/react-query';
 
 import { getHealth } from './api';
+import { StatusLabel } from './StatusLabel';
 import { useOneAtATime } from './useOneAtATime';
 
 /** Says before a visitor starts whether the demo can run. Asking also wakes a sleeping server. */

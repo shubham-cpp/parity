@@ -1,50 +1,33 @@
-import { getConnectionToken } from '@nestjs/mongoose';
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { carriers, juniperStreetBakery } from '@parity/carriers';
 import type { Carrier } from '@parity/carriers';
-import {
-  quotesViewSchema,
-  readPolicySchema,
-  reviewViewSchema,
-  submissionViewSchema,
-} from '@parity/contracts';
+import { quotesViewSchema, reviewViewSchema, submissionViewSchema } from '@parity/contracts';
 import type { QuotesView, SaveSubmission } from '@parity/contracts';
 import { itemIds } from '@parity/coverage';
 import type { ItemId, Policy } from '@parity/coverage';
 import { samples } from '@parity/samples';
-import type { Connection } from 'mongoose';
-import type { Test } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { printedPremium } from '../src/comparison/submissions.service.js';
 import type { Env } from '../src/env.js';
-import { startTestApi, Visitor } from './api.js';
-import { TestMongod } from './mongod.js';
+import { refused, startTestApi, startTestServer, Visitor } from './api.js';
+import type { TestServer } from './api.js';
 
 const BAKERY = 'juniper-street-bakery';
 const { answers, currentPremiumCents } = juniperStreetBakery;
 const bakeryAnswers = { answers, currentPremiumCents } as SaveSubmission;
 
-let mongod: TestMongod;
-let app: NestExpressApplication;
-let database: Connection;
+let server: TestServer;
 let visitor: Visitor;
 let policyId: string;
 
 const limits: Partial<Env> = { WORKSPACES_PER_HOUR: 1000 };
 
 beforeAll(async () => {
-  mongod = await TestMongod.create();
-  await mongod.start();
-  app = await startTestApi(mongod.uri, limits);
-  database = app.get<Connection>(getConnectionToken());
+  server = await startTestServer(limits);
 });
-afterAll(async () => {
-  await app.close();
-  await mongod.destroy();
-});
+afterAll(() => server.stop());
 beforeEach(async () => {
-  visitor = await Visitor.withDemo(app);
+  visitor = await Visitor.withDemo(server.app);
   policyId = await visitor.confirmSample(BAKERY);
 });
 
@@ -81,16 +64,12 @@ const accept = async (carrierId: string, ...items: ItemId[]) => {
 };
 /** Changes a confirmed value of the current policy. */
 const correct = async (itemId: ItemId, value: Policy[ItemId], by = visitor) => {
-  const { items } = readPolicySchema.parse((await by.get(`policies/${policyId}`)).body);
+  const { items } = await by.policy(policyId);
   const change = { itemId, read: items[itemId].value, value };
   await by.patch(`policies/${policyId}`, change).expect(200);
 };
-const stored = () => database.collection('policies').findOne({ title: 'Juniper Street Bakery' });
-async function conflict(send: Test, code: string) {
-  const response = await send;
-  expect(response.status).toBe(409);
-  expect(response.body).toMatchObject({ error: { code } });
-}
+const stored = () =>
+  server.database.collection('policies').findOne({ title: 'Juniper Street Bakery' });
 const money = (dollars: number) => ({ status: 'stated', value: dollars * 100 }) as const;
 
 describe('the premium printed on a policy', () => {
@@ -225,15 +204,35 @@ it('compares nothing until every value of the policy is confirmed', async () => 
     visitor.get(`policies/${id}/reviews/northgale`),
     visitor.put(`policies/${id}/reviews/northgale/endorsements/spoilage_50k`),
   ]) {
-    await conflict(send, 'POLICY_NOT_CONFIRMED');
+    refused(await send, 'POLICY_NOT_CONFIRMED');
   }
   // Answers that were stored all the same would count as soon as the policy is confirmed.
   expect(
-    await database.collection('policies').findOne({ title }, { sort: { _id: -1 } }),
+    await server.database.collection('policies').findOne({ title }, { sort: { _id: -1 } }),
   ).toMatchObject({
     answers: {},
     revision: 0,
   });
+});
+
+it('says on every page whether a carrier still needs an answer', async () => {
+  const needsAnswers = async () => {
+    const policy = await visitor.policy(policyId);
+    const { quotes: list, ...ref } = quotesViewSchema.parse(
+      (await visitor.get(`policies/${policyId}/quotes`)).body,
+    );
+    const isIncomplete = list.some(({ result }) => result.status === 'incomplete');
+    const one = reviewViewSchema.parse((await visitor.get(at('northgale'))).body);
+    expect([policy.needsAnswers, one.needsAnswers]).toEqual([ref.needsAnswers, ref.needsAnswers]);
+    expect(ref.needsAnswers).toBe(isIncomplete);
+    return ref.needsAnswers;
+  };
+  expect(await needsAnswers()).toBe(true);
+  await save(bakeryAnswers);
+  expect(await needsAnswers()).toBe(false);
+  // Before the policy is confirmed, nothing can be quoted.
+  const { id } = await visitor.addSample('wren-and-alder-studio');
+  expect((await visitor.policy(id)).needsAnswers).toBe(true);
 });
 
 describe('the quotes for the bakery', () => {
@@ -312,7 +311,7 @@ describe('the quotes for the bakery', () => {
     // The review of a carrier without a quote says the same, and has nothing to decide.
     const declined = reviewViewSchema.parse((await visitor.get(at('northgale'))).body);
     expect(declined.result).toEqual(northgale?.result);
-    await conflict(visitor.put(at('northgale', '/endorsements/spoilage_50k')), 'NO_QUOTE');
+    refused(await visitor.put(at('northgale', '/endorsements/spoilage_50k')), 'NO_QUOTE');
   });
 });
 
@@ -395,7 +394,7 @@ describe('resolving', () => {
       ['ferrowick', 'hired_non_owned_auto'], // the quote does not say, so the carrier has to
     ] as const) {
       const path = at(carrierId, `/acceptances/${itemId}`);
-      await conflict(visitor.put(path, because), 'NOTHING_TO_ACCEPT');
+      refused(await visitor.put(path, because), 'NOTHING_TO_ACCEPT');
     }
   });
 
@@ -420,8 +419,8 @@ describe('resolving', () => {
   });
 
   it('refuses to supply a value that the carrier states, or no value', async () => {
-    await conflict(
-      visitor.put(at('northgale', '/supplied/spoilage'), money(50_000)),
+    refused(
+      await visitor.put(at('northgale', '/supplied/spoilage'), money(50_000)),
       'ALREADY_STATED',
     );
     const path = at('ferrowick', '/supplied/hired_non_owned_auto');
@@ -431,7 +430,7 @@ describe('resolving', () => {
   });
 
   it('cannot supply a value that the current policy is missing', async () => {
-    visitor = await Visitor.withDemo(app);
+    visitor = await Visitor.withDemo(server.app);
     policyId = await visitor.confirmSample(BAKERY, { spoilage: { status: 'unknown' } });
     await save(bakeryAnswers);
     const shown = await review('northgale');
@@ -463,7 +462,7 @@ describe('resolving', () => {
   });
 
   it('stores decisions, and no price', async () => {
-    await database.collection('policies').deleteMany({});
+    await server.database.collection('policies').deleteMany({});
     policyId = await visitor.confirmSample(BAKERY);
     await save(bakeryAnswers);
     await visitor.put(at('northgale', '/endorsements/spoilage_50k')).expect(200);
@@ -476,7 +475,7 @@ describe('resolving', () => {
     const [northgale] = carriers as [Carrier];
     const wrong = { ...northgale, rating: { ...northgale.rating, baseCents: -9_000_00 } };
     wrong.rating.minimumCents = -9_000_00;
-    const other = await startTestApi(mongod.uri, limits, [], [wrong, ...carriers.slice(1)]);
+    const other = await startTestApi(server.mongod.uri, limits, [], [wrong, ...carriers.slice(1)]);
     try {
       const response = await visitor.on(other).get(at('northgale'));
       // The reply itself says that no price is below zero, so this is read without its schema.
@@ -534,16 +533,16 @@ describe('a page that shows an older state', () => {
   let old: Visitor;
   beforeEach(async () => {
     await save(bakeryAnswers);
-    old = visitor.on(app);
+    old = visitor.on(server.app);
     await review('northgale', old);
   });
 
   it('cannot undo a corrected policy value, and so hide a loss', async () => {
-    const shown = readPolicySchema.parse((await old.get(`policies/${policyId}`)).body);
+    const shown = await old.policy(policyId);
     await correct('spoilage', money(75_000));
     const { value } = shown.items.spoilage;
     const undo = old.patch(`policies/${policyId}`, { itemId: 'spoilage', read: value, value });
-    await conflict(undo, 'CASE_CHANGED');
+    refused(await undo, 'CASE_CHANGED');
     expect(itemOf(await review('northgale'), 'spoilage').finding.current).toEqual(money(75_000));
   });
 
@@ -559,19 +558,19 @@ describe('a page that shows an older state', () => {
       old.put(at('ferrowick', '/supplied/hired_non_owned_auto'), money(1_000_000)),
       old.delete(at('ferrowick', '/supplied/hired_non_owned_auto')),
     ]) {
-      await conflict(send, 'CASE_CHANGED');
+      refused(await send, 'CASE_CHANGED');
     }
     expect(await stored()).toEqual(before);
   });
 
   it('is told that something changed, and not that its decision makes no sense', async () => {
     await correct('spoilage', money(10_000)); // no loss anymore
-    await conflict(old.put(at('northgale', '/acceptances/spoilage'), because), 'CASE_CHANGED');
+    refused(await old.put(at('northgale', '/acceptances/spoilage'), because), 'CASE_CHANGED');
   });
 
   it('cannot change something after a revision that does not exist yet', async () => {
     const path = `policies/${policyId}/submission?revision=999`;
-    await conflict(visitor.patch(path, { currentPremiumCents: 1 }), 'CASE_CHANGED');
+    refused(await visitor.patch(path, { currentPremiumCents: 1 }), 'CASE_CHANGED');
   });
 
   it('loses when both arrive at the same moment, and nothing is half saved', async () => {
@@ -699,7 +698,7 @@ describe('who and what may ask', () => {
   it('hides everything from another workspace', async () => {
     await save(bakeryAnswers);
     const shown = await review('northgale');
-    const other = await Visitor.withDemo(app);
+    const other = await Visitor.withDemo(server.app);
     const responses = await Promise.all([
       other.get(`policies/${policyId}/submission`),
       other.patch(`policies/${policyId}/submission`, { currentPremiumCents: 1 }),
@@ -792,7 +791,7 @@ describe('another set of carriers', () => {
   } satisfies Carrier;
 
   const withCarriers = async (list: readonly Carrier[], run: () => Promise<void>) => {
-    const other = await startTestApi(mongod.uri, limits, [], list);
+    const other = await startTestApi(server.mongod.uri, limits, [], list);
     try {
       visitor = await Visitor.withDemo(other);
       policyId = await visitor.confirmSample(BAKERY);

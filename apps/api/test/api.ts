@@ -1,16 +1,20 @@
 import type { DynamicModule, Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Carrier } from '@parity/carriers';
 import { policyViewSchema, readPolicySchema } from '@parity/contracts';
 import type { PolicyView, ReadPolicy } from '@parity/contracts';
 import { itemIds } from '@parity/coverage';
+import type { Connection } from 'mongoose';
 import request from 'supertest';
+import { expect } from 'vitest';
 
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { loadEnv } from '../src/env.js';
 import type { Env } from '../src/env.js';
+import { TestMongod } from './mongod.js';
 
 /** The real API on a random port. Close it when done. */
 export async function startTestApi(
@@ -26,6 +30,26 @@ export async function startTestApi(
   configureApp(app, env);
   await app.listen(0, '127.0.0.1');
   return app;
+}
+
+/** A MongoDB of its own and the real API on it, for the tests of one file. Stop both when done. */
+export async function startTestServer(overrides: Partial<Env> = {}) {
+  const mongod = await TestMongod.create();
+  await mongod.start();
+  const app = await startTestApi(mongod.uri, overrides);
+  const database = app.get<Connection>(getConnectionToken());
+  const stop = async () => {
+    await app.close();
+    await mongod.destroy();
+  };
+  return { mongod, app, database, stop };
+}
+export type TestServer = Awaited<ReturnType<typeof startTestServer>>;
+
+/** The API refused with this status and this code. */
+export function refused(response: request.Response, code: string, status = 409) {
+  expect(response.status, JSON.stringify(response.body)).toBe(status);
+  expect(response.body).toMatchObject({ error: { code } });
 }
 
 /**
@@ -71,6 +95,11 @@ export class Visitor {
   async openSample(sampleId: string): Promise<PolicyView> {
     const response = await this.post('policies', { sampleId }).expect(201);
     return policyViewSchema.parse(response.body);
+  }
+
+  /** A policy whose values were read. */
+  async policy(id: string): Promise<ReadPolicy> {
+    return readPolicySchema.parse((await this.get(`policies/${id}`).expect(200)).body);
   }
 
   read = (id: string) => this.send('post', `policies/${id}/reading`);

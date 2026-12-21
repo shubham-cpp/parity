@@ -171,11 +171,6 @@ a.step::after {
   color: var(--teal);
 }
 
-/* It is not known yet, and nothing moves when it is. */
-.step-asking .parity-icon {
-  visibility: hidden;
-}
-
 strong.step {
   background: var(--fill);
   color: var(--ink);

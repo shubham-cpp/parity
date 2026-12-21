@@ -1,9 +1,9 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { merge } from '@parity/carriers';
+import { merge, needsAnswers } from '@parity/carriers';
 import type { Carrier } from '@parity/carriers';
 import { policySchema } from '@parity/contracts';
-import type { OfferState, Sent, SubmissionView } from '@parity/contracts';
+import type { OfferState, PolicyRef, Sent } from '@parity/contracts';
 import type { Policy } from '@parity/coverage';
 import type { Model } from 'mongoose';
 
@@ -107,6 +107,29 @@ export class Cases {
     );
   }
 
+  /** Whether a carrier still needs an answer. Until the policy is confirmed, nothing can be quoted. */
+  needsAnswers(policy: Pick<Contents, 'confirmed' | 'answers' | 'currentPremiumCents'>): boolean {
+    const client = this.tryClientOf(policy);
+    return !client || this.carriers.some((carrier) => needsAnswers(carrier, client.form));
+  }
+
+  /** What every reply about the answers and the quotes starts with. */
+  refOf(policy: StoredPolicy): PolicyRef {
+    return {
+      policyId: policy._id.toString(),
+      revision: policy.revision,
+      title: policy.title,
+      expiresAt: policy.expiresAt.toISOString(),
+      sent: sentOf(policy),
+      currentPremiumCents: policy.currentPremiumCents,
+      prepared: {
+        values: Object.values(policy.confirmed).some(({ how }) => how === 'prepared'),
+        answers: (policy.preparedAnswers ?? []).length > 0,
+      },
+      needsAnswers: this.needsAnswers(policy),
+    };
+  }
+
   private tryClientOf(
     policy: Pick<Contents, 'confirmed' | 'answers' | 'currentPremiumCents'>,
   ): Client | null {
@@ -166,22 +189,3 @@ export function confirmedPolicy({ confirmed }: Pick<StoredPolicy, 'confirmed'>):
   const complete = policySchema.safeParse(Object.fromEntries(values));
   return complete.success ? complete.data : null;
 }
-
-/** What every reply about the answers and the quotes starts with. */
-export const refOf = (
-  policy: StoredPolicy,
-): Pick<
-  SubmissionView,
-  'policyId' | 'revision' | 'title' | 'expiresAt' | 'sent' | 'currentPremiumCents' | 'prepared'
-> => ({
-  policyId: policy._id.toString(),
-  revision: policy.revision,
-  title: policy.title,
-  expiresAt: policy.expiresAt.toISOString(),
-  sent: sentOf(policy),
-  currentPremiumCents: policy.currentPremiumCents,
-  prepared: {
-    values: Object.values(policy.confirmed).some(({ how }) => how === 'prepared'),
-    answers: (policy.preparedAnswers ?? []).length > 0,
-  },
-});

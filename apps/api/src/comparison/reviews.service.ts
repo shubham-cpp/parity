@@ -5,7 +5,7 @@ import type { QuotesView, ReviewItem, ReviewView } from '@parity/contracts';
 import { canBeAccepted } from '@parity/coverage';
 import type { ItemId, Value } from '@parity/coverage';
 
-import { Cases, refOf } from '../cases/cases.js';
+import { Cases } from '../cases/cases.js';
 import type { Decisions, StoredPolicy, Workspace } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 import { carrierIn, CARRIERS } from './carriers.js';
@@ -42,7 +42,7 @@ export class ReviewsService {
     }));
     // By name, so that the place in the list says nothing about a quote.
     quotes.sort((a, b) => a.carrier.name.localeCompare(b.carrier.name));
-    return { ...refOf(policy), quotes };
+    return { ...this.cases.refOf(policy), quotes };
   }
 
   async get(workspace: Workspace, policyId: string, carrierId: string): Promise<ReviewView> {
@@ -138,7 +138,7 @@ export class ReviewsService {
     });
     const returned = policy.offer ? undefined : policy.refusals?.at(-1);
     return {
-      ...refOf(policy),
+      ...this.cases.refOf(policy),
       carrier: { id: carrier.id, name: carrier.name },
       returned: returned
         ? {

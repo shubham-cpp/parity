@@ -1,16 +1,16 @@
-import type { Confirmed, Mention, PolicyItems, Source } from '@parity/contracts';
+import type { Confirmed, Mention, PolicyItems, Reason, Source } from '@parity/contracts';
 import { labelOf } from '@parity/coverage';
 import type { ItemId, Value } from '@parity/coverage';
-import { Icon, StatusLabel } from '@parity/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { Icon } from '../Icon';
+import { StatusLabel } from '../StatusLabel';
 import { Button } from './controls';
 import { ItemAnswer } from './ItemAnswer';
 import { ItemContext } from './ItemContext';
+import { alsoOnLine, quoteOf } from './read-items';
 import { describe, failureText, listOf } from './wording';
-import { alsoOnLine, findingsOf, quoteOf } from './written-same';
-import type { Reason } from './written-same';
 
 export interface ItemProps {
   itemId: ItemId;
@@ -43,7 +43,7 @@ export function Item(props: ItemProps) {
   const { value, confirmed } = item;
   const [isOpen, setIsOpen] = useState(false);
   const quote = quoteOf(item, pages);
-  const [reason] = findingsOf(itemId, item, pages).reasons;
+  const [reason] = item.findings.reasons;
   const why = `${itemId}-why`;
 
   const pointing = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -168,7 +168,7 @@ function status({ value, how }: Confirmed) {
  */
 function Notes({ itemId, item, pages, onShowInText }: ItemProps) {
   const { failure, claimed, extra, mentions, confirmed } = item;
-  const { reasons, turnedBy } = findingsOf(itemId, item, pages);
+  const { reasons, turnedBy } = item.findings;
   const has = (reason: (typeof reasons)[number]) => reasons.includes(reason);
   const changes = mentions.filter(({ mayChange }) => mayChange);
   const [first] = changes;

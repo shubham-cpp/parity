@@ -1,8 +1,9 @@
 import { noteLength, signRequestSchema } from '@parity/contracts';
 import type { ClientOffer } from '@parity/contracts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
+import { fetchMock, refusal } from '../test-fetch';
 import {
   clientOffer,
   items,
@@ -15,16 +16,9 @@ import { limits } from './OfferForm';
 import { OfferPage } from './OfferPage';
 
 const token = 'secret-of-the-link';
-const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   sessionStorage.clear();
-  vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('scrollTo', vi.fn());
-});
-afterEach(() => {
-  cleanup();
-  fetchMock.mockReset();
-  vi.unstubAllGlobals();
 });
 
 type Reply = ClientOffer | Response | 'lost';
@@ -35,8 +29,6 @@ function replies(...list: Reply[]) {
     else fetchMock.mockResolvedValueOnce(reply instanceof Response ? reply : Response.json(reply));
   }
 }
-const refusal = (status: number, code: string, message: string) =>
-  Response.json({ error: { code, message, requestId: 'r1' } }, { status });
 const gone = () => refusal(404, 'LINK_NOT_VALID', 'This link does not work.');
 
 const asked = () => fetchMock.mock.calls.map(([url]) => url as string);

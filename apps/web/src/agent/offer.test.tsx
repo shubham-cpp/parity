@@ -1,34 +1,20 @@
 import type { OfferItem, OfferView, ReviewView } from '@parity/contracts';
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { routes } from '../routes';
+import { fetchMock, refusal, renderAt, stubLayout } from '../test-fetch';
 import { offerView, sentBackByClient, signedByClient, snapshot } from '../test-offer';
 import { dayText } from '../wording';
 import { linkOf, rememberLink } from './offer-link';
 
-const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe = () => undefined;
-      unobserve = () => undefined;
-      disconnect = () => undefined;
-    },
-  );
-  Element.prototype.scrollIntoView = vi.fn();
+  stubLayout();
   sessionStorage.clear();
 });
 afterEach(() => {
-  cleanup();
-  fetchMock.mockReset();
   focusManager.setFocused(undefined);
   vi.useRealTimers();
-  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
@@ -46,12 +32,7 @@ function server(first: OfferView | ReviewView) {
   return { state, changes };
 }
 async function open(path = '/policies/p1/offer') {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  const router = renderAt(path);
   await screen.findByRole('heading', { level: 1 });
   return router;
 }
@@ -155,10 +136,7 @@ it('says so when the policy was not bound', async () => {
   await open();
   state.change = () => {
     state.view = signed({ blocks: ['quote_changed'] });
-    return Response.json(
-      { error: { code: 'QUOTE_CHANGED', message: 'The quote has changed.', requestId: 'r' } },
-      { status: 409 },
-    );
+    return refusal(409, 'QUOTE_CHANGED', 'The quote has changed.');
   };
   fireEvent.click(button('Pay and bind (demo)'));
   await screen.findByText('The quote has changed.');
@@ -221,10 +199,7 @@ it('keeps saying why when the offer is gone', async () => {
   await open();
   state.change = () => {
     state.view = { ...offerView(), sent: null, offer: null };
-    return Response.json(
-      { error: { code: 'CASE_CHANGED', message: 'Changed.', requestId: 'r' } },
-      { status: 409 },
-    );
+    return refusal(409, 'CASE_CHANGED', 'Changed.');
   };
   fireEvent.click(button('Pay and bind (demo)'));
   await screen.findByRole('heading', { name: 'No offer is out with this client' });
@@ -303,6 +278,7 @@ function review(changes: Partial<ReviewView> = {}): ReviewView {
     revision: 20,
     sent: null,
     currentPremiumCents: snapshot.currentPremiumCents,
+    needsAnswers: false,
     carrier: snapshot.carrier,
     returned: null,
     result: {
@@ -418,11 +394,7 @@ it('can write the client an answer after a refusal, and only then', async () => 
   );
   await openReview();
   const field = screen.getByRole('textbox', { name: /Answer to the client/ });
-  state.change = () =>
-    Response.json(
-      { error: { code: 'UNCHANGED_SINCE_REFUSAL', message: 'The same offer.', requestId: 'r' } },
-      { status: 409 },
-    );
+  state.change = () => refusal(409, 'UNCHANGED_SINCE_REFUSAL', 'The same offer.');
   fireEvent.click(button('Send to the client'));
   await screen.findByText('The same offer.');
   fireEvent.change(field, { target: { value: ' As agreed on the phone. ' } });

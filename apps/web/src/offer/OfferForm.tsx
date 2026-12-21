@@ -1,9 +1,9 @@
 import type { ClientOffer, OfferItem } from '@parity/contracts';
 import type { ItemId } from '@parity/coverage';
-import { StatusLabel } from '@parity/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { isUnanswered, messageOf, RequestError } from '../request';
+import { StatusLabel } from '../StatusLabel';
 import { useOneAtATime } from '../useOneAtATime';
 import {
   dollars,

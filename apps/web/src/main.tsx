@@ -1,4 +1,4 @@
-import '@parity/ui/styles.css';
+import './base.css';
 import './app.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';

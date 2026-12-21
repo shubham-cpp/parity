@@ -92,8 +92,28 @@ export interface Confirmed<I extends ItemId = ItemId> {
   /** When, by the server's clock. */
   at: string;
 }
+/** Why an item needs a closer look. Without one, it can still be wrong. */
+export const reasons = [
+  'no_value',
+  'not_covered',
+  'no_words',
+  'not_named',
+  'other_words',
+  'turned',
+  'other_amount',
+  'other_line',
+] as const;
+export type Reason = (typeof reasons)[number];
+
+/** What was seen that speaks against a value. It depends only on what was read. */
+export interface Findings {
+  reasons: Reason[];
+  /** The word in its line that can turn the value around. */
+  turnedBy: string | null;
+}
+
 export type PolicyItems = {
-  [I in ItemId]: ExtractedItem<I> & { confirmed: Confirmed<I> | null };
+  [I in ItemId]: ExtractedItem<I> & { confirmed: Confirmed<I> | null; findings: Findings };
 };
 
 /**
@@ -155,10 +175,16 @@ export const readPolicySchema = z.strictObject({
       confirmed: z
         .strictObject({ value: shape[itemId], how: z.enum(confirmations), at: z.iso.datetime() })
         .nullable(),
+      findings: z.strictObject({
+        reasons: z.array(z.enum(reasons)),
+        turnedBy: z.string().nullable(),
+      }),
     }),
   ),
   /** The policy to compare. Null until the agent has confirmed every item. */
   confirmedPolicy: wholePolicySchema.nullable(),
+  /** Whether a carrier still needs an answer. True until the policy is confirmed. */
+  needsAnswers: z.boolean(),
 });
 export type ReadPolicy = z.infer<typeof readPolicySchema>;
 

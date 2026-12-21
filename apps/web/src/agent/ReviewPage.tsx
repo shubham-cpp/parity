@@ -2,7 +2,6 @@ import type { AgentBlock, ReviewItem, ReviewView } from '@parity/contracts';
 import { maxDaysAhead, noteLength } from '@parity/contracts/limits';
 import { labelOf } from '@parity/coverage';
 import type { ItemId } from '@parity/coverage';
-import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -11,6 +10,7 @@ import { decide, getReview, messageOf, sendOffer, sessionEnded } from '../api';
 import type { Decision } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
+import { StatusLabel } from '../StatusLabel';
 import { useOneAtATime } from '../useOneAtATime';
 import { Button, TextArea, TextField } from './controls';
 import { FindingCard } from './FindingCard';
@@ -51,7 +51,7 @@ export function ReviewPage() {
   return (
     <>
       <title>{`${carrier.name}’s quote for ${title} | Parity`}</title>
-      <Steps policyId={id} current="review" sent={sent} />
+      <Steps policyId={id} current="review" sent={sent} needsAnswers={data.needsAnswers} />
       <header className="page-head">
         <p className="case-name">{title}</p>
         <PageTitle className="page-title">{carrier.name}’s quote</PageTitle>

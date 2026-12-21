@@ -3,8 +3,8 @@ import { explanations } from '@parity/coverage';
 
 import { Button } from './controls';
 import type { ItemProps } from './Item';
+import { quoteOf } from './read-items';
 import { surroundingsOf } from './surroundings';
-import { quoteOf } from './written-same';
 
 /** Where the policy's words stand, and what else there is to read about the item. */
 export function ItemContext({ itemId, item, pages, onShowInText }: ItemProps) {

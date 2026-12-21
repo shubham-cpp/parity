@@ -1,5 +1,6 @@
-import { Icon } from '@parity/ui';
 import type { ReactNode } from 'react';
+
+import { Icon } from './Icon';
 
 interface Props {
   /** Something went wrong. The words say so too. */

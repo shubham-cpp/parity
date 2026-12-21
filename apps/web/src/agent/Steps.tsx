@@ -1,11 +1,9 @@
 import type { Sent } from '@parity/contracts';
-import { Icon } from '@parity/ui';
-import { useQuery } from '@tanstack/react-query';
 import { use, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 
-import { getQuotes } from '../api';
+import { Icon } from '../Icon';
 import { StepsPlace } from '../steps-place';
 
 interface Props {
@@ -14,15 +12,15 @@ interface Props {
   sent: Sent;
   /** Nothing can be compared before the policy is confirmed. */
   confirmed?: boolean;
-  /** Whether a question still needs an answer. A page that does not know it leaves it out. */
-  isWaiting?: boolean;
+  /** Whether a carrier still needs an answer. */
+  needsAnswers: boolean;
 }
 
 /**
  * Where the agent is, in the bar at the top. A step is a link as soon as it can be opened. On every
  * page it has a tick only when nothing is missing there.
  */
-export function Steps({ policyId, current, sent, confirmed = true, isWaiting }: Props) {
+export function Steps({ policyId, current, sent, confirmed = true, needsAnswers }: Props) {
   const place = use(StepsPlace);
   const list = useRef<HTMLOListElement>(null);
   // A phone shows only some of the steps at once.
@@ -31,19 +29,6 @@ export function Steps({ policyId, current, sent, confirmed = true, isWaiting }: 
     if (list.current && here) list.current.scrollLeft = here.offsetLeft - list.current.offsetLeft;
   }, [place, current]);
 
-  const asked = useQuery({
-    queryKey: ['waiting', policyId],
-    queryFn: async (context) => {
-      const { quotes } = await getQuotes(policyId, context);
-      return quotes.some(({ result }) => result.status === 'incomplete');
-    },
-    enabled: confirmed && isWaiting === undefined,
-    retry: false,
-    // An answer that was taken away makes the old result wrong.
-    gcTime: 0,
-  });
-  const needsAnswers = isWaiting ?? asked.data;
-
   const base = `/policies/${policyId}`;
   const steps = [
     { id: 'policy', label: 'Policy', to: base, isDone: confirmed },
@@ -51,7 +36,7 @@ export function Steps({ policyId, current, sent, confirmed = true, isWaiting }: 
       id: 'questions',
       label: 'Questions',
       to: confirmed && `${base}/questions`,
-      isDone: confirmed && needsAnswers === false,
+      isDone: confirmed && !needsAnswers,
     },
     // One of them was chosen.
     {
@@ -75,11 +60,10 @@ export function Steps({ policyId, current, sent, confirmed = true, isWaiting }: 
       <nav aria-label="Steps">
         <ol ref={list} className="steps">
           {steps.map(({ id, label, to, isDone }) => {
-            const isAsking = id === 'questions' && confirmed && needsAnswers === undefined;
-            const className = `step ${isDone ? 'step-done' : ''} ${isAsking ? 'step-asking' : ''}`;
+            const className = isDone ? 'step step-done' : 'step';
             const content = (
               <>
-                {(isDone || isAsking) && <Icon name="ok" />}
+                {isDone && <Icon name="ok" />}
                 <span>{label}</span>
               </>
             );

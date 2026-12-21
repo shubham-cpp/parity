@@ -1,9 +1,8 @@
-import type { ExtractedItem, PolicyItems } from '@parity/contracts';
-import { itemIds } from '@parity/coverage';
+import type { ExtractedItem } from '@parity/contracts';
 import type { ItemId, Value } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
 
-import { alsoOnLine, findingsOf, groupsOf, shownOrder, standsIn } from './written-same';
+import { findingsOf, standsIn } from './findings.js';
 
 const stated = (value: number | string | boolean) => ({ status: 'stated', value }) as Value;
 
@@ -101,42 +100,13 @@ describe('what a line says about its value', () => {
     'We will pay no more than $25,000 for spoilage.',
     'For spoilage we pay $25,000, and no more.',
     'Spoilage $25,000\nWater backup Not covered',
+    'We pay $25,000 for spoilage, no matter the cause.',
   ])('is calm: %s', (text) => {
     expect(reasons('spoilage', limit, text.split('\n')[0] ?? '', text)).toEqual([]);
   });
-
-  it.for<[string, string[], string[]]>([
-    [
-      'a form number and a premium',
-      ['NM 20 01', 'per occurrence $890'],
-      ['NM 20 01', 'per occurrence $890'],
-    ],
-    [
-      'a form number in other words',
-      ['form NM 10 20', '48 hours $120'],
-      ['NM 10 20', '48 hours $120'],
-    ],
-    ['a short phrase', ['any one premises Included'], ['any one premises Included']],
-    ['one word', ['Glass'], ['Glass']],
-    ['the rest of a label', ['of business personal property'], []],
-    ['the rest of a number', ['Up to twelve'], []],
-    ['the rest of "not applicable"', ['applicable'], []],
-    [
-      'halves of sentences',
-      [
-        'A. We settle a loss to business personal property at',
-        'Actual',
-        'is the cost to replace the property less',
-      ],
-      [],
-    ],
-    ['an amount in half a sentence', ['is the most we pay, or $500'], ['$500']],
-  ])('says what else is on the line: %s', ([, extra, shown]) => {
-    expect(alsoOnLine(extra)).toEqual(shown);
-  });
 });
 
-describe('the two groups', () => {
+describe('an item written the same way', () => {
   const pages = ['Anything $5,000'];
   const same: ExtractedItem = {
     value: stated(5_000_00),
@@ -147,32 +117,11 @@ describe('the two groups', () => {
     named: true,
     mentions: [],
   };
-  const unread: ExtractedItem = {
-    ...same,
-    value: { status: 'unknown' },
-    failure: 'not_found',
-    source: null,
-  };
-  /** Nothing was found apart from medical expenses. */
-  const policy = (medical: object) => ({
-    pages,
-    items: Object.fromEntries(
-      itemIds.map((itemId) => [
-        itemId,
-        { ...(itemId === 'medical_expenses' ? { ...same, ...medical } : unread), confirmed: null },
-      ]),
-    ) as PolicyItems,
-  });
   const mention = { page: 1, start: 0, end: 8 };
 
-  it.for<[string, object, boolean]>([
+  it.for<[string, Partial<ExtractedItem>, boolean]>([
     ['the value as it is written', {}, true],
     ['another line that changes nothing', { mentions: [{ ...mention, mayChange: false }] }, true],
-    [
-      'a value that is confirmed',
-      { confirmed: { value: stated(7_00), how: 'corrected', at: '' } },
-      true,
-    ],
     ['a line that may change it', { mentions: [{ ...mention, mayChange: true }] }, false],
     ['something else on its line', { extra: ['NM 10'] }, true],
     ['a line that does not name it', { named: false }, false],
@@ -181,17 +130,8 @@ describe('the two groups', () => {
     ['a source that is not there', { source: { page: 9, start: 0, end: 15 } }, false],
     ['a converted value', { value: stated(6_000_00) }, false],
     ['nothing covered', { value: { status: 'not_included' } }, false],
-  ])('%s', ([, medical, isSame]) => {
-    const view = policy(medical);
-    expect(groupsOf(view).same).toEqual(isSame ? ['medical_expenses'] : []);
-    expect(groupsOf(view).closer).toEqual(
-      itemIds.filter((itemId) => !isSame || itemId !== 'medical_expenses'),
-    );
-  });
-
-  it('keeps the order of the catalogue in each group, closer looks first', () => {
-    const order = shownOrder(policy({}) as Parameters<typeof shownOrder>[0]);
-    expect(order.at(-1)).toBe('medical_expenses');
-    expect(order.slice(0, -1)).toEqual(itemIds.filter((itemId) => itemId !== 'medical_expenses'));
+  ])('%s', ([, changed, isSame]) => {
+    const { reasons } = findingsOf('medical_expenses', { ...same, ...changed }, pages);
+    expect(reasons.length === 0).toBe(isSame);
   });
 });

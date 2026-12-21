@@ -1,7 +1,7 @@
 import type { QuoteSummary } from '@parity/contracts';
-import { StatusLabel } from '@parity/ui';
 import { Link } from 'react-router';
 
+import { StatusLabel } from '../StatusLabel';
 import { Button } from './controls';
 import { plural } from './wording';
 

@@ -1,8 +1,8 @@
 import { labelOf } from '@parity/coverage';
-import { Icon } from '@parity/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent } from 'react';
 
+import { Icon } from '../Icon';
 import { Button } from './controls';
 import type { ItemProps } from './Item';
 import { ItemForm } from './ItemForm';
