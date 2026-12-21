@@ -2,76 +2,74 @@
 
 **See what a cheaper business insurance policy leaves out, before switching.**
 
-A new quote can cost less because it covers less, and that is easy to miss. One quote for the fictional bakery
-in this demo is $900 a year cheaper. It also drops the $25,000 for water backup and cuts spoilage from $50,000
-to $10,000. The owner might find out only when a drain backs up.
-
-Parity compares the policy a business has with the new quotes and lists every coverage that would shrink or
-disappear. The agent has to restore each one or ask the client to accept it. The client decides on their phone,
-and only what they signed can be bound.
-
-**Live demo:** [parity-coverage.vercel.app](https://parity-coverage.vercel.app). "Skip ahead to the three quotes" on
-the start page opens the screen below at once.
+**Try it:** [parity-coverage.vercel.app](https://parity-coverage.vercel.app). "Skip ahead to the three quotes" opens
+the screen below.
 
 ![Three quotes for the bakery, each with what it costs and what it leaves out](docs/images/quotes.png)
+
+## The problem
+
+A new quote is often cheaper because it covers less. In the demo, one quote for a bakery saves $900 a year but
+drops water backup and cuts spoilage from $50,000 to $10,000. Nobody notices until a drain backs up.
+
+## What Parity does
+
+1. **The agent uploads the current policy.** An AI suggests 18 values and cites the line of the policy for each.
+2. **The agent confirms each value** beside its source. Code rejects any citation that is not in the policy.
+3. **One form serves every carrier.** A question that several carriers ask is asked once.
+4. **Code lists every loss** in each quote. The agent restores it or asks the client to accept it.
+5. **The client decides on a phone.** Only the offer they signed can be bound.
 
 |                             The agent confirms each value beside its source                             |                       The client decides on a phone                       |
 | :-----------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------: |
 | <img src="docs/images/values.png" width="560" alt="Policy values, each beside the words of the policy"> | <img src="docs/images/client.png" width="240" alt="The offer on a phone"> |
 
-## How it works
+## Options we considered
 
-```text
-policy PDF ─▶ AI suggests 18 values ─▶ code checks each cited line ─▶ the agent confirms every value
-                                                                                   │
-     signed offer ◀── the client decides ◀── code lists every loss ◀── one form, three quotes
-          │
-          └─▶ code works it all out again ─▶ bound only if nothing differs
-```
+| Question                         | We chose                                                     | Instead of                              | Why                                                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Who compares policies?           | Plain, tested code                                           | Asking the AI                           | A client signs a list of losses, so the same input must give the same list every time.                                                 |
+| How are values confirmed?        | One by one                                                   | Confirming the "simple" ones in a group | We built it twice. Reviewers still slipped 49 of 50 wrong values past the second version.                                              |
+| What does "unknown" mean?        | It blocks binding until someone resolves it                  | Treating it as "not covered"            | A guess in either direction could leave a client without cover.                                                                        |
+| How do carriers ask questions?   | One merged form, carriers defined as data                    | A separate form per carrier             | Agents would type the same answer three times.                                                                                         |
+| What gets bound?                 | The signed offer, frozen and worked out again before binding | The live quote                          | If anything changed after signing, nothing is bound.                                                                                   |
+| How hard should the model think? | Mistral 5 Flash, low thinking                                | Medium or high thinking                 | 1943 of 1944 values right in our tests, at 0.038 cents a policy. More thinking was no better, and high could pass our 30-second limit. |
+| Which components?                | Native controls on our own design tokens                     | Ant Design                              | First load went from 238–294 kB to 117–131 kB (gzipped).                                                                               |
+| Where does it run?               | Vercel and MongoDB Atlas, free plans                         | AWS                                     | Free to run. The site limits requests per IP, and the API limits AI readings per demo and per day.                                     |
 
-React and Vite, NestJS, MongoDB, Zod schemas shared by both sides, TypeScript throughout.
+The reasoning is written up in [AI reading](docs/decisions/ai-reading.md),
+[comparison and questions](docs/decisions/comparison-and-questions.md) and
+[signing and binding](docs/decisions/signing-and-binding.md).
 
-## Key decisions
+## Stack
 
-- **AI reads, code decides.** The model only suggests values, and cites the line of the policy for each. Tested code
-  compares the policies. [What the AI may do](docs/decisions/ai-reading.md)
-- **"Unknown" never means "not covered".** It stops the policy from being bound until someone resolves it.
-- **One form for every carrier.** A carrier is one file of data, and a question that several of them ask is
-  asked once. [Comparison and questions](docs/decisions/comparison-and-questions.md)
-- **What was signed is exactly what gets bound.** The offer is frozen with a fingerprint, and binding works the
-  quote out again. [Signing and binding](docs/decisions/signing-and-binding.md)
+React and Vite, NestJS, MongoDB, TypeScript throughout, in a pnpm and Turborepo mono-repo. Zod checks
+everything the server receives and everything the AI returns.
 
-## Not real, and not proved
+## Run it
 
-- This is a personal portfolio project, not affiliated with any insurer or insurance platform. Carriers,
-  policies, prices and payments are invented.
-- The AI was tested only on documents that we wrote. The [results](docs/decisions/ai-reading.md#recorded-results)
-  say nothing about real policies.
-- The signature does not prove who typed the name, and it is not a legal signature.
-- The live demo runs on free plans, without monitoring or backups. The [deployment guide](docs/deploy.md) has the
-  limits.
-
-## Quick start
-
-You need [Nix](https://nixos.org/download/) with flakes enabled. It provides Node, pnpm, MongoDB and the test
-browser. Nothing is installed globally, and Docker is not needed.
+You need [Nix](https://nixos.org/download/) with flakes. It provides Node, pnpm, MongoDB and the test browser.
 
 ```sh
 nix develop
 pnpm install
-pnpm dev
+pnpm dev        # http://127.0.0.1:5173
 ```
 
-Open <http://127.0.0.1:5173>. Ctrl-C stops everything. Without an AI key the samples show their recorded results;
-[development](docs/development.md) explains live reading, the other commands and the ports, and
-[design](docs/design.md) what the colours and styles are for.
-
-## Tests
+Without an AI key the samples show their recorded readings. [Development](docs/development.md) covers the rest.
 
 ```sh
-pnpm lint && pnpm typecheck && pnpm test   # rules, API with a real MongoDB, components
-pnpm eval                                  # the recorded AI readings against their answer keys
-pnpm test:e2e                              # the whole path in a browser, at desktop and phone size
+pnpm lint && pnpm typecheck && pnpm test   # rules, API against a real MongoDB, components
+pnpm eval                                  # recorded AI readings against their answer keys
+pnpm test:e2e                              # the whole path in a browser, at desktop and phone size, with axe
 ```
 
-The browser tests also check accessibility with axe, the path by keyboard alone, and the security policy.
+## Not real
+
+A personal portfolio project, not affiliated with any insurer or insurance platform. Carriers, policies,
+prices and payments are invented, and the AI was tested only on documents we wrote. The signature is not a
+legal one. The demo runs on free plans without backups; see [deployment](docs/deploy.md).
+
+## Licence
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE).
