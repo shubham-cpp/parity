@@ -269,6 +269,14 @@ test('a row keeps its height when it is confirmed, and a change can be cancelled
   await change.click();
   const main = page.locator('.item .button-main');
   await expect(main).toHaveCount(1); // only the marked value has one
+  // The form goes under the value, and nothing of it sticks out of the row.
+  const row = await first.boundingBox();
+  for (const part of await first.locator('.item-status, form, form button').all()) {
+    const box = await part.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+      (row?.x ?? 0) + (row?.width ?? 0),
+    );
+  }
   if (isMobile) {
     await words(page, 'each_occurrence').click();
     for (const each of await first.locator('button, summary, .answers label').all()) {

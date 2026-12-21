@@ -423,7 +423,7 @@
   background: var(--unsure);
 }
 
-/* A form needs the whole width. */
+/* A form needs the whole width, and goes under the value that it would change. */
 .items .item:has(form) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -431,6 +431,7 @@
 .items .item:has(form) .item-answer {
   grid-row: 4;
   grid-column: 1;
+  flex-wrap: wrap;
   padding-block: 0.75rem;
 }
 
