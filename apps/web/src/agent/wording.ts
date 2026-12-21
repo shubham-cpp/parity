@@ -1,15 +1,7 @@
-import {
-  catalogue,
-  currentText,
-  describe,
-  isLowerBetter,
-  quoteText,
-  type CoverageItem,
-  type ItemId,
-  type Materiality,
-  type Value,
-} from '@parity/coverage';
 import type { Failure, Origin } from '@parity/contracts';
+import { catalogue, currentText, describe, isLowerBetter, quoteText } from '@parity/coverage';
+import type { CoverageItem, ItemId, Materiality, Value } from '@parity/coverage';
+
 import { isConflict, isUnanswered, messageOf } from '../api';
 
 export { currentText, describe, quoteText };
@@ -90,8 +82,8 @@ export function restoreText(itemId: ItemId, matchesCurrent: boolean): string {
 }
 
 /**
- * Whether the coverage that this item is a condition of is there. A deductible or a waiting period then
- * has a value, even if nobody knows it, so "Does not apply" would be wrong.
+ * Whether the coverage that this item is a condition of is there. A deductible or a waiting period
+ * then has a value, even if nobody knows it, so "Does not apply" would be wrong.
  */
 export function hasCoverage(itemId: ItemId, valueOf: (itemId: ItemId) => Value): boolean {
   const item: CoverageItem = catalogue[itemId];
@@ -112,7 +104,7 @@ export const materialityText: Record<Materiality, string> = {
 };
 
 /** What to say after a change failed and the page has loaded again what is stored. */
-export function afterReload(error: Error): string {
+export function afterReload(error: unknown): string {
   if (isConflict(error)) {
     return 'Not saved, because something about this client was changed meanwhile, for example in another window. The page now shows the newest state. Check it and decide again.';
   }

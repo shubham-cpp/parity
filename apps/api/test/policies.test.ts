@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+
 import { Logger } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -9,14 +10,16 @@ import {
   quotesViewSchema,
   readPolicySchema,
   samplesSchema,
-  type PolicyItems,
-  type ReadPolicy,
 } from '@parity/contracts';
-import { itemIds, type ItemId, type Policy, type Value } from '@parity/coverage';
+import type { PolicyItems, ReadPolicy } from '@parity/contracts';
+import { itemIds } from '@parity/coverage';
+import type { ItemId, Policy, Value } from '@parity/coverage';
 import { samples } from '@parity/samples';
-import { mongo, type Connection } from 'mongoose';
+import { mongo } from 'mongoose';
+import type { Connection } from 'mongoose';
 import PDFDocument from 'pdfkit';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
 import type { Env } from '../src/env.js';
 import { startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
@@ -87,7 +90,9 @@ async function uploaded(visitor: Visitor, text: string) {
 /** A model that answers only when the test says so. */
 function stubSlowModel(output: string) {
   let answer = () => {};
-  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  const waiting = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
   const fetch = vi.fn(async () => {
     await waiting;
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content: output } }] });
@@ -130,7 +135,7 @@ describe('adding a policy', () => {
     expect(again.body).toEqual(policy);
 
     const stored = await databaseOf(app).collection('policies').findOne({});
-    expect(Object.keys(stored ?? {}).sort()).toEqual(
+    expect(Object.keys(stored ?? {}).toSorted()).toEqual(
       [
         '__v',
         '_id',
@@ -146,7 +151,7 @@ describe('adding a policy', () => {
         'sha256',
         'title',
         'workspaceId',
-      ].sort(),
+      ].toSorted(),
     );
     expect(JSON.stringify(stored)).not.toContain('%PDF');
   });

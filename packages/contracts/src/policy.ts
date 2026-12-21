@@ -1,6 +1,9 @@
-import { itemIds, type ItemId, type Policy, type Value } from '@parity/coverage';
+import { itemIds } from '@parity/coverage';
+import type { ItemId, Policy, Value } from '@parity/coverage';
 import { z } from 'zod';
+
 import { policySchema } from './coverage.js';
+import { nonEmpty } from './non-empty.js';
 
 const { shape } = policySchema;
 
@@ -31,8 +34,9 @@ const mentionSchema = sourceSchema.extend({
 export type Mention = z.infer<typeof mentionSchema>;
 
 /**
- * What was read for one item. The source of a value without a failure is real. That does not make it right,
- * so a person confirms each one. `extra`, `named` and `mentions` help that person to look.
+ * What was read for one item. The source of a value without a failure is real. That does not make
+ * it right, so a person confirms each one. `extra`, `named` and `mentions` help that person to
+ * look.
  */
 export interface ExtractedItem<I extends ItemId = ItemId> {
   /** The value after the source check. */
@@ -51,9 +55,10 @@ export interface ExtractedItem<I extends ItemId = ItemId> {
 export type Extracted = { [I in ItemId]: ExtractedItem<I> };
 
 const perItem = <T>(build: (itemId: ItemId) => z.ZodType) =>
+  // SAFETY: each caller builds every item from that item's own schema, so the object fits `T`.
   z.strictObject(
     Object.fromEntries(itemIds.map((itemId) => [itemId, build(itemId)])),
-  ) as unknown as z.ZodType<T>;
+  ) as z.ZodType<T>;
 
 const extractedShape = (itemId: ItemId) => ({
   value: shape[itemId],
@@ -78,8 +83,8 @@ export const originSchema = z.discriminatedUnion('kind', [
 export type Origin = z.infer<typeof originSchema>;
 
 /**
- * Whether the agent accepted the value as it was read, or gave another one. `prepared` means that nobody
- * did: the demo took the value as it was read, for a visitor who skipped this step.
+ * Whether the agent accepted the value as it was read, or gave another one. `prepared` means that
+ * nobody did: the demo took the value as it was read, for a visitor who skipped this step.
  */
 const confirmations = ['accepted', 'corrected', 'prepared'] as const;
 
@@ -94,8 +99,9 @@ export type PolicyItems = {
 };
 
 /**
- * Counts the changes to one policy, its answers and its decisions. Every change says as `?revision=`
- * which state the page showed. If that is not the stored one, the answer is 409 and nothing changes.
+ * Counts the changes to one policy, its answers and its decisions. Every change says as
+ * `?revision=` which state the page showed. If that is not the stored one, the answer is 409 and
+ * nothing changes.
  */
 export const revisionSchema = z.int().nonnegative();
 /** The same in an address. */
@@ -138,6 +144,9 @@ const waitingPolicySchema = z.strictObject({
   state: z.enum(['unread', 'reading', 'failed']),
 });
 
+/** Typed as the `Policy` that the comparison takes. */
+const wholePolicySchema: z.ZodType<Policy> = policySchema;
+
 export const readPolicySchema = z.strictObject({
   ...openedShape,
   state: z.literal('read'),
@@ -151,7 +160,7 @@ export const readPolicySchema = z.strictObject({
     }),
   ),
   /** The policy to compare. Null until the agent has confirmed every item. */
-  confirmedPolicy: (policySchema as z.ZodType<Policy>).nullable(),
+  confirmedPolicy: wholePolicySchema.nullable(),
 });
 export type ReadPolicy = z.infer<typeof readPolicySchema>;
 
@@ -172,10 +181,7 @@ const confirmationSchemas = itemIds.map((itemId) =>
 );
 
 /** `PATCH /policies/:id`. Always one item. Only the prepared example has several confirmed at once. */
-export const confirmRequestSchema = z.discriminatedUnion(
-  'itemId',
-  confirmationSchemas as [(typeof confirmationSchemas)[number], ...typeof confirmationSchemas],
-);
+export const confirmRequestSchema = z.discriminatedUnion('itemId', nonEmpty(confirmationSchemas));
 export type ConfirmRequest = z.infer<typeof confirmRequestSchema>;
 
 /** `POST /policies` with JSON. An upload sends the PDF as the form field `file` instead. */

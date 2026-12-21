@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+
 import type { Finding } from './compare.js';
 import { wordsOf } from './wording.js';
 

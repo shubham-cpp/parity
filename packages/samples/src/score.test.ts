@@ -1,6 +1,8 @@
-import type { Extracted } from '@parity/contracts';
-import { itemIds, type Policy } from '@parity/coverage';
+import type { Extracted, ExtractedItem, Failure } from '@parity/contracts';
+import { itemIds } from '@parity/coverage';
+import type { Policy, Value } from '@parity/coverage';
 import { expect, it } from 'vitest';
+
 import { count, judge } from './score.js';
 
 it('counts each item once, and wrong readings apart from right ones', () => {
@@ -10,12 +12,14 @@ it('counts each item once, and wrong readings apart from right ones', () => {
     ...Object.fromEntries(itemIds.map((itemId) => [itemId, amount(5)])),
     cyber: unknown,
     spoilage: unknown,
-  } as unknown as Policy;
-  const read = (value: object) => ({ value, failure: null, claimed: null });
-  const refused = (failure: string, claimed: object | null) => ({
+  } as Policy;
+  const notes = { source: null, extra: [], named: true, mentions: [] };
+  const read = (value: Value): ExtractedItem => ({ value, failure: null, claimed: null, ...notes });
+  const refused = (failure: Failure, claimed: Value | null): ExtractedItem => ({
     value: unknown,
     failure,
     claimed,
+    ...notes,
   });
   const extracted = {
     ...Object.fromEntries(itemIds.map((itemId) => [itemId, read(amount(5))])),
@@ -25,7 +29,7 @@ it('counts each item once, and wrong readings apart from right ones', () => {
     spoilage: read(amount(1)), // a value for something the policy does not state
     contents: read(amount(1)),
     valuation: refused('not_supported', null),
-  } as unknown as Extracted;
+  } as Extracted;
 
   expect(count(judge(extracted, answers))).toEqual({
     'read right': 12,

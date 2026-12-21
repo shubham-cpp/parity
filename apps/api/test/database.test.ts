@@ -1,11 +1,14 @@
 import { Controller, Get, Inject, Module } from '@nestjs/common';
 import { getConnectionToken, getModelToken, InjectModel, MongooseModule } from '@nestjs/mongoose';
 import { apiErrorSchema } from '@parity/contracts';
-import { Schema, type Connection, type Model } from 'mongoose';
+import { Schema } from 'mongoose';
+import type { Connection, Model } from 'mongoose';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
+
 import { Database } from '../src/database/database.js';
-import { ENV, type Env } from '../src/env.js';
+import { ENV } from '../src/env.js';
+import type { Env } from '../src/env.js';
 import { startTestApi } from './api.js';
 import { TestMongod } from './mongod.js';
 
@@ -52,7 +55,8 @@ it('asks Vercel to wait for idle connections when the first connection succeeds'
   const app = await startTestApi(mongod.uri, { VERCEL: '1' }, [NotesModule]);
   onTestFinished(() => app.close());
 
-  await request(app.getHttpServer()).get('/api/v1/notes').expect(200);
+  const response = await request(app.getHttpServer()).get('/api/v1/notes');
+  expect(response.status).toBe(200);
   expect(waitUntil).toHaveBeenCalled();
 });
 
@@ -92,13 +96,18 @@ it('waits for a slow first connection and for slow indexes, one after the other'
   const app = await startTestApi(mongod.uri, {}, [NotesModule]);
   onTestFinished(() => app.close());
   vi.spyOn(app.get<Model<unknown>>(getModelToken('Note')), 'createIndexes').mockImplementation(
-    () => new Promise((resolve) => setTimeout(resolve, 4_500)),
+    () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 4_500);
+      }),
   );
   // Delayed here, not by starting MongoDB late: a busy computer can take seconds to start it.
   const connection = app.get<Connection>(getConnectionToken());
   const connected = connection.asPromise();
   vi.spyOn(connection, 'asPromise').mockImplementation(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1_500);
+    });
     return connected;
   });
   const response = await request(app.getHttpServer()).get('/api/v1/notes');
@@ -112,7 +121,7 @@ it('gives up on indexes that never end, before the web app does', async ({ onTes
   const app = await startTestApi(mongod.uri, {}, [NotesModule]);
   onTestFinished(() => app.close());
   const notes = app.get<Model<unknown>>(getModelToken('Note'));
-  vi.spyOn(notes, 'createIndexes').mockReturnValue(new Promise<never>(() => undefined));
+  vi.spyOn(notes, 'createIndexes').mockReturnValue(new Promise<never>(() => {}));
   const startedAt = Date.now();
   expect((await request(app.getHttpServer()).get('/api/v1/health')).status).toBe(503);
   expect(Date.now() - startedAt).toBeLessThan(14_000);
@@ -128,7 +137,9 @@ it('lets no request store anything before the indexes are made', async ({ onTest
   vi.spyOn(app.get<Model<unknown>>(getModelToken('Note')), 'createIndexes')
     .mockRejectedValueOnce(new Error('no rights'))
     .mockImplementation(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 200);
+      });
       made = true;
     });
   const getNotes = () => request(app.getHttpServer()).get('/api/v1/notes');

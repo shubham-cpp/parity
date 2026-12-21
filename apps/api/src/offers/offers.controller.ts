@@ -16,14 +16,9 @@ import {
   ApiOperation,
   ApiQuery,
 } from '@nestjs/swagger';
-import {
-  offerViewSchema,
-  sendRequestSchema,
-  sentViewSchema,
-  type OfferView,
-  type SendRequest,
-  type SentView,
-} from '@parity/contracts';
+import { offerViewSchema, sendRequestSchema, sentViewSchema } from '@parity/contracts';
+import type { OfferView, SendRequest, SentView } from '@parity/contracts';
+
 import type { Workspace } from '../database/models.js';
 import { openApiSchema } from '../http/open-api-schema.js';
 import { revisionPipe, revisionQuery } from '../http/revision.js';

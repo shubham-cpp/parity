@@ -3,6 +3,7 @@ import '../app.css';
 import { rootCss } from '@parity/ui/tokens';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+
 import { Disclaimer } from '../Disclaimer';
 import { OfferPage } from './OfferPage';
 import { takeSecret } from './secret';

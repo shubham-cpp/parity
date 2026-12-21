@@ -1,9 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
+
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientOffer, RefuseRequest, SignRequest } from '@parity/contracts';
-import type { Model } from 'mongoose';
-import { OFFER_FORMAT, type StoredOffer, type StoredPolicy } from '../database/models.js';
+import type { Model, QueryFilter, UpdateQuery } from 'mongoose';
+
+import { OFFER_FORMAT } from '../database/models.js';
+import type { StoredOffer, StoredPolicy } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 import { Limits, thisHour } from '../session/limits.js';
 import { hash } from '../session/workspaces.js';
@@ -15,8 +18,9 @@ const WRONG_LINKS_PER_HOUR = 300;
 type Sent = StoredPolicy & { offer: StoredOffer };
 
 /**
- * What the client can do with a link: look, sign or send it back, and nothing else. The secret in the
- * link is the only way in. It belongs to one offer, so an old link can never reach a newer one.
+ * What the client can do with a link: look, sign or send it back, and nothing else. The secret in
+ * the link is the only way in. It belongs to one offer, so an old link can never reach a newer
+ * one.
  */
 @Injectable()
 export class ClientOffersService {
@@ -48,8 +52,8 @@ export class ClientOffersService {
       );
     }
     const asked = items.filter((item) => item.acceptedBecause !== null);
-    const sorted = [...new Set(acknowledged)].sort();
-    if (!isDeepStrictEqual(sorted, asked.map(({ finding }) => finding.itemId).sort())) {
+    const sorted = [...new Set(acknowledged)].toSorted();
+    if (!isDeepStrictEqual(sorted, asked.map(({ finding }) => finding.itemId).toSorted())) {
       throw new ApiException(
         409,
         'NOT_ACKNOWLEDGED',
@@ -92,7 +96,7 @@ export class ClientOffersService {
   }
 
   /** The one answer of the client. Null when there is one already. */
-  private answer(token: string, $set: object) {
+  private answer(token: string, $set: NonNullable<UpdateQuery<StoredPolicy>['$set']>) {
     return this.update(
       token,
       { 'offer.signature': { $exists: false }, 'offer.sentBack': { $exists: false } },
@@ -100,7 +104,11 @@ export class ClientOffersService {
     );
   }
 
-  private update(token: string, only: object, change: object) {
+  private update(
+    token: string,
+    only: QueryFilter<StoredPolicy>,
+    change: UpdateQuery<StoredPolicy>,
+  ) {
     return this.policies
       .findOneAndUpdate({ ...reachedBy(token), ...only }, change, { returnDocument: 'after' })
       .lean<Sent>();

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+
 import { securityHeaders } from '../security-headers.ts';
 import { fits, value } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
@@ -6,8 +7,8 @@ import { checkPage, watchCsp } from './page-checks.ts';
 test('the start page explains Parity, reaches the database and is accessible', async ({ page }) => {
   await watchCsp(page);
   const response = await page.goto('/');
-  for (const [name, value] of Object.entries(securityHeaders)) {
-    expect(await response?.headerValue(name)).toBe(value);
+  for (const [name, expected] of Object.entries(securityHeaders)) {
+    expect(await response?.headerValue(name)).toBe(expected);
   }
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText('The demo is ready')).toBeVisible();
@@ -15,12 +16,19 @@ test('the start page explains Parity, reaches the database and is accessible', a
   await checkPage(page);
 });
 
+/** The browser's entry for a layout shift. TypeScript's DOM types do not have it yet. */
+interface LayoutShift extends PerformanceEntry {
+  value: number;
+}
+
 test('nothing on the start page moves while it loads', async ({ page, isMobile }) => {
   for (const width of isMobile ? [320, 390] : [768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     // The page's own code and style come late, as on a poor connection.
     await page.route(/\/assets\/StartPage/, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 400);
+      });
       await route.continue();
     });
     await page.goto('/');
@@ -30,8 +38,9 @@ test('nothing on the start page moves while it loads', async ({ page, isMobile }
         new Promise<number>((resolve) => {
           let sum = 0;
           new PerformanceObserver((list) => {
-            for (const entry of list.getEntries())
-              sum += (entry as unknown as { value: number }).value;
+            for (const entry of list.getEntries()) {
+              sum += (entry as LayoutShift).value;
+            }
           }).observe({ type: 'layout-shift', buffered: true });
           setTimeout(() => {
             resolve(sum);

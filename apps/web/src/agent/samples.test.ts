@@ -1,9 +1,11 @@
+import type { PolicyItems } from '@parity/contracts';
+import { itemIds, isSameValue } from '@parity/coverage';
+import type { ItemId } from '@parity/coverage';
 // @vitest-environment node
 import { extractFrom, readPdfPages } from '@parity/reading';
 import { samples } from '@parity/samples';
-import { itemIds, isSameValue, type ItemId } from '@parity/coverage';
-import type { PolicyItems } from '@parity/contracts';
 import { expect, it } from 'vitest';
+
 import { groupsOf } from './written-same';
 
 /** What needs a closer look, as it was recorded. The rest is written the same way. */

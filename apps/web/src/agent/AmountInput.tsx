@@ -1,5 +1,8 @@
-import { Input, type InputProps } from 'antd';
-import { useLayoutEffect, useRef, type ChangeEvent } from 'react';
+import { Input } from 'antd';
+import type { InputProps } from 'antd';
+import { useLayoutEffect, useRef } from 'react';
+import type { ChangeEvent } from 'react';
+
 import { cursorIn, groupDigits } from './amounts';
 
 interface Props extends Omit<InputProps, 'value' | 'onChange'> {
@@ -24,10 +27,11 @@ export function AmountInput({ value = '', onChange, ...props }: Props) {
     const grouped = groupDigits(text);
     if (grouped !== text) {
       const before = text.slice(0, input.selectionStart ?? text.length);
-      const { inputType } = nativeEvent as InputEvent;
+      const isForward =
+        'inputType' in nativeEvent && nativeEvent.inputType === 'deleteContentForward';
       cursor.current = {
         input,
-        at: cursorIn(grouped, before, inputType === 'deleteContentForward'),
+        at: cursorIn(grouped, before, isForward),
       };
     }
     onChange?.(grouped);

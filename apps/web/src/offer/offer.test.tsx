@@ -1,6 +1,8 @@
-import { noteLength, signRequestSchema, type ClientOffer } from '@parity/contracts';
+import { noteLength, signRequestSchema } from '@parity/contracts';
+import type { ClientOffer } from '@parity/contracts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
 import {
   clientOffer,
   items,

@@ -1,30 +1,34 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { merge, type Carrier } from '@parity/carriers';
-import { policySchema, type OfferState, type Sent, type SubmissionView } from '@parity/contracts';
+import { merge } from '@parity/carriers';
+import type { Carrier } from '@parity/carriers';
+import { policySchema } from '@parity/contracts';
+import type { OfferState, Sent, SubmissionView } from '@parity/contracts';
 import type { Policy } from '@parity/coverage';
 import type { Model } from 'mongoose';
+
 import { CARRIERS } from '../comparison/carriers.js';
-import { settle, type Client } from '../comparison/evaluate.js';
-import {
-  isOutdated,
-  type StoredOffer,
-  type StoredPolicy,
-  type Workspace,
-} from '../database/models.js';
+import { settle } from '../comparison/evaluate.js';
+import type { Client } from '../comparison/evaluate.js';
+import { isOutdated } from '../database/models.js';
+import type { StoredOffer, StoredPolicy, Workspace } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 
-/** What an agent changes, and what is locked while an offer is out. All of it is in one document, so that one update can check all of it. */
+/**
+ * What an agent changes, and what is locked while an offer is out. All of it is in one document, so
+ * that one update can check all of it.
+ */
 type Contents = Pick<
   StoredPolicy,
   'confirmed' | 'answers' | 'currentPremiumCents' | 'preparedAnswers' | 'reviews'
 >;
 
 /**
- * A case is one client's policy, the answers about them and the decisions about each quote. It is one
- * document with one revision, and `change` is the only way to change it. So nothing can be decided
- * about values that are no longer true, whatever arrives late, twice or from another window. Sending an
- * offer, the client's answer and binding are further steps of the same document: see `OffersService`.
+ * A case is one client's policy, the answers about them and the decisions about each quote. It is
+ * one document with one revision, and `change` is the only way to change it. So nothing can be
+ * decided about values that are no longer true, whatever arrives late, twice or from another
+ * window. Sending an offer, the client's answer and binding are further steps of the same document:
+ * see `OffersService`.
  */
 @Injectable()
 export class Cases {
@@ -53,9 +57,9 @@ export class Cases {
   }
 
   /**
-   * Changes a case that is still at `revision`, the one that the page showed. `change` gets the case
-   * as it is, returns what is new, and throws when that is not allowed. Nothing changes while an offer
-   * is out, so that what the client reads, signs and gets stays the same.
+   * Changes a case that is still at `revision`, the one that the page showed. `change` gets the
+   * case as it is, returns what is new, and throws when that is not allowed. Nothing changes while
+   * an offer is out, so that what the client reads, signs and gets stays the same.
    */
   async change(
     workspace: Workspace,

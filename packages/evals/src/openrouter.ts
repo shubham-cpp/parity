@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import { chatRequest, openRouterUrl } from '@parity/reading';
 import { z } from 'zod';
 
@@ -64,6 +66,6 @@ export async function ask(
     if (!busy || attempt === 3) {
       throw new Error(`OpenRouter answered ${response.status}: ${text.slice(0, 300)}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, attempt * 3_000));
+    await sleep(attempt * 3_000);
   }
 }

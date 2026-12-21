@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "printWidth": 100,
+  "sortPackageJson": true,
+  "sortImports": true,
+  "jsdoc": true,
+  "ignorePatterns": [
+    "pnpm-lock.yaml",
+    "flake.lock",
+    "dist/",
+    ".turbo/",
+    ".data/",
+    ".direnv/",
+    ".vercel/",
+    "test-results/",
+    "playwright-report/",
+    "packages/evals/report/index.html",
+    ".claude/",
+    ".agents/",
+    ".hermes/",
+    "taste/",
+    "design-system/"
+  ]
+}

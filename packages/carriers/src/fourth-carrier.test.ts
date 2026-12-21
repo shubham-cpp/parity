@@ -1,13 +1,8 @@
 import { compare } from '@parity/coverage';
 import { expect, it } from 'vitest';
-import {
-  businessFrom,
-  juniperStreetBakery,
-  merge,
-  register,
-  shared,
-  type Carrier,
-} from './index.js';
+
+import { businessFrom, juniperStreetBakery, merge, register, shared } from './index.js';
+import type { Carrier } from './index.js';
 import { carriers, quoteAll } from './test-carrier.js';
 
 // Everything a new carrier needs is in this object. No library code knows about it.
@@ -84,7 +79,7 @@ it('quotes, and is compared like any other', () => {
   if (result?.status !== 'quoted') throw new Error('Expected a quote');
   expect(result.premiumCents).toBe(1_900_00);
   const losses = compare(currentPolicy, result.cover, businessFrom(form.answers)).filter(
-    ({ result }) => result === 'lost' || result === 'reduced',
+    ({ result: outcome }) => outcome === 'lost' || outcome === 'reduced',
   );
   expect(losses.map(({ itemId }) => itemId)).toEqual(['equipment_breakdown', 'valuation']);
 });

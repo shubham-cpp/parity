@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto';
+
 import type { Carrier, Form, Question } from '@parity/carriers';
 import type { OfferItem, Snapshot } from '@parity/contracts';
-import { dollars, isAccepted, wordsOf, type Review } from '@parity/coverage';
-import { decisionsOf, evaluate, type Client } from '../comparison/evaluate.js';
+import { dollars, isAccepted, wordsOf } from '@parity/coverage';
+import type { Review } from '@parity/coverage';
+
+import { decisionsOf, evaluate } from '../comparison/evaluate.js';
+import type { Client } from '../comparison/evaluate.js';
 import type { Refusal, StoredPolicy } from '../database/models.js';
 
 /** What the client agrees to when signing. It only speaks of accepting when something is to accept. */
@@ -24,8 +28,8 @@ type Sent = Pick<Snapshot, 'startsOn' | 'sentAt' | 'message' | 'previous'>;
 
 /**
  * What the stored case says now: as the client would see it, and as `canBind` checks it. Sending
- * stores it. Binding makes it again and compares, with the parts in `Sent` of the one that was sent.
- * Null when there is no quote.
+ * stores it. Binding makes it again and compares, with the parts in `Sent` of the one that was
+ * sent. Null when there is no quote.
  */
 export function describeNow(
   policy: StoredPolicy,
@@ -119,14 +123,14 @@ export const contentOf = (snapshot: Snapshot): string =>
   fingerprint({ ...snapshot, sentAt: '', message: null, previous: null });
 
 /**
- * Stands for everything in a snapshot. The client signs it, and binding needs the same one again, so
- * any difference at all ends the signature. The order of keys does not matter, because a database may
- * change it. The order of lists does, because the client sees it.
+ * Stands for everything in a snapshot. The client signs it, and binding needs the same one again,
+ * so any difference at all ends the signature. The order of keys does not matter, because a
+ * database may change it. The order of lists does, because the client sees it.
  */
 export const fingerprint = (snapshot: Snapshot): string =>
   createHash('sha256').update(JSON.stringify(snapshot, withSortedKeys)).digest('hex');
 
 const withSortedKeys = (_key: string, value: unknown): unknown =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+    ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
     : value;

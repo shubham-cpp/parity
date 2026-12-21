@@ -1,14 +1,16 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type Server } from 'node:net';
+import { createServer } from 'node:net';
+import type { Server } from 'node:net';
 import { resolve } from 'node:path';
 
 /**
  * A port that this process never gets again, and no other one either, such as a second run of the
- * tests. Each port has a neighbour below it, which stays taken until this process ends and says so. All
- * are below the range the system gives to outgoing connections.
+ * tests. Each port has a neighbour below it, which stays taken until this process ends and says so.
+ * All are below the range the system gives to outgoing connections.
  */
 export async function freePort(): Promise<number> {
   for (let tries = 0; tries < 1000; tries++) {

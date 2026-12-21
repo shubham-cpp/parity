@@ -1,5 +1,7 @@
-import { compare, itemIds, type Policy } from '@parity/coverage';
+import { compare, itemIds } from '@parity/coverage';
+import type { Policy } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
+
 import { answersSchema, findingSchema, policySchema } from './index.js';
 
 const unknown = { status: 'unknown' };

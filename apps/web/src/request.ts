@@ -1,5 +1,3 @@
-import type { ApiError } from '@parity/contracts';
-
 /** A failed request. The message is written for the user. */
 export class RequestError extends Error {
   constructor(
@@ -45,18 +43,40 @@ export async function send(
   }
   if (response.ok) return body;
   // Something in between, such as a proxy, may have answered instead of the API.
-  const { error } = (body ?? {}) as { error?: Partial<ApiError['error']> };
+  const reason: object = hasError(body) ? body.error : {};
+  const message = 'message' in reason && typeof reason.message === 'string' ? reason.message : null;
+  const code = 'code' in reason && typeof reason.code === 'string' ? reason.code : undefined;
   throw new RequestError(
     response.status,
-    error?.message ??
+    message ??
       (response.status === 429
         ? 'Too many requests in a short time. Wait a minute and try again.'
         : 'Parity is not available right now.'),
-    error?.code,
+    code,
   );
 }
 
-export const json = (method: string, body: object) => ({
+/** The API's own answers have an `error`, whose fields are read one by one. */
+function hasError(body: unknown): body is { error: object } {
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    'error' in body &&
+    typeof body.error === 'object' &&
+    body.error !== null
+  );
+}
+
+/** What `JSON.stringify` writes as it is. */
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly Json[]
+  | { readonly [key: string]: Json | undefined };
+
+export const json = (method: string, body: Json) => ({
   method,
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),

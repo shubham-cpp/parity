@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { acceptRequestSchema, revisionQuerySchema } from './index.js';
 
 describe('acceptRequestSchema', () => {

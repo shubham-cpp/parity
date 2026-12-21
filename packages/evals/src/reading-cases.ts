@@ -1,4 +1,5 @@
 import type { ItemId, Value } from '@parity/coverage';
+
 import { longDocument } from './long-document.js';
 
 /** A policy and what it says. Graded on all 18 items, with the same instructions as the app uses. */
@@ -14,7 +15,10 @@ export interface ReadingCase {
   eitherUnknownOrNotIncluded?: ItemId[];
 }
 
-const stated = (value: number | string | true) => ({ status: 'stated', value }) as Value;
+const stated = (value: Extract<Value, { status: 'stated' }>['value']): Value => ({
+  status: 'stated',
+  value,
+});
 const dollars = (amount: number) => stated(amount * 100);
 const notIncluded: Value = { status: 'not_included' };
 

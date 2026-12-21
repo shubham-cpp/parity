@@ -1,6 +1,8 @@
 import { once } from 'node:events';
 import { createServer } from 'node:net';
+
 import { expect, it, vi } from 'vitest';
+
 import { freePort, TestMongod } from './mongod.js';
 
 it('never gives out the same port twice', async () => {
@@ -13,9 +15,9 @@ it('starts on another port when something took the first one', async ({ onTestFi
   const mongod = await TestMongod.create();
   onTestFinished(() => mongod.destroy());
   const taker = createServer();
-  await once(taker.listen(Reflect.get(mongod, 'port') as number, '127.0.0.1'), 'listening');
+  await once(taker.listen(mongod['port'], '127.0.0.1'), 'listening');
   onTestFinished(() => void taker.close());
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   await mongod.start();
-  expect(Reflect.get(mongod, 'port')).not.toBe((taker.address() as { port: number }).port);
+  expect(mongod['port']).not.toBe((taker.address() as { port: number }).port);
 });

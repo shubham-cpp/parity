@@ -1,14 +1,18 @@
 import { policySchema } from '@parity/contracts';
-import { catalogue, itemIds, type ItemId, type Value } from '@parity/coverage';
+import { catalogue, itemIds } from '@parity/coverage';
+import type { ItemId, Value } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
+
 import { cases, fingerprintOf, promptFor } from './cases.js';
 import { grade } from './grade.js';
 import { questionCases } from './question-cases.js';
-import { readingCases, type ReadingCase } from './reading-cases.js';
+import { readingCases } from './reading-cases.js';
+import type { ReadingCase } from './reading-cases.js';
 import { dataFor, fill } from './report.js';
 import type { SavedRun } from './results.js';
 import { outdatedAnswers, summarize } from './summary.js';
-import { gatesFor, type Outcome } from './verdict.js';
+import { gatesFor } from './verdict.js';
+import type { Outcome } from './verdict.js';
 
 type Change = Partial<Record<ItemId, { value: Value; quote?: string; page?: number }>>;
 
@@ -21,17 +25,19 @@ function outputFor({ expected, pages }: ReadingCase, changes: Change = {}): stri
     return {
       item,
       status: value.status,
-      value:
-        value.status !== 'stated'
-          ? null
-          : value.value === true
-            ? 'included'
-            : String(isMoney ? Number(value.value) / 100 : value.value),
+      value: textOf(value, isMoney),
       page: known ? (changes[item]?.page ?? 1) : null,
       quote: known ? (changes[item]?.quote ?? pages[0]?.slice(0, 20)) : null,
     };
   });
   return JSON.stringify({ items });
+}
+
+/** A value as the model writes it: money in dollars. */
+function textOf(value: Value, isMoney: boolean): string | null {
+  if (value.status !== 'stated') return null;
+  if (value.value === true) return 'included';
+  return String(isMoney ? Number(value.value) / 100 : value.value);
 }
 
 const perfect = (): Outcome[] =>

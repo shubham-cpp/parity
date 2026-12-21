@@ -2,6 +2,11 @@
   "name": "@parity/samples",
   "version": "0.0.0",
   "private": true,
+  "files": [
+    "dist",
+    "pdfs",
+    "recordings"
+  ],
   "type": "module",
   "exports": {
     ".": {
@@ -9,14 +14,9 @@
       "default": "./dist/index.js"
     }
   },
-  "files": [
-    "dist",
-    "pdfs",
-    "recordings"
-  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "lint": "eslint .",
+    "lint": "oxlint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

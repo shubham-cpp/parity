@@ -2,7 +2,9 @@ import type { ClientOffer, OfferItem } from '@parity/contracts';
 import type { ItemId } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui/plain';
 import { useEffect, useRef, useState } from 'react';
+
 import { isUnanswered, messageOf, RequestError } from '../request';
+import { useOneAtATime } from '../useOneAtATime';
 import {
   dollars,
   findingTone,
@@ -12,11 +14,11 @@ import {
   plural,
   unchangedText,
 } from '../wording';
-import { useOneAtATime } from '../useOneAtATime';
 import { openOffer, refuseOffer, signOffer } from './client-offer';
 import type { LostAnswer } from './Lost';
 import { Previous } from './Previous';
-import { enteredFor, rememberEntered, type Choice } from './remembered';
+import { enteredFor, rememberEntered } from './remembered';
+import type { Choice } from './remembered';
 import { startText } from './start-text';
 
 /** As in the contracts, which this page does not load. A test compares them. */
@@ -75,15 +77,15 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
     setError('');
     try {
       onAnswered(await send(), null);
-    } catch (cause) {
-      const now = await stored(cause);
+    } catch (error_) {
+      const now = await stored(error_);
       if (now instanceof RequestError) onGone(now);
       else if (now) onAnswered(now, isSame(now) ? null : lost);
       else {
         setError(
-          isUnanswered(cause)
+          isUnanswered(error_)
             ? 'The connection was lost, so your answer may not have arrived. What you entered is still here. Please try again.'
-            : messageOf(cause),
+            : messageOf(error_),
         );
       }
     }
@@ -96,12 +98,11 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
     if (!isUnanswered(cause) && !(cause instanceof RequestError && cause.status === 409)) {
       return null;
     }
-    try {
-      const now = await openOffer(token);
-      return now.signature || now.sentBack ? now : null;
-    } catch (second) {
-      return isGone(second) ? second : null;
-    }
+    // A chain, not try and catch around a choice, which React Compiler cannot compile yet.
+    return await openOffer(token).then(
+      (now) => (now.signature || now.sentBack ? now : null),
+      (error_: unknown) => (isGone(error_) ? error_ : null),
+    );
   }
 
   function sign(event: React.SubmitEvent<HTMLFormElement>) {
@@ -109,7 +110,7 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
     const form = event.currentTarget;
     setIsChecked(true);
     const [open] = idsOf(undefined);
-    const missing = open ? `accept-${open}` : !name.trim() ? 'name' : !agreed ? 'agreed' : null;
+    const missing = firstMissing(open, name, agreed);
     if (missing) {
       form.ownerDocument.getElementById(missing)?.focus();
       return;
@@ -225,10 +226,10 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
           <details ref={answersList} className="offer-fold">
             <summary>Read the questions and answers</summary>
             <dl className="offer-facts">
-              {answers.map(({ id, text, answer }) => (
+              {answers.map(({ id, text, answer: given }) => (
                 <div key={id}>
                   <dt>{text}</dt>
-                  <dd>{answer}</dd>
+                  <dd>{given}</dd>
                 </div>
               ))}
             </dl>
@@ -381,14 +382,21 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
 }
 
 /**
- * The link does not work. The server words it differently when there were too many wrong links, but to
- * the client it is the same, and waiting would not help.
+ * The link does not work. The server words it differently when there were too many wrong links, but
+ * to the client it is the same, and waiting would not help.
  */
 export const isGone = (error: unknown): error is RequestError =>
   error instanceof RequestError && (error.status === 404 || error.code === 'TOO_MANY_TRIES');
 
 const isSameSet = (a: readonly ItemId[], b: readonly ItemId[]) =>
   a.length === b.length && a.every((itemId) => b.includes(itemId));
+
+/** The id of the first field that the signature still needs. */
+function firstMissing(open: ItemId | undefined, name: string, agreed: boolean) {
+  if (open) return `accept-${open}`;
+  if (!name.trim()) return 'name';
+  return agreed ? null : 'agreed';
+}
 
 /** The other form is there after the next render. */
 const focusSoon = (id: string) => {

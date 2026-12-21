@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import { openRouterReader } from './openrouter.js';
 import { readPolicy, ReaderError } from './reader.js';
 import { outputWith, stated } from './test-claims.js';
@@ -6,13 +7,13 @@ import { outputWith, stated } from './test-claims.js';
 const pages = ['Spoilage $50,000'];
 const good = outputWith({ spoilage: stated('50000', 'Spoilage $50,000') });
 const duplicate = JSON.stringify({
-  items: Array<unknown>(18).fill({
+  items: Array.from({ length: 18 }, () => ({
     item: 'spoilage',
     status: 'unknown',
     value: null,
     page: null,
     quote: null,
-  }),
+  })),
 });
 
 describe('readPolicy', () => {
@@ -97,7 +98,7 @@ describe('openRouterReader', () => {
     else fetchMock.mockResolvedValue(given);
     const error: unknown = await openRouterReader('sk-1')
       .read(pages)
-      .catch((caught: unknown) => caught);
+      .catch((error_: unknown) => error_);
     expect(error).toBeInstanceOf(ReaderError);
     expect(error).toMatchObject({ message: said });
     expect((error as Error).cause).toBeUndefined();

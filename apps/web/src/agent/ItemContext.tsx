@@ -1,6 +1,7 @@
 import type { Mention, Source } from '@parity/contracts';
 import { explanations } from '@parity/coverage';
 import { Button } from 'antd';
+
 import type { ItemProps } from './Item';
 import { surroundingsOf } from './surroundings';
 import { quoteOf } from './written-same';

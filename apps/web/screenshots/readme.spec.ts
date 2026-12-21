@@ -1,4 +1,6 @@
-import { devices, expect, test, type Page } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
 import { button } from '../e2e/agent-steps.ts';
 
 test.use({ viewport: { width: 1200, height: 760 }, reducedMotion: 'reduce' });

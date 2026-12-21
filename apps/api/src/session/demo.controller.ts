@@ -1,17 +1,12 @@
 import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiOperation } from '@nestjs/swagger';
-import {
-  currentDemoSchema,
-  demoSchema,
-  freshDemoSchema,
-  type CurrentDemo,
-  type Demo,
-  type FreshDemo,
-} from '@parity/contracts';
+import { currentDemoSchema, demoSchema, freshDemoSchema } from '@parity/contracts';
+import type { CurrentDemo, Demo, FreshDemo } from '@parity/contracts';
 import type { Request, Response } from 'express';
+
+import { Cases } from '../cases/cases.js';
 import { Database } from '../database/database.js';
 import type { Workspace } from '../database/models.js';
-import { Cases } from '../cases/cases.js';
 import { ApiException } from '../http/api.exception.js';
 import { openApiSchema } from '../http/open-api-schema.js';
 import { ZodPipe } from '../http/zod.pipe.js';

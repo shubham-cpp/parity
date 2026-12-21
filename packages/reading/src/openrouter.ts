@@ -1,6 +1,8 @@
 import { z } from 'zod';
+
 import { outputJsonSchema } from './claims.js';
-import { ReaderError, type PolicyReader } from './reader.js';
+import { ReaderError } from './reader.js';
+import type { PolicyReader } from './reader.js';
 import { instructions, numberedPages } from './request.js';
 
 /** The only model the app uses, with the least thinking. docs/model-evals.md says why. */
@@ -9,8 +11,8 @@ export const EFFORT = 'low';
 /** The slowest measured reading took about 21 seconds. */
 const TIMEOUT_MS = 30_000;
 /**
- * Thinking included. The longest measured answer had about 2,500. It bounds what one request can cost,
- * also when a model never finishes thinking.
+ * Thinking included. The longest measured answer had about 2,500. It bounds what one request can
+ * cost, also when a model never finishes thinking.
  */
 const MAX_OUTPUT_TOKENS = 16_000;
 
@@ -109,7 +111,11 @@ export function openRouterReader(
 }
 
 /** Errors name only the status: a reply can repeat policy text, and a cause could hold the key. */
-async function post(apiKey: string, timeoutMs: number, body: object): Promise<unknown> {
+async function post(
+  apiKey: string,
+  timeoutMs: number,
+  body: ReturnType<typeof chatRequest>,
+): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(openRouterUrl, {

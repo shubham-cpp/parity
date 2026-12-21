@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 declare global {
   interface Window {
@@ -26,9 +27,13 @@ export async function checkPage(page: Page) {
   // A phone zooms into a field with smaller text, and the steps have little room beside the logo.
   const faults = await page.evaluate(() => {
     const small = matchMedia('(pointer: coarse)').matches
-      ? [...document.querySelectorAll('input:not([type=radio], [type=checkbox]), textarea')]
-          .filter((field) => parseFloat(getComputedStyle(field).fontSize) < 16)
-          .map((field) => `small text in ${field.outerHTML}`)
+      ? [
+          ...document.querySelectorAll('input:not([type=radio], [type=checkbox]), textarea'),
+        ].flatMap((field) =>
+          Number.parseFloat(getComputedStyle(field).fontSize) < 16
+            ? [`small text in ${field.outerHTML}`]
+            : [],
+        )
       : [];
     const logo = document.querySelector('.mark')?.getBoundingClientRect().right ?? 0;
     const steps = document.querySelector('.steps')?.getBoundingClientRect().left ?? Infinity;

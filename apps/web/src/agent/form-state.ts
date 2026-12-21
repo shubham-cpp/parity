@@ -1,4 +1,5 @@
 import type { CarrierName, FormQuestion, SaveSubmission, SubmissionView } from '@parity/contracts';
+
 import type { Answer } from './QuestionField';
 import { listOf, plural } from './wording';
 
@@ -49,17 +50,18 @@ export const typedIn = ({ answers = {}, currentPremiumCents }: SaveSubmission) =
   ...(currentPremiumCents === undefined ? [] : [{ id: PREMIUM, answer: currentPremiumCents }]),
 ];
 
+const isNotIn = (other: SubmissionView) => (question: FormQuestion) =>
+  !other.questions.some(({ id }) => id === question.id);
+
 /** The questions that came or went, because they can be far from the answer that caused it. */
 export function replied(
   { view, chapter, unseen, fromBefore, isExample }: FormState,
   reply: SubmissionView,
 ) {
-  const isNotIn = (other: SubmissionView) => (question: FormQuestion) =>
-    !other.questions.some(({ id }) => id === question.id);
   const added = reply.questions.filter(isNotIn(view));
   const removed = view.questions.filter(isNotIn(reply));
   const back = added.filter(({ id }) => !isExample && id in view.answers && id in reply.answers);
-  const elsewhere = added.filter((question) => question.chapter !== chapter);
+  const elsewhere = new Set(added.filter((question) => question.chapter !== chapter));
   // The example also answers the questions that it brings up.
   const open = added.filter(({ id }) => !isExample || !(id in reply.answers));
   const news = [
@@ -82,7 +84,7 @@ export function replied(
     // Example answers fill everything in, so there is nothing to look for.
     unseen: new Set(
       reply.questions
-        .filter((each) => unseen.has(each.id) || (!isExample && elsewhere.includes(each)))
+        .filter((each) => unseen.has(each.id) || (!isExample && elsewhere.has(each)))
         .map(({ id }) => id),
     ),
     news: news.filter(Boolean).join(' '),
@@ -90,13 +92,17 @@ export function replied(
   };
 }
 
-/** Who has all answers, and who still waits for one of these. Nobody knows yet who will give a quote. */
+const namesOf = (some: readonly CarrierName[]) => listOf(some.map(({ name }) => name));
+
+/**
+ * Who has all answers, and who still waits for one of these. Nobody knows yet who will give a
+ * quote.
+ */
 export function stillNeededText(
   missing: readonly FormQuestion[],
   carriers: readonly CarrierName[],
 ): string {
   const isWaiting = ({ id }: CarrierName) => missing.some(({ neededBy }) => neededBy.includes(id));
-  const namesOf = (some: readonly CarrierName[]) => listOf(some.map(({ name }) => name));
   const waiting = carriers.filter(isWaiting);
   const ready = carriers.filter((carrier) => !isWaiting(carrier));
   return [
@@ -110,6 +116,6 @@ export function stillNeededText(
 
 export function neededByText({ neededBy }: FormQuestion, carriers: readonly CarrierName[]): string {
   if (neededBy.length === carriers.length) return `Asked by all ${carriers.length} carriers`;
-  const names = carriers.filter(({ id }) => neededBy.includes(id)).map(({ name }) => name);
+  const names = carriers.flatMap(({ id, name }) => (neededBy.includes(id) ? [name] : []));
   return `Asked by ${listOf(names)}`;
 }

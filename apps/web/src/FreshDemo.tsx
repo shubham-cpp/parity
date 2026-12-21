@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+
 import { leavesOffer, messageOf, startFreshDemo } from './api';
 import { useOneAtATime } from './useOneAtATime';
 
@@ -8,6 +9,11 @@ interface Props {
   /** An offer of the policy on this page is out. For any other one, the server says so. */
   isOfferOut?: boolean;
   className?: 'button' | 'text-button';
+}
+
+function startLabel(isPending: boolean, leaves: boolean) {
+  if (isPending) return 'Starting…';
+  return leaves ? 'Leave the offer and start fresh' : 'Start fresh';
 }
 
 /** Starts again in an empty demo. Says first what becomes of the old one. */
@@ -91,11 +97,7 @@ export function FreshDemo({ isOfferOut = false, className = 'button' }: Props) {
           aria-disabled={start.isPending}
           onClick={() => void runOne(() => start.mutateAsync(leaves))}
         >
-          {start.isPending
-            ? 'Starting…'
-            : leaves
-              ? 'Leave the offer and start fresh'
-              : 'Start fresh'}
+          {startLabel(start.isPending, leaves)}
         </button>
       </div>
     </div>

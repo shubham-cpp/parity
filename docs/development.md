@@ -20,6 +20,17 @@ Every tool comes from the Nix dev shell: `nix develop`, or `direnv allow` if you
 | `pnpm samples`     | Make the sample PDFs again                                                   |
 | `pnpm secrets`     | Scan the git history for secrets                                             |
 
+## Lint rules and formatting
+
+oxfmt formats the code and oxlint checks it, with type information. The rules start from
+`@cloudflare/oxlint-config` and `ai-deslop`, and `oxlint.config.ts` says why each rule that is turned
+off does not fit this code. Nothing is turned off in the code itself. A type assertion that cannot be
+avoided needs a `// SAFETY:` comment that says why it holds.
+
+The web app is built with React Compiler, so components need no `useMemo`, `useCallback` or `memo` for
+speed. The build stops at a component that the compiler cannot compile, because it would otherwise
+be left without any memoization. `try` with `finally` is one example; a promise chain does the same.
+
 ## Settings and live reading
 
 Nothing has to be set locally. To change a setting, copy `.env.example` to `.env.local`.

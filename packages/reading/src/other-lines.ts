@@ -1,7 +1,10 @@
 import type { Mention, Source } from '@parity/contracts';
-import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import { catalogue } from '@parity/coverage';
+import type { CoverageItem, ItemId, Value } from '@parity/coverage';
+
 import { findAmounts } from './amounts.js';
-import { about, findIn, namesIn, overlaps, type Doc, type Line } from './document.js';
+import { about, findIn, namesIn, overlaps } from './document.js';
+import type { Doc, Line } from './document.js';
 import {
   cap,
   change,
@@ -19,7 +22,7 @@ function withoutCount(itemId: ItemId, line: Line): string {
   const text = about(itemId, line);
   const namesOnlyOthers = line.names.length > 0 && !line.names.some((n) => n.itemId === itemId);
   if (itemId !== 'each_occurrence' || !namesOnlyOthers) return text;
-  return text.replace(/\b(?:any one|each|one|per) occurrence\b/gi, (found) =>
+  return text.replaceAll(/\b(?:any one|each|one|per) occurrence\b/gi, (found) =>
     ' '.repeat(found.length),
   );
 }
@@ -27,9 +30,9 @@ function withoutCount(itemId: ItemId, line: Line): string {
 /**
  * The other lines that the agent may want to read, the most important first: those that may change
  * the value, then those with words that change something or leave something out. In a line that
- * changes something, a name inside another one counts too: "The spoilage deductible and limit are now
- * $1,000". Apart from that, "the spoilage limit is the most we pay for one occurrence" is not about
- * the limit for each occurrence.
+ * changes something, a name inside another one counts too: "The spoilage deductible and limit are
+ * now $1,000". Apart from that, "the spoilage limit is the most we pay for one occurrence" is not
+ * about the limit for each occurrence.
  */
 export function otherLines(
   itemId: ItemId,
@@ -45,13 +48,13 @@ export function otherLines(
   for (const [index, line] of doc.lines.entries()) {
     const shown = others.at(-1)?.mention;
     if (shown && overlaps(line, shown)) continue;
-    const place = found.find((place) => overlaps(line, place));
+    const place = found.find((candidate) => overlaps(line, candidate));
     if (isSource(line) || !place) continue;
     // A small letter means that the sentence goes on, and "is replaced by" may be in that part.
     const next = doc.lines[index + 1];
     const goesOn = next?.page === line.page && /^[a-z]/.test(next.text) && !isSource(next);
     const text = goesOn ? `${line.text} ${next.text}` : line.text;
-    const rank = change.test(text) ? 1 : exclusion.test(text) ? 2 : 3;
+    const rank = rankOf(text);
     const { page } = line;
     const isEndorsement = doc.lines.some(
       (other, at) => at <= index && other.page === page && startsEndorsement.test(other.text),
@@ -62,7 +65,14 @@ export function otherLines(
     const end = goesOn && (mayChange || rank < 3) ? next.end : line.end;
     others.push({ rank: mayChange ? 0 : rank, mention: { page, start, end, mayChange } });
   }
-  return others.sort((a, b) => a.rank - b.rank).map(({ mention }) => mention);
+  return others.toSorted((a, b) => a.rank - b.rank).map(({ mention }) => mention);
+}
+
+/** Words that change something come first, then words that leave something out. */
+function rankOf(text: string): number {
+  if (change.test(text)) return 1;
+  if (exclusion.test(text)) return 2;
+  return 3;
 }
 
 /** A line that begins inside a sentence is shown from where the sentence about the item begins. */
@@ -77,9 +87,9 @@ function sentenceStart(doc: Doc, line: Line, place: Source, taken: (Source | nul
 }
 
 /**
- * Whether another line can make the value wrong: it changes something, leaves out all of the item, or
- * states another value for it. "Water backup caused by a flood is not covered" is about one case, so
- * it stays a line to read. A wording that nobody thought of can slip through.
+ * Whether another line can make the value wrong: it changes something, leaves out all of the item,
+ * or states another value for it. "Water backup caused by a flood is not covered" is about one
+ * case, so it stays a line to read. A wording that nobody thought of can slip through.
  */
 function mayChangeValue(itemId: ItemId, value: Value, text: string, isEndorsement: boolean) {
   const { name, any } = wordings[itemId];
@@ -90,7 +100,7 @@ function mayChangeValue(itemId: ItemId, value: Value, text: string, isEndorsemen
     if (changed.test(sentence)) return true;
     const denies = exclusion.test(sentence.replace(cap, ''));
     if (denies && isEndorsement) return true;
-    const rest = sentence.replace(cap, '').replace(own, '');
+    const rest = sentence.replace(cap, '').replaceAll(own, '');
     if (denies && value.status !== 'not_included' && isGeneral(rest)) return true;
     return statesAnother(itemId, value, sentence, isGeneral(rest));
   });
@@ -99,8 +109,8 @@ function mayChangeValue(itemId: ItemId, value: Value, text: string, isEndorsemen
 const isGeneral = (text: string) =>
   !/[a-z]/i.test(
     text
-      .replace(/\b[A-Z]{2,4} \d[\d ]*/g, '') // a form number
-      .replace(new RegExp(exclusion, 'gi'), '')
+      .replaceAll(/\b[A-Z]{2,4} \d[\d ]*/g, '') // a form number
+      .replaceAll(new RegExp(exclusion, 'gi'), '')
       .replace(general, ''),
   );
 
@@ -112,8 +122,9 @@ function statesAnother(itemId: ItemId, value: Value, sentence: string, isPlain: 
     // Also in one case only: a loss is then settled the other way. Only a definition changes nothing.
     const isConditional = /\b(?:only (?:if|when)|unless)\b/i.test(sentence);
     return item.worstToBest.some(
-      ({ value, label }) =>
-        (value !== stated || isConditional) && pattern(`${label}(?! (?:is|means) )`).test(sentence),
+      ({ value: choice, label }) =>
+        (choice !== stated || isConditional) &&
+        pattern(`${label}(?! (?:is|means) )`).test(sentence),
     );
   }
   const amounts = findAmounts(sentence).filter(({ unit }) => unit === item.type);

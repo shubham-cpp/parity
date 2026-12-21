@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { mongo, type Model } from 'mongoose';
+import type { Model } from 'mongoose';
+
+import { isDuplicateKey } from '../database/duplicate-key.js';
 import type { Counter } from '../database/models.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -29,7 +31,7 @@ export class Limits {
         await takeOne();
         return true;
       } catch (error) {
-        if (!(error instanceof mongo.MongoServerError) || error.code !== 11000) throw error;
+        if (!isDuplicateKey(error)) throw error;
       }
     }
     return false;

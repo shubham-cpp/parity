@@ -12,8 +12,8 @@ const recordOf = <T extends z.ZodType>(value: T) =>
 
 /**
  * The shape of a form's answers: question id to answer, with money in integer cents. The questions
- * depend on the carriers, so `merge` checks each answer against its question and treats one that does
- * not fit as unanswered. The limits are far above any real form; they only keep out junk.
+ * depend on the carriers, so `merge` checks each answer against its question and treats one that
+ * does not fit as unanswered. The limits are far above any real form; they only keep out junk.
  */
 export const answersSchema = recordOf(answerSchema);
 

@@ -1,13 +1,20 @@
-import {
-  catalogue,
-  itemIds,
-  type CoverageItem,
-  type ItemId,
-  type Policy,
-  type Value,
-} from './catalogue.js';
+import { catalogue, itemIds } from './catalogue.js';
+import type { CoverageItem, ItemId, Policy, Value } from './catalogue.js';
+import { assess, materialities } from './materiality.js';
+import type { Business, Materiality } from './materiality.js';
 import { labelOf } from './wording.js';
-import { assess, materialities, type Business, type Materiality } from './materiality.js';
+
+/** Worst first. */
+export const results = [
+  'lost',
+  'reduced',
+  'unclear',
+  'gained',
+  'improved',
+  'same',
+  'not_applicable',
+] as const;
+export type Result = (typeof results)[number];
 
 /** Every result, and whether it stops the policy from being bound until someone deals with it. */
 const blocking = {
@@ -18,15 +25,14 @@ const blocking = {
   improved: false,
   same: false,
   not_applicable: false,
-} as const;
-
-export type Result = keyof typeof blocking;
-/** Worst first. */
-export const results = Object.keys(blocking) as Result[];
+} as const satisfies Record<Result, boolean>;
 
 /** Only a result listed as harmless passes. Anything unrecognised blocks. */
-export const blocksBinding = (result: Result): boolean =>
-  (blocking as Partial<Record<string, boolean>>)[result] !== false;
+export const blocksBinding = (result: Result): boolean => {
+  // Read as any text, since a stored result may not be one of today's.
+  const passes: Partial<Record<string, boolean>> = blocking;
+  return passes[result] !== false;
+};
 
 export interface Finding {
   itemId: ItemId;
@@ -48,7 +54,7 @@ export function compare(current: Policy, quote: Policy, business: Business): Fin
         comparison.result === 'not_applicable' ? notApplicable(itemId) : assess(itemId, business);
       return { itemId, ...comparison, ...verdict };
     })
-    .sort(bySeriousness); // stable, so ties keep the catalogue order
+    .toSorted(bySeriousness); // stable, so ties keep the catalogue order
 }
 
 /** Compares one item. How much it matters to the business is decided in `compare`. */
@@ -94,7 +100,9 @@ function rank(item: CoverageItem, value: Value | undefined): Rank {
       const index = item.worstToBest.findIndex((choice) => choice.value === stated);
       return index === -1 ? 'unknown' : index;
     }
-    default:
+    case 'money':
+    case 'months':
+    case 'hours':
       if (!Number.isSafeInteger(stated) || Number(stated) < 0) return 'unknown';
       return item.better === 'lower' ? -Number(stated) : Number(stated);
   }
@@ -105,7 +113,9 @@ function resultOf(before: Rank, after: Rank): Result {
   if (before === after) return 'same';
   if (before === 'absent') return 'gained';
   if (after === 'absent') return 'lost';
-  return after > before ? 'improved' : after < before ? 'reduced' : 'same';
+  if (after > before) return 'improved';
+  if (after < before) return 'reduced';
+  return 'same';
 }
 
 function notApplicable(itemId: ItemId): Pick<Finding, 'materiality' | 'reason'> {
@@ -121,10 +131,17 @@ function notApplicable(itemId: ItemId): Pick<Finding, 'materiality' | 'reason'> 
 /** What blocks binding comes first, then what matters most, then the worse result. */
 function bySeriousness(a: Finding, b: Finding): number {
   const order = ({ result, materiality }: Finding) => [
-    blocksBinding(result) ? 0 : result === 'gained' || result === 'improved' ? 1 : 2,
+    groupOf(result),
     materialities.indexOf(materiality),
     results.indexOf(result),
   ];
   const right = order(b);
   return order(a).reduce((sooner, place, index) => sooner || place - (right[index] ?? 0), 0);
+}
+
+/** What blocks binding, then what got better, then the rest. */
+function groupOf(result: Result): number {
+  if (blocksBinding(result)) return 0;
+  if (result === 'gained' || result === 'improved') return 1;
+  return 2;
 }

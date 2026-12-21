@@ -1,7 +1,10 @@
-import { catalogue, compareItem, itemIds, type CoverageItem, type Policy } from '@parity/coverage';
+import { catalogue, compareItem, itemIds } from '@parity/coverage';
+import type { CoverageItem, Policy } from '@parity/coverage';
+
 import type { Carrier } from './carrier.js';
 import { questionsOf } from './merge.js';
-import { chapters, isAnswerTo, type Condition, type Question } from './questions.js';
+import { chapters, isAnswerTo } from './questions.js';
+import type { Answer, Condition, Question } from './questions.js';
 import { coverFor } from './quote.js';
 
 /** Ids are used in addresses, and as names of database fields, where a dot has a meaning. */
@@ -77,14 +80,18 @@ function checkQuestions(carrier: Carrier, definitions: Map<string, Question>, ch
   return asked;
 }
 
+/** The answers that a condition names. */
+function valuesOf(when: Condition): readonly Answer[] {
+  if ('atLeast' in when) return [when.atLeast];
+  if ('below' in when) return [when.below];
+  if ('is' in when) return [when.is];
+  return when.isOneOf;
+}
+
 function checkCondition(when: Condition, asked: Asked, check: Check) {
   const question = asked.get(when.question);
   const compares = 'atLeast' in when || 'below' in when;
-  const values = compares
-    ? ['atLeast' in when ? when.atLeast : when.below]
-    : 'is' in when
-      ? [when.is]
-      : when.isOneOf;
+  const values = valuesOf(when);
   check(
     question !== undefined &&
       values.length > 0 &&

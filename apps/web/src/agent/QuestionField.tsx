@@ -1,7 +1,9 @@
 import type { FormQuestion } from '@parity/contracts';
 import { labelOf } from '@parity/coverage';
 import { Button, Radio } from 'antd';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+
 import { AmountInput } from './AmountInput';
 import { parseDollars, parseWhole } from './amounts';
 import { describe } from './wording';
@@ -40,6 +42,18 @@ export function answerText(question: FormQuestion, answer: Answer | null | undef
   return `${question.type === 'money' ? '$' : ''}${String(toEntry(question, answer))}`;
 }
 
+function errorOf(type: FormQuestion['type'], isWrong: boolean, isMissing: boolean) {
+  if (isWrong) {
+    return type === 'money'
+      ? 'Enter an amount in dollars, such as 25,000.'
+      : 'Enter a whole number. Use 0 for none.';
+  }
+  if (!isMissing) return undefined;
+  return type === 'money' || type === 'count'
+    ? 'Enter an answer. Use 0 for none.'
+    : 'Choose an answer.';
+}
+
 interface Props {
   question: FormQuestion;
   entry: Entry;
@@ -69,15 +83,7 @@ export function QuestionField(props: Props) {
   const [isTyping, setIsTyping] = useState(false);
   const isEmpty = isBlank(entry);
   const isWrong = !isTyping && isInvalid(question, entry);
-  const error = isWrong
-    ? type === 'money'
-      ? 'Enter an amount in dollars, such as 25,000.'
-      : 'Enter a whole number. Use 0 for none.'
-    : isEmpty && isMissing
-      ? type === 'money' || type === 'count'
-        ? 'Enter an answer. Use 0 for none.'
-        : 'Choose an answer.'
-      : undefined;
+  const error = errorOf(type, isWrong, isEmpty && isMissing);
   const isText = type === 'money' || type === 'count';
   const described = `${followUp ? `${id}-because ` : ''}${id}-help${error ? ` ${id}-error` : ''}`;
 
@@ -117,9 +123,9 @@ export function QuestionField(props: Props) {
             status={error ? 'error' : ''}
             aria-invalid={error ? true : undefined}
             aria-describedby={described}
-            onChange={(text) => {
+            onChange={(typed) => {
               setIsTyping(true);
-              onChange(text);
+              onChange(typed);
             }}
             onBlur={() => {
               setIsTyping(false);
@@ -143,7 +149,9 @@ export function QuestionField(props: Props) {
                   ]
             }
             onChange={({ target }) => {
-              onChange(target.value as Entry);
+              // The options are the choices' texts, or yes and no.
+              const chosen: unknown = target.value;
+              if (typeof chosen === 'string' || typeof chosen === 'boolean') onChange(chosen);
             }}
           />
         )}

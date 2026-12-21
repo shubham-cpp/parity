@@ -6,11 +6,10 @@ import {
   policySchema,
   quotesViewSchema,
   reviewViewSchema,
-  type AcceptRequest,
-  type QuotesView,
-  type ReviewView,
 } from '@parity/contracts';
+import type { AcceptRequest, QuotesView, ReviewView } from '@parity/contracts';
 import type { ItemId } from '@parity/coverage';
+
 import type { Workspace } from '../database/models.js';
 import { openApiSchema } from '../http/open-api-schema.js';
 import { revisionPipe, revisionQuery } from '../http/revision.js';

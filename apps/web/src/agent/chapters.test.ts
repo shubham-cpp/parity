@@ -1,5 +1,6 @@
 import type { FormQuestion } from '@parity/contracts';
 import { expect, it } from 'vitest';
+
 import { chaptersOf } from './chapters';
 
 const ask = (id: string, chapter: string, cause?: string): FormQuestion => ({
@@ -13,8 +14,8 @@ const ask = (id: string, chapter: string, cause?: string): FormQuestion => ({
 });
 const shown = (...questions: FormQuestion[]) =>
   chaptersOf({ chapters: ['one', 'two'].map((id) => ({ id, title: id })), questions }).map(
-    ({ questions }) =>
-      questions.map(({ question, isUnder }) => `${isUnder ? '> ' : ''}${question.id}`),
+    (chapter) =>
+      chapter.questions.map(({ question, isUnder }) => `${isUnder ? '> ' : ''}${question.id}`),
   );
 
 it('puts a follow-up, and what follows it, under its cause', () => {

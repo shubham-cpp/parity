@@ -1,21 +1,10 @@
-import {
-  Body,
-  Controller,
-  createParamDecorator,
-  HttpCode,
-  Post,
-  type ExecutionContext,
-} from '@nestjs/common';
+import { Body, Controller, createParamDecorator, HttpCode, Post } from '@nestjs/common';
+import type { ExecutionContext } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOkResponse, ApiOperation } from '@nestjs/swagger';
-import {
-  clientOfferSchema,
-  refuseRequestSchema,
-  signRequestSchema,
-  type ClientOffer,
-  type RefuseRequest,
-  type SignRequest,
-} from '@parity/contracts';
+import { clientOfferSchema, refuseRequestSchema, signRequestSchema } from '@parity/contracts';
+import type { ClientOffer, RefuseRequest, SignRequest } from '@parity/contracts';
 import type { Request } from 'express';
+
 import { Database } from '../database/database.js';
 import { openApiSchema } from '../http/open-api-schema.js';
 import { ZodPipe } from '../http/zod.pipe.js';

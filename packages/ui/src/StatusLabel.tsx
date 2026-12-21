@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
+
 import { Icon } from './Icon';
 
 /**
- * `bad` is gone or wrong. `less` and `more` are worse than before, because an amount went down or up.
- * `unsure` needs a look, and `plain` is only a fact.
+ * `bad` is gone or wrong. `less` and `more` are worse than before, because an amount went down or
+ * up. `unsure` needs a look, and `plain` is only a fact.
  */
 const icons = {
   good: 'ok',

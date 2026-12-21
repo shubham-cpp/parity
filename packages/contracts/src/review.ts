@@ -1,5 +1,6 @@
 import { hasText } from '@parity/coverage';
 import { z } from 'zod';
+
 import { anyValueSchema, findingSchema, itemIdSchema } from './coverage.js';
 import { carrierNameSchema, policyRefSchema } from './submission.js';
 
@@ -13,8 +14,8 @@ export const noteLength = 500;
 export const reasonLength = { min: 10, max: 500 } as const;
 
 /**
- * `PUT …/acceptances/:itemId`: why the client may accept this. What it is about is not sent, because
- * the revision says which state the agent saw.
+ * `PUT …/acceptances/:itemId`: why the client may accept this. What it is about is not sent,
+ * because the revision says which state the agent saw.
  */
 export const acceptRequestSchema = z.strictObject({
   reason: textSchema(reasonLength.max).min(
@@ -132,8 +133,8 @@ export type AgentBlock = z.infer<typeof agentBlockSchema>;
 export const reviewViewSchema = policyRefSchema.extend({
   carrier: carrierNameSchema,
   /**
-   * What the client said when they last sent an offer back, whichever carrier it was from. Null while
-   * an offer is out.
+   * What the client said when they last sent an offer back, whichever carrier it was from. Null
+   * while an offer is out.
    */
   returned: z
     .strictObject({

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { juniperStreetBakery, merge, quote, shared, type Answers, type Carrier } from './index.js';
+
+import { juniperStreetBakery, merge, quote, shared } from './index.js';
+import type { Answers, Carrier } from './index.js';
 import { carrierCalled, carrierWith, carriers, quoteAll } from './test-carrier.js';
 
 const { answers } = juniperStreetBakery;
@@ -164,7 +166,7 @@ describe('a detailed question replaces the simple one', () => {
     [true, ['perishable_stock_value', 'staff_drive']],
   ])('only while some carrier needs it: staff drive %s', (staff_drive, expected) => {
     for (const group of both([asksSimple, stockIfDriving])) {
-      expect(ids(group, { staff_drive }).sort()).toEqual(expected);
+      expect(ids(group, { staff_drive }).toSorted()).toEqual(expected);
     }
   });
 
@@ -176,13 +178,13 @@ describe('a detailed question replaces the simple one', () => {
     for (const group of both([asksSimple, stockIfDriving, always])) {
       // The old simple answer says the opposite and must not count.
       const given = { staff_trips_per_week: trips, staff_drive: trips === 0 };
-      expect(ids(group, given).sort()).toEqual(expected);
+      expect(ids(group, given).toSorted()).toEqual(expected);
     }
   });
 
   it('when the need follows from a simple question that stays', () => {
     for (const group of both([asksSimple, asksAfterYes, tripsIfStock])) {
-      expect(ids(group, { keeps_perishables: true }).sort()).toEqual([
+      expect(ids(group, { keeps_perishables: true }).toSorted()).toEqual([
         'keeps_perishables',
         'perishable_stock_value',
         'staff_trips_per_week',
@@ -196,7 +198,7 @@ describe('a detailed question replaces the simple one', () => {
       questions: [{ ask: shared.perishable_stock_value }],
     });
     for (const group of both([stockIfDriving, tripsIfStock, always])) {
-      expect(ids(group, { perishable_stock_value: 5_000_00 }).sort()).toEqual([
+      expect(ids(group, { perishable_stock_value: 5_000_00 }).toSorted()).toEqual([
         'perishable_stock_value',
         'staff_trips_per_week',
       ]);
@@ -205,8 +207,8 @@ describe('a detailed question replaces the simple one', () => {
 
   it('not when two replacements wait for each other, and it still finishes', () => {
     for (const group of both([stockIfDriving, tripsIfStock])) {
-      expect(ids(group, {}).sort()).toEqual(['keeps_perishables', 'staff_drive']);
-      expect(ids(group, { staff_drive: true, keeps_perishables: true }).sort()).toEqual([
+      expect(ids(group, {}).toSorted()).toEqual(['keeps_perishables', 'staff_drive']);
+      expect(ids(group, { staff_drive: true, keeps_perishables: true }).toSorted()).toEqual([
         'keeps_perishables',
         'perishable_stock_value',
         'staff_drive',

@@ -1,3 +1,5 @@
+import { parseArgs } from 'node:util';
+
 // Judges the app's model. See docs/model-evals.md.
 //   pnpm eval:models                           with the thinking effort that the app uses
 //   pnpm eval:models low medium high           with these efforts
@@ -5,12 +7,15 @@
 //   pnpm eval:models --only sums,broken-text   only these, e.g. after changing them
 //   pnpm eval:models --saved                   compare everything recorded, for free
 import { EFFORT, MODEL } from '@parity/reading';
-import { parseArgs } from 'node:util';
-import { cases, fingerprintOf, promptFor, type Case } from './cases.js';
+
+import { cases, fingerprintOf, promptFor } from './cases.js';
+import type { Case } from './cases.js';
 import { ask } from './openrouter.js';
 import { writeReport } from './report.js';
-import { savedRuns, saveRun, type SavedAnswer, type SavedRun } from './results.js';
-import { outcomeOf, outdatedAnswers, summarize, type Summary } from './summary.js';
+import { savedRuns, saveRun } from './results.js';
+import type { SavedAnswer, SavedRun } from './results.js';
+import { outcomeOf, outdatedAnswers, summarize } from './summary.js';
+import type { Summary } from './summary.js';
 import { count } from './verdict.js';
 
 /** The efforts that OpenRouter accepts for this model and that a reading can afford. */
@@ -145,6 +150,7 @@ const shown = options.saved || options.only ? [] : efforts.map(nameOf);
 for (const summary of summaries) if (shown.includes(summary.model)) printDetails(summary);
 printComparison(summaries);
 const outdated = outdatedAnswers(saved);
-if (outdated > 0)
+if (outdated > 0) {
   console.log(`${outdated} older answers left out: the case or the prompt changed.`);
+}
 console.log(`Charts: ${writeReport(summaries, outdated)}`);

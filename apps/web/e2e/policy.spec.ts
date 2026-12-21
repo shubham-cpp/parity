@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
 import { accept, currentValue, value, policyOf } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
@@ -20,7 +23,10 @@ const look = (page: Page) => page.waitForTimeout(450);
 /** The button that shows what stands around the policy's words. */
 const words = (page: Page, itemId: string) => page.locator(`#${itemId}-words`);
 
-/** Agrees with the AI. A suggested "Not covered" needs a choice first, because a wrong one hides a loss. */
+/**
+ * Agrees with the AI. A suggested "Not covered" needs a choice first, because a wrong one hides a
+ * loss.
+ */
 async function agree(page: Page) {
   const item = currentValue(page);
   const confirm = item.getByRole('button', { name: /^Confirm/ });
@@ -278,7 +284,9 @@ test('a row keeps its height when it is confirmed, and a change can be cancelled
 test('a slow save takes the agent nowhere, and other presses wait their turn', async ({ page }) => {
   await read(page, 'Harbor Thistle Grill');
   await page.route('**/api/v1/policies/*?revision=*', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1_500);
+    });
     await route.continue();
   });
   const press = async (itemId: string) => {

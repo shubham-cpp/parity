@@ -1,4 +1,5 @@
-import { catalogue, itemIds, type CoverageItem } from '@parity/coverage';
+import { catalogue, itemIds } from '@parity/coverage';
+import type { CoverageItem } from '@parity/coverage';
 
 const answerFormat = (item: CoverageItem): string => {
   switch (item.type) {
@@ -23,8 +24,8 @@ const itemList = itemIds
   .join('\n');
 
 /**
- * These rules only make good answers likely. Nothing depends on the model following them: the source
- * check and the agent decide what is accepted.
+ * These rules only make good answers likely. Nothing depends on the model following them: the
+ * source check and the agent decide what is accepted.
  */
 export const instructions = `You read the text of one business insurance policy and report what it says about a fixed list of items.
 

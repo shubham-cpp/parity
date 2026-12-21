@@ -1,8 +1,11 @@
 // `pnpm record [sample ids]` reads the samples with the real model and stores its raw output in
 // place of the current recordings. A sample that fails keeps the recording it had.
 import { writeFile } from 'node:fs/promises';
+
 import { openRouterReader, readPdfPages, readPolicy } from '@parity/reading';
-import { samples, type Recording } from './index.js';
+
+import { samples } from './index.js';
+import type { Recording } from './index.js';
 
 const apiKey = process.env.OPENROUTER_API_KEY;
 if (!apiKey) {

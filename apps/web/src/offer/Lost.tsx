@@ -1,9 +1,11 @@
 import type { ClientOffer } from '@parity/contracts';
+
 import { dateTime, listOf } from '../wording';
 
 /** An answer that came after another one, so the server did not take it. */
 export type LostAnswer =
-  { kind: 'signature'; name: string } | { kind: 'refusal'; labels: string[]; note: string | null };
+  | { kind: 'signature'; name: string }
+  | { kind: 'refusal'; labels: string[]; note: string | null };
 
 /** Keeps what the client wrote in sight, because it is nowhere else. */
 export function Lost({ lost, offer }: { lost: LostAnswer; offer: ClientOffer }) {

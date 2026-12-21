@@ -18,8 +18,8 @@ const numberedHeading =
   /^(?:section|part|article|chapter|schedule|endorsement)\s+(?:[ivx]+|\d+|[a-z])\b[^$]{0,60}$/i;
 
 /**
- * A part can also begin without a number: "Liability conditions" or "Change endorsement (NM 30 02)".
- * A new page alone begins nothing, since a part can go on there.
+ * A part can also begin without a number: "Liability conditions" or "Change endorsement (NM 30
+ * 02)". A new page alone begins nothing, since a part can go on there.
  */
 const plainTitles = [
   /^[A-Z][\w-]*(?: [\w-]+){0,5} (?:conditions|definitions|endorsement|exclusions?)(?: \([^()]+\))?$/,
@@ -54,8 +54,8 @@ export function surroundingsOf(pages: readonly string[], source: Source): Surrou
   const last = all.findLastIndex(touched);
 
   /**
-   * One line, also when that is on another page. The first or last line of a page may only be a page
-   * number, so then the next one is shown too.
+   * One line, also when that is on another page. The first or last line of a page may only be a
+   * page number, so then the next one is shown too.
    */
   const around = (from: number, step: 1 | -1) => {
     const found: Line[] = [];
@@ -66,7 +66,7 @@ export function surroundingsOf(pages: readonly string[], source: Source): Surrou
       const isEdge = line.page !== all[at - 1]?.page || line.page !== all[at + 1]?.page;
       if (!isEdge) break;
     }
-    return step === 1 ? found : found.reverse();
+    return step === 1 ? found : found.toReversed();
   };
 
   return {

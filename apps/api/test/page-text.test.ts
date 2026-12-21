@@ -1,6 +1,8 @@
 import { readPdfPages } from '@parity/reading';
-import { samples, type Sample } from '@parity/samples';
+import { samples } from '@parity/samples';
+import type { Sample } from '@parity/samples';
 import { beforeEach, expect, it, vi } from 'vitest';
+
 import { PageText } from '../src/policies/page-text.js';
 
 vi.mock('@parity/reading', () => ({ readPdfPages: vi.fn() }));
@@ -27,7 +29,8 @@ it('opens a sample again after that failed', async () => {
   open.mockRejectedValueOnce(new Error('no memory')).mockResolvedValue(['Policy']);
   const pageText = new PageText();
   await expect(pageText.ofSample(first)).rejects.toThrow('no memory');
-  expect(await pageText.ofSample(first)).toEqual(['Policy']);
+  const again = await pageText.ofSample(first);
+  expect(again).toEqual(['Policy']);
 });
 
 it('opens one PDF at a time, and says so when too many wait', async () => {
@@ -35,7 +38,9 @@ it('opens one PDF at a time, and says so when too many wait', async () => {
   let most = 0;
   open.mockImplementation(async () => {
     most = Math.max(most, ++now);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
     now--;
     return ['Policy'];
   });

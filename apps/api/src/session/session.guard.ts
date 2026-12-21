@@ -1,10 +1,7 @@
-import {
-  createParamDecorator,
-  Injectable,
-  type CanActivate,
-  type ExecutionContext,
-} from '@nestjs/common';
+import { createParamDecorator, Injectable } from '@nestjs/common';
+import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
+
 import { Database } from '../database/database.js';
 import type { Workspace } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';

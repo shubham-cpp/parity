@@ -1,6 +1,7 @@
 import type { CarrierName, FormQuestion } from '@parity/contracts';
 import { Popover } from 'antd';
-import { useRef, useState, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
+import { useRef, useState } from 'react';
+import type { ComponentProps, Dispatch, SetStateAction } from 'react';
 
 export interface Asked {
   question: FormQuestion;
@@ -40,17 +41,24 @@ export function CarrierCards({ carriers, asked, shown, onShow, onGo }: Props) {
           onShow={(isShown, isKept = false) => {
             setKept(isKept ? carrier.id : undefined);
             // Another list can be open by the time this one closes.
-            onShow((id) => (isShown ? carrier.id : id === carrier.id ? undefined : id));
+            onShow((id) => shownAfter(id, carrier.id, isShown));
           }}
           onPoint={(isShown) => {
-            if (!isInUse())
-              onShow((id) => (isShown ? carrier.id : id === carrier.id ? undefined : id));
+            if (!isInUse()) {
+              onShow((id) => shownAfter(id, carrier.id, isShown));
+            }
           }}
           onGo={onGo}
         />
       ))}
     </ul>
   );
+}
+
+/** Which list is open after this one opens or closes. */
+function shownAfter(id: string | undefined, carrierId: string, isShown: boolean) {
+  if (isShown) return carrierId;
+  return id === carrierId ? undefined : id;
 }
 
 interface CardProps {
@@ -182,5 +190,5 @@ function CarrierCard(props: CardProps) {
 
 /** Without the description that Ant Design adds, which would read the whole list with the name. */
 const CardButton = ({ 'aria-describedby': _, ...props }: ComponentProps<'button'>) => (
-  <button {...props} />
+  <button type="button" {...props} />
 );

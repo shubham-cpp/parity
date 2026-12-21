@@ -1,8 +1,11 @@
 // `pnpm eval` checks the recorded results. `pnpm eval --live` asks the real model.
 import type { Value } from '@parity/coverage';
 import { extractFrom, openRouterReader, readPdfPages, readPolicy } from '@parity/reading';
-import { samples, type Sample } from './index.js';
-import { count, judge, type Judged } from './score.js';
+
+import { samples } from './index.js';
+import type { Sample } from './index.js';
+import { count, judge } from './score.js';
+import type { Judged } from './score.js';
 
 const live = process.argv.includes('--live');
 const apiKey = process.env.OPENROUTER_API_KEY;
@@ -22,11 +25,13 @@ async function evaluate({ pdf, answers, recording }: Sample): Promise<Judged[]> 
 }
 
 // Amounts are in cents, as everywhere in the code.
-const said = (value: Value | null) =>
-  !value ? 'nothing usable' : value.status === 'stated' ? String(value.value) : value.status;
+function said(value: Value | null): string {
+  if (!value) return 'nothing usable';
+  return value.status === 'stated' ? String(value.value) : value.status;
+}
 
-const groups = { tidy: [] as Judged[], realistic: [] as Judged[] };
-const rows: Record<string, object> = {};
+const groups: Record<Sample['kind'], Judged[]> = { tidy: [], realistic: [] };
+const rows: Record<string, ReturnType<typeof count> | { error: string }> = {};
 let failed = 0;
 for (const sample of samples) {
   try {

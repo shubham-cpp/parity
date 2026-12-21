@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+
 import type { Chapter } from './chapters';
 import { PREMIUM_CHAPTER } from './form-state';
 
@@ -10,6 +11,12 @@ interface Props {
   /** Questions that an answer in another chapter brought up, and that the agent has not seen yet. */
   unseen: ReadonlySet<string>;
   onOpen: (id: string) => void;
+}
+
+function progressOf(id: string, left: number, total: number) {
+  if (left === 0) return '✓ Done';
+  if (id === PREMIUM_CHAPTER) return 'Optional';
+  return `${total - left} of ${total}`;
 }
 
 /** The parts of the form, and how far each one is. */
@@ -41,11 +48,7 @@ export function Chapters({ chapters, current, open, unseen, onOpen }: Props) {
               >
                 <span className="chapter-title">{title}</span>{' '}
                 <span className="chapter-state">
-                  {left === 0
-                    ? '✓ Done'
-                    : id === PREMIUM_CHAPTER
-                      ? 'Optional'
-                      : `${questions.length - left} of ${questions.length}`}
+                  {progressOf(id, left, questions.length)}
                   {added > 0 && <strong>, {added} new</strong>}
                 </span>
               </button>

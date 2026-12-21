@@ -1,12 +1,13 @@
 import type { PolicyItems } from '@parity/contracts';
 import { itemIds, labelOf } from '@parity/coverage';
+
 import { describe } from './wording';
 
 interface Props {
   isReading: boolean;
   /**
-   * The values that came while the agent was busy with the page. They fill in here, and nothing moves
-   * until the agent asks to check them.
+   * The values that came while the agent was busy with the page. They fill in here, and nothing
+   * moves until the agent asks to check them.
    */
   items: PolicyItems | undefined;
 }
@@ -14,6 +15,9 @@ interface Props {
 /** The items that the AI looks for. */
 export function WaitingItems({ isReading, items }: Props) {
   const isWaiting = isReading && !items;
+  let status = 'Not read yet';
+  if (items) status = 'To confirm';
+  else if (isReading) status = 'Waiting';
   return (
     <>
       <div className="check-head">
@@ -42,9 +46,7 @@ export function WaitingItems({ isReading, items }: Props) {
                 {items && describe(itemId, items[itemId].value)}
                 {isWaiting && <span aria-hidden className="item-blank" />}
               </span>
-              <span className="item-status">
-                {items ? 'To confirm' : isReading ? 'Waiting' : 'Not read yet'}
-              </span>
+              <span className="item-status">{status}</span>
             </h3>
           </li>
         ))}

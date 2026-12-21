@@ -1,7 +1,10 @@
-import { reasonLength, type ReviewItem } from '@parity/contracts';
+import { reasonLength } from '@parity/contracts';
+import type { ReviewItem } from '@parity/contracts';
 import { hasText, labelOf } from '@parity/coverage';
 import { Button, Input } from 'antd';
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { SyntheticEvent } from 'react';
+
 import { useFocusReturn } from './focus-return';
 import { changeText, materialityText, plural } from './wording';
 
@@ -71,7 +74,7 @@ function Reason({ item, saving, disabled, onSubmit, onCancel }: ReasonProps) {
 
   const focusText = () => form.current?.querySelector('textarea')?.focus();
   useEffect(() => {
-    focusText();
+    form.current?.querySelector('textarea')?.focus();
   }, []);
   // The button that had the focus goes away.
   useEffect(() => {

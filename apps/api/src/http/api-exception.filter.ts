@@ -1,18 +1,16 @@
-import {
-  Catch,
-  HttpException,
-  HttpStatus,
-  Logger,
-  type ArgumentsHost,
-  type ExceptionFilter,
-} from '@nestjs/common';
+import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { ApiError } from '@parity/contracts';
 import type { Response } from 'express';
+
 import { ApiException } from './api.exception.js';
 import { REQUEST_ID_HEADER } from './response-headers.js';
 import { InvalidRequestException } from './zod.pipe.js';
 
-/** Turns every failure into the shared `ApiError` body. Details of unexpected 5xx errors stay in the log. */
+/**
+ * Turns every failure into the shared `ApiError` body. Details of unexpected 5xx errors stay in the
+ * log.
+ */
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(ApiExceptionFilter.name);

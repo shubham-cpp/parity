@@ -1,11 +1,13 @@
-import { itemIds, type ItemId, type Value } from './catalogue.js';
-import { blocksBinding, type Finding } from './compare.js';
+import { itemIds } from './catalogue.js';
+import type { ItemId, Value } from './catalogue.js';
+import { blocksBinding } from './compare.js';
+import type { Finding } from './compare.js';
 
 export interface Review {
   premiumCents: number;
   /**
-   * The latest comparison. Restoring coverage means adding an endorsement, quoting again and comparing
-   * again, so a restored item is simply no longer `lost` or `reduced` here.
+   * The latest comparison. Restoring coverage means adding an endorsement, quoting again and
+   * comparing again, so a restored item is simply no longer `lost` or `reduced` here.
    */
   findings: readonly Finding[];
   /** What the client is asked to accept. See `canBeAccepted`. */
@@ -42,8 +44,8 @@ export type BindDecision = { allowed: true } | { allowed: false; blocks: BindBlo
 
 /**
  * Whether the client can agree to this in writing: to a loss, or to a change that nobody can name
- * because the current policy does not say what it gives today. A value that the quote leaves out can
- * not be accepted. The carrier has to say it.
+ * because the current policy does not say what it gives today. A value that the quote leaves out
+ * can not be accepted. The carrier has to say it.
  */
 export function canBeAccepted({ result, current, quote }: Finding): boolean {
   if (result === 'lost' || result === 'reduced') return true;
@@ -91,8 +93,8 @@ export function canBind(review: Review): BindDecision {
 }
 
 /**
- * Whether a name or reason says anything: at least one letter or digit, in any script. Some invisible
- * characters, such as the Hangul filler, count as letters, so those are taken out.
+ * Whether a name or reason says anything: at least one letter or digit, in any script. Some
+ * invisible characters, such as the Hangul filler, count as letters, so those are taken out.
  */
 export const hasText = (text: string) =>
   /[[\p{L}\p{N}]--\p{Default_Ignorable_Code_Point}]/v.test(text);

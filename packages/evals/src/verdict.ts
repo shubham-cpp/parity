@@ -23,8 +23,8 @@ export interface Gate {
 export const APP_TIMEOUT_MS = 30_000;
 
 /**
- * What "good enough for Parity" means. These were set before any model was tried. Change them when the
- * product needs something else, never because a model just misses them.
+ * What "good enough for Parity" means. These were set before any model was tried. Change them when
+ * the product needs something else, never because a model just misses them.
  */
 export function gatesFor(outcomes: readonly Outcome[]): Gate[] {
   const readings = outcomes.filter(({ each }) => 'pages' in each);
@@ -79,7 +79,7 @@ export const count = ({ right, wrong, missed }: Pick<Totals, 'right' | 'wrong' |
   right + wrong + missed;
 
 /** Nothing measured is never a pass. */
-const percent = (part: number, whole: number) => (whole === 0 ? NaN : (part / whole) * 100);
+const percent = (part: number, whole: number) => (whole === 0 ? Number.NaN : (part / whole) * 100);
 
 const atLeast = (name: string, part: number, whole: number, needed: number): Gate => ({
   name,

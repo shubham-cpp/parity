@@ -1,7 +1,9 @@
 import { labelOf } from '@parity/coverage';
 import { Icon } from '@parity/ui';
 import { Button } from 'antd';
-import { useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { FocusEvent } from 'react';
+
 import type { ItemProps } from './Item';
 import { ItemForm } from './ItemForm';
 import { showWhole } from './showWhole';
@@ -17,7 +19,10 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
   // the agent has to choose that, because a wrong "Not covered" would hide a loss.
   const mustChoose = value.status !== 'stated' && !confirmed;
   const [correcting, setCorrecting] = useState(false);
-  /** Once the agent is at work here, the form stays when the page loads what another window confirmed. */
+  /**
+   * Once the agent is at work here, the form stays when the page loads what another window
+   * confirmed.
+   */
   const [begun, setBegun] = useState<{ mustChoose: boolean; confirmed: typeof confirmed }>();
   const begin = () => {
     if (!begun) setBegun({ mustChoose, confirmed });

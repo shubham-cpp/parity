@@ -1,7 +1,9 @@
 import type { ClientOffer } from '@parity/contracts';
+
 import { OfferRecord } from '../OfferRecord';
 import { dateTime, listOf } from '../wording';
-import { Lost, type LostAnswer } from './Lost';
+import { Lost } from './Lost';
+import type { LostAnswer } from './Lost';
 import { startText } from './start-text';
 
 interface Props {
@@ -10,6 +12,11 @@ interface Props {
   lost: LostAnswer | null;
   isLoading: boolean;
   onReload: () => void;
+}
+
+function headingOf(carrierName: string, isBound: boolean, isLost: boolean) {
+  if (isBound) return `Your new policy with ${carrierName} is set up`;
+  return isLost ? 'This offer is already signed' : 'You signed';
 }
 
 /** After the client's answer: what they said, and what happens next. */
@@ -57,11 +64,7 @@ export function Answered({ offer, lost, isLoading, onReload }: Props) {
       <title>{`${bound ? 'Your new policy' : 'Signed'} | Parity`}</title>
       <p className="case-name">{business}</p>
       <h1 className="page-title" tabIndex={-1}>
-        {bound
-          ? `Your new policy with ${carrier.name} is set up`
-          : lost
-            ? 'This offer is already signed'
-            : 'You signed'}
+        {headingOf(carrier.name, Boolean(bound), Boolean(lost))}
       </h1>
       {lost && <Lost lost={lost} offer={offer} />}
       {bound ? (

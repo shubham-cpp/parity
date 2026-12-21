@@ -1,5 +1,6 @@
 import { policySchema } from '@parity/contracts';
-import { catalogue, itemIds, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import { catalogue, itemIds } from '@parity/coverage';
+import type { CoverageItem, ItemId, Value } from '@parity/coverage';
 import { z } from 'zod';
 
 /** What the model says about one item, before any check. */
@@ -26,9 +27,9 @@ const outputSchema = z.object({
 });
 
 /**
- * The same shape for the model. Written by hand, because strict schemas want every property required,
- * no other properties and no bounds on lists. A list is smaller than one property per item;
- * `parseClaims` checks that each item is there once.
+ * The same shape for the model. Written by hand, because strict schemas want every property
+ * required, no other properties and no bounds on lists. A list is smaller than one property per
+ * item; `parseClaims` checks that each item is there once.
  */
 export const outputJsonSchema = {
   type: 'object',
@@ -67,12 +68,18 @@ export function parseClaims(output: string): Claims | null {
   const byId = new Map(items.map((item) => [item.item, item]));
   if (items.length !== itemIds.length || byId.size !== itemIds.length) return null;
 
-  return Object.fromEntries(
-    items.map(({ item, status, value, page, quote }) => [
+  const claims = Object.fromEntries(
+    items.map(({ item, status, value, page, quote }): [ItemId, Claim] => [
       item,
       { page, quote, value: status === 'stated' ? parseValue(item, value ?? '') : { status } },
     ]),
-  ) as Claims;
+  );
+  return hasEveryItem(claims) ? claims : null;
+}
+
+/** The checks above already make this true. It tells the types so. */
+function hasEveryItem(claims: Partial<Record<string, Claim>>): claims is Claims {
+  return itemIds.every((itemId) => claims[itemId] !== undefined);
 }
 
 /** The model writes dollars, as the policy does. Code turns them into cents. */
@@ -82,7 +89,7 @@ function parseValue(itemId: ItemId, text: string): Value | null {
   let value: unknown = trimmed;
   if (item.type === 'included') value = trimmed === 'included';
   if (item.type === 'money' && /^\$?[\d,]+(\.\d\d)?$/.test(trimmed)) {
-    value = Math.round(Number(trimmed.replace(/[$,]/g, '')) * 100);
+    value = Math.round(Number(trimmed.replaceAll(/[$,]/g, '')) * 100);
   }
   if ((item.type === 'months' || item.type === 'hours') && /^\d+$/.test(trimmed)) {
     value = Number(trimmed);

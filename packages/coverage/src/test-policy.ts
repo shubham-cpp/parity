@@ -25,4 +25,5 @@ const base: Policy = {
 
 /** An ordinary policy with some items changed. */
 export const policyWith = (changes: Partial<Record<ItemId, Value>>) =>
+  // SAFETY: a test may give an item a value of another item, and the code under test reads that as unknown.
   ({ ...base, ...changes }) as Policy;

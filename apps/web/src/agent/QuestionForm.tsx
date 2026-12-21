@@ -3,14 +3,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router';
+
 import { getSubmission, saveSubmission, sessionEnded } from '../api';
 import { Note } from '../Note';
 import { PageTitle } from '../PageTitle';
 import { useOneAtATime } from '../useOneAtATime';
-import { DraftSaver, type SaveState } from './drafts';
 import { CarrierCards } from './CarrierCards';
 import { Chapters } from './Chapters';
 import { chaptersOf } from './chapters';
+import { DraftSaver } from './drafts';
+import type { SaveState } from './drafts';
 import { ExampleAnswers } from './ExampleAnswers';
 import {
   changeOf,
@@ -24,19 +26,12 @@ import {
   savedIn,
   stillNeededText,
   typedIn,
-  type FormState,
 } from './form-state';
+import type { FormState } from './form-state';
 import { Lockable, LockedNote } from './Locked';
 import { PreparedNote } from './PreparedNote';
-import {
-  answerText,
-  isBlank,
-  isInvalid,
-  QuestionField,
-  toAnswer,
-  toEntry,
-  type Entry,
-} from './QuestionField';
+import { answerText, isBlank, isInvalid, QuestionField, toAnswer, toEntry } from './QuestionField';
+import type { Entry } from './QuestionField';
 import { HeldAnswers, NotSaved } from './SaveProblems';
 import { Steps } from './Steps';
 import { useSlide } from './useSlide';
@@ -69,7 +64,8 @@ export function QuestionForm({
     isReloaded: false,
   });
   /**
-   * What the agent entered on this page. The reply to a save never changes it, so no typed text is lost.
+   * What the agent entered on this page. The reply to a save never changes it, so no typed text is
+   * lost.
    */
   const [entered, setEntered] = useState<Record<string, Entry>>({});
   const [save, setSave] = useState<SaveState>({ name: 'saved' });
@@ -99,18 +95,16 @@ export function QuestionForm({
             isExample: false,
             isReloaded: true,
           }));
-          setEntered((before) => {
-            const isKept = ([id, entry]: [string, Entry]) => {
-              const question = questionOf(stored, id);
-              return (
-                (id === PREMIUM
-                  ? typed.currentPremiumCents !== undefined
-                  : typed.answers?.[id] !== undefined) ||
-                (question !== undefined && isInvalid(question, entry))
-              );
-            };
-            return Object.fromEntries(Object.entries(before).filter(isKept));
-          });
+          const isKept = ([id, entry]: [string, Entry]) => {
+            const question = questionOf(stored, id);
+            return (
+              (id === PREMIUM
+                ? typed.currentPremiumCents !== undefined
+                : typed.answers?.[id] !== undefined) ||
+              (question !== undefined && isInvalid(question, entry))
+            );
+          };
+          setEntered((before) => Object.fromEntries(Object.entries(before).filter(isKept)));
         },
         onState: (state) => {
           setSave(state);
@@ -135,14 +129,14 @@ export function QuestionForm({
     if (isStopped) document.activeElement?.scrollIntoView({ block: 'nearest' });
   }, [isStopped]);
 
-  function openChapter(chapter: string) {
+  function openChapter(chapterId: string) {
     setForm((before) => {
       const here = new Set(
-        before.view.questions.filter((each) => each.chapter === chapter).map(({ id }) => id),
+        before.view.questions.filter((each) => each.chapter === chapterId).map(({ id }) => id),
       );
       return {
         ...before,
-        chapter,
+        chapter: chapterId,
         unseen: new Set([...before.unseen].filter((id) => !here.has(id))),
       };
     });
@@ -232,10 +226,14 @@ export function QuestionForm({
 
   function fillExample({ answers, currentPremiumCents }: NonNullable<SubmissionView['example']>) {
     setEntered({});
-    setForm(({ view, chapter }) => ({
-      chapter,
+    setForm((before) => ({
+      chapter: before.chapter,
       unseen: new Set(),
-      view: { ...view, currentPremiumCents, answers: { ...view.answers, ...answers } },
+      view: {
+        ...before.view,
+        currentPremiumCents,
+        answers: { ...before.view.answers, ...answers },
+      },
       news: EXAMPLE_NEWS,
       fromBefore: new Set(),
       isExample: true,
@@ -255,9 +253,12 @@ export function QuestionForm({
       return;
     }
     // The last answer may have brought new questions, which this render does not know yet.
-    const [first] = withoutAnswer(
-      chaptersOf(saver.view).flatMap(({ questions }) => questions.map(({ question }) => question)),
-    ).filter(({ id }) => id !== PREMIUM);
+    const first = chaptersOf(saver.view)
+      .flatMap((each) => each.questions.map(({ question }) => question))
+      .find(
+        (question) =>
+          question.id !== PREMIUM && toAnswer(question, entryOf(question)) === undefined,
+      );
     if (!first || evenIfMissing) {
       await navigate(`/policies/${policyId}/quotes`);
       return;
@@ -268,9 +269,9 @@ export function QuestionForm({
   }
 
   /** From the end of a chapter, so the agent has to start at the top of the next one. */
-  function turnTo(chapter: string) {
+  function turnTo(chapterId: string) {
     onTurn();
-    openChapter(chapter);
+    openChapter(chapterId);
     setTarget({ id: 'chapter' });
   }
 
@@ -292,8 +293,8 @@ export function QuestionForm({
     shown.map(({ question }) => question.id).join(),
   );
   const missing = withoutAnswer(questions);
-  const asked = chapters.flatMap(({ questions }) =>
-    questions.map(({ question }) => {
+  const asked = chapters.flatMap((each) =>
+    each.questions.map(({ question }) => {
       const answer = toAnswer(question, entryOf(question));
       return { question, answer: answer === undefined ? undefined : answerText(question, answer) };
     }),

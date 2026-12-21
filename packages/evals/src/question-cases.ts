@@ -1,8 +1,9 @@
 import { longDocument } from './long-document.js';
 
 /**
- * Skills around the app's own task, so that a model is not chosen for one narrow trick. Every answer
- * can be checked by code: a number, one of the given words, or words copied from the document.
+ * Skills around the app's own task, so that a model is not chosen for one narrow trick. Every
+ * answer can be checked by code: a number, one of the given words, or words copied from the
+ * document.
  */
 export interface QuestionCase {
   id: string;

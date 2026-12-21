@@ -1,4 +1,6 @@
-import { catalogue, itemIds, type CoverageItem, type ItemId } from '@parity/coverage';
+import { catalogue, itemIds } from '@parity/coverage';
+import type { CoverageItem, ItemId } from '@parity/coverage';
+
 import type { SampleDocument } from './documents.js';
 
 const usd = new Intl.NumberFormat('en-US', {

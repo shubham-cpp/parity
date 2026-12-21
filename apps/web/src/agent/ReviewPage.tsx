@@ -1,17 +1,15 @@
-import {
-  maxDaysAhead,
-  noteLength,
-  type AgentBlock,
-  type ReviewItem,
-  type ReviewView,
-} from '@parity/contracts';
-import { labelOf, type ItemId } from '@parity/coverage';
+import { maxDaysAhead, noteLength } from '@parity/contracts';
+import type { AgentBlock, ReviewItem, ReviewView } from '@parity/contracts';
+import { labelOf } from '@parity/coverage';
+import type { ItemId } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { decide, getReview, messageOf, sendOffer, sessionEnded, type Decision } from '../api';
+
+import { decide, getReview, messageOf, sendOffer, sessionEnded } from '../api';
+import type { Decision } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { useOneAtATime } from '../useOneAtATime';
@@ -183,7 +181,7 @@ function Review({ view, quoted, isReloadFailed }: ReviewProps) {
                     pending={pending}
                     isLocked={view.sent !== null}
                     error={madeFor === item.finding.itemId ? error : undefined}
-                    onDecide={(made) => decideNow({ made, itemId: item.finding.itemId })}
+                    onDecide={(next) => decideNow({ made: next, itemId: item.finding.itemId })}
                   />
                 ))}
               </ul>
@@ -330,11 +328,12 @@ interface ReadyProps {
   runOne: ReturnType<typeof useOneAtATime>;
 }
 
+const twoDigits = (part: number) => String(part).padStart(2, '0');
+
 /** A day of the agent's own calendar, as `<input type="date">` has it. */
 function dayFromToday(days: number): string {
   const day = new Date();
   day.setDate(day.getDate() + days);
-  const twoDigits = (part: number) => String(part).padStart(2, '0');
   return [day.getFullYear(), twoDigits(day.getMonth() + 1), twoDigits(day.getDate())].join('-');
 }
 
@@ -510,8 +509,8 @@ function jump(event: React.MouseEvent<HTMLAnchorElement>, to = event.currentTarg
 }
 
 /**
- * Where to go after a decision: to the item itself while it is open, to one that the decision opened
- * again, or else to the next open one in the list. Null when nothing is open.
+ * Where to go after a decision: to the item itself while it is open, to one that the decision
+ * opened again, or else to the next open one in the list. Null when nothing is open.
  */
 function nextItem(before: Quoted, after: Quoted, from: ItemId | undefined): ItemId | null {
   const open = openItems(after);
@@ -537,8 +536,9 @@ function newsOf(made: Decision, before: Quoted, after: Quoted): string {
 }
 
 function done(made: Decision): string {
-  if (made.kind === 'endorsements')
+  if (made.kind === 'endorsements') {
     return 'undo' in made ? 'Endorsement removed.' : 'Endorsement added.';
+  }
   const label = labelOf(made.id);
   if (made.kind === 'acceptances') {
     return 'undo' in made

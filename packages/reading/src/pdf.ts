@@ -1,10 +1,17 @@
 import { Worker } from 'node:worker_threads';
+
 import { pdfLimits } from '@parity/contracts';
-import { workerFile, type PdfJob, type PdfReply, type problems } from './pdf-worker.js';
+
 import { tidy } from './document.js';
+import { workerFile } from './pdf-worker.js';
+import type { PdfJob, PdfReply, problems } from './pdf-worker.js';
 
 export type PdfProblem =
-  (typeof problems)[number] | 'not_pdf' | 'too_large' | 'no_text' | 'too_slow';
+  | (typeof problems)[number]
+  | 'not_pdf'
+  | 'too_large'
+  | 'no_text'
+  | 'too_slow';
 
 export class PdfError extends Error {
   constructor(readonly problem: PdfProblem) {

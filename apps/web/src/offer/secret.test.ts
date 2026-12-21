@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
 import { takeSecret } from './secret';
 
 beforeEach(() => {

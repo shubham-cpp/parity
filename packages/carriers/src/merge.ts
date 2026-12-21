@@ -1,13 +1,6 @@
 import type { AskedQuestion, Carrier } from './carrier.js';
-import {
-  derive,
-  isAnswerTo,
-  meets,
-  type Answer,
-  type Answers,
-  type Condition,
-  type Question,
-} from './questions.js';
+import { derive, isAnswerTo, meets } from './questions.js';
+import type { Answer, Answers, Condition, Question } from './questions.js';
 import { shared } from './shared-questions.js';
 
 export interface Form {
@@ -41,8 +34,8 @@ export const questionsOf = (carrier: Carrier): readonly AskedQuestion[] => [
 ];
 
 /**
- * Everything that must be true before a carrier asks a question: its own condition, and those of the
- * questions it follows. Empty when it always asks, undefined when it never does.
+ * Everything that must be true before a carrier asks a question: its own condition, and those of
+ * the questions it follows. Empty when it always asks, undefined when it never does.
  */
 function conditionsFor(carrier: Carrier, id: string): Condition[] | undefined {
   const entry = questionsOf(carrier).find(({ ask }) => ask.id === id);
@@ -79,19 +72,20 @@ export function merge(carriers: readonly Carrier[], given: Answers): Form {
   // Step 1: decide which simple questions to replace. One whose decision needs the answer to another
   // undecided one waits for a later round. Those that only wait for each other are not replaced.
   let undecided = [...questions.values()].filter(({ derivedFrom }) => derivedFrom);
+  const isWaiting = (conditions: Condition[]) =>
+    conditions.some(({ question }) => undecided.some(({ id }) => id === question));
   let before;
   do {
     before = undecided.length;
     undecided = undecided.filter((simple) => {
       const detail = questions.get(simple.derivedFrom?.question ?? '');
       if (!detail) return false;
-      const reasonsToAsk = carriers
-        .map((carrier) => conditionsFor(carrier, detail.id))
-        .filter((conditions) => conditions !== undefined)
+      const reasonsToAsk = carriers.flatMap((carrier) => {
+        const conditions = conditionsFor(carrier, detail.id);
         // Asking "how much?" after a yes to "any?" is no reason to drop "any?".
-        .filter((conditions) => !conditions.some(({ question }) => question === simple.id));
-      const isWaiting = (conditions: Condition[]) =>
-        conditions.some(({ question }) => undecided.some(({ id }) => id === question));
+        const asksAboutIt = conditions?.some(({ question }) => question === simple.id);
+        return conditions && !asksAboutIt ? [conditions] : [];
+      });
       if (reasonsToAsk.some((reason) => !isWaiting(reason) && allMet(reason, answerTo))) {
         detailFor.set(simple.id, detail);
         return false;

@@ -1,5 +1,6 @@
 import type { ApiQueryOptions } from '@nestjs/swagger';
 import { revisionQuerySchema } from '@parity/contracts';
+
 import { ZodPipe } from './zod.pipe.js';
 
 /** For every request that changes a case: `@Query('revision', revisionPipe) revision: number`. */

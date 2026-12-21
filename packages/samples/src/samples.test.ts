@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
+
 import { juniperStreetBakery } from '@parity/carriers';
-import { policySchema, type Failure } from '@parity/contracts';
-import { itemIds, type ItemId } from '@parity/coverage';
+import { policySchema } from '@parity/contracts';
+import type { Failure } from '@parity/contracts';
+import { itemIds } from '@parity/coverage';
+import type { ItemId } from '@parity/coverage';
 import { extractFrom, readPdfPages } from '@parity/reading';
 import { describe, expect, it } from 'vitest';
+
 import { documents } from './documents.js';
-import { samples, type Sample } from './index.js';
+import { samples } from './index.js';
+import type { Sample } from './index.js';
 import { renderSample } from './render.js';
 import { count, judge, outcomes } from './score.js';
 

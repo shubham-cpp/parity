@@ -1,4 +1,5 @@
 import type { Snapshot } from '@parity/contracts';
+
 import { dateTime } from '../wording';
 
 /** After a refusal: what the client said, and what came of it. With it, what the agent writes. */

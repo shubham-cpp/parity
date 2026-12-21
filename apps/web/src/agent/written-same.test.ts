@@ -1,6 +1,8 @@
 import type { ExtractedItem, PolicyItems } from '@parity/contracts';
-import { itemIds, type ItemId, type Value } from '@parity/coverage';
+import { itemIds } from '@parity/coverage';
+import type { ItemId, Value } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
+
 import { alsoOnLine, findingsOf, groupsOf, shownOrder, standsIn } from './written-same';
 
 const stated = (value: number | string | boolean) => ({ status: 'stated', value }) as Value;
@@ -159,7 +161,7 @@ describe('the two groups', () => {
         itemId,
         { ...(itemId === 'medical_expenses' ? { ...same, ...medical } : unread), confirmed: null },
       ]),
-    ) as unknown as PolicyItems,
+    ) as PolicyItems,
   });
   const mention = { page: 1, start: 0, end: 8 };
 
@@ -188,7 +190,7 @@ describe('the two groups', () => {
   });
 
   it('keeps the order of the catalogue in each group, closer looks first', () => {
-    const order = shownOrder(policy({}) as unknown as Parameters<typeof shownOrder>[0]);
+    const order = shownOrder(policy({}) as Parameters<typeof shownOrder>[0]);
     expect(order.at(-1)).toBe('medical_expenses');
     expect(order.slice(0, -1)).toEqual(itemIds.filter((itemId) => itemId !== 'medical_expenses'));
   });

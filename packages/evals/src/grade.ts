@@ -1,6 +1,8 @@
-import { itemIds, type Value } from '@parity/coverage';
+import { itemIds } from '@parity/coverage';
+import type { Value } from '@parity/coverage';
 import { parseClaims } from '@parity/reading';
 import { z } from 'zod';
+
 import type { Case } from './cases.js';
 import type { QuestionCase } from './question-cases.js';
 import type { ReadingCase } from './reading-cases.js';
@@ -75,21 +77,23 @@ function outcomeOf(value: Value | null, expected: Value): Outcome {
   return value?.status === 'unknown' ? 'missed' : 'wrong';
 }
 
-const said = (value: Value | null) =>
-  !value ? 'not usable' : value.status === 'stated' ? String(value.value) : value.status;
+function said(value: Value | null): string {
+  if (!value) return 'not usable';
+  return value.status === 'stated' ? String(value.value) : value.status;
+}
 
 const answersSchema = z.object({
   answers: z.array(z.object({ number: z.number(), answer: z.string().nullable() })),
 });
 
 function gradeQuestions({ questions }: QuestionCase, output: string): Grade {
-  const parsed = answersSchema.safeParse(parseJson(output));
-  if (!parsed.success) return invalid(questions.length);
+  const parsed = answersIn(output);
+  if (!parsed) return invalid(questions.length);
 
   const result = empty();
   for (const [index, [question, expected]] of questions.entries()) {
-    const answer = parsed.data.answers.find(({ number }) => number === index + 1)?.answer ?? null;
-    const outcome = isAnswer(answer, expected) ? 'right' : answer === null ? 'missed' : 'wrong';
+    const answer = parsed.answers.find(({ number }) => number === index + 1)?.answer ?? null;
+    const outcome = answerOutcome(answer, expected);
     result[outcome]++;
     if (outcome !== 'right') {
       result.mistakes.push(
@@ -100,11 +104,16 @@ function gradeQuestions({ questions }: QuestionCase, output: string): Grade {
   return result;
 }
 
+function answerOutcome(answer: string | null, expected: string | number | null): Outcome {
+  if (isAnswer(answer, expected)) return 'right';
+  return answer === null ? 'missed' : 'wrong';
+}
+
 function isAnswer(answer: string | null, expected: string | number | null): boolean {
   if (answer === null || expected === null) return answer === expected;
   const text = answer.trim().replace(/\.$/, '');
   if (typeof expected === 'number') {
-    return /\d/.test(text) && Number(text.replace(/[$,]/g, '')) === expected;
+    return /\d/.test(text) && Number(text.replaceAll(/[$,]/g, '')) === expected;
   }
   // Only a copied passage has to keep its capitals.
   return expected.length > 1 && /[^a-z]/.test(expected)
@@ -112,19 +121,20 @@ function isAnswer(answer: string | null, expected: string | number | null): bool
     : text.toLowerCase() === expected.toLowerCase();
 }
 
-function parseJson(text: string): unknown {
+/** The answers, or null when the output is not what was asked for. */
+function answersIn(text: string): z.infer<typeof answersSchema> | null {
   try {
-    return JSON.parse(text);
+    return answersSchema.parse(JSON.parse(text));
   } catch {
-    return undefined;
+    return null;
   }
 }
 
 /** Line breaks and the shape of quotation marks do not matter, as in the app. */
 const plain = (text: string) =>
   text
-    .replace(/\s+/g, ' ')
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[‐‑–—]/g, '-')
+    .replaceAll(/\s+/g, ' ')
+    .replaceAll(/[‘’]/g, "'")
+    .replaceAll(/[“”]/g, '"')
+    .replaceAll(/[‐‑–—]/g, '-')
     .trim();

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { use, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
+
 import { getQuotes } from '../api';
 import { StepsPlace } from '../steps-place';
 
@@ -18,8 +19,8 @@ interface Props {
 }
 
 /**
- * Where the agent is, in the bar at the top. A step is a link as soon as it can be opened. On every page
- * it has a tick only when nothing is missing there.
+ * Where the agent is, in the bar at the top. A step is a link as soon as it can be opened. On every
+ * page it has a tick only when nothing is missing there.
  */
 export function Steps({ policyId, current, sent, confirmed = true, isWaiting }: Props) {
   const place = use(StepsPlace);
@@ -82,21 +83,21 @@ export function Steps({ policyId, current, sent, confirmed = true, isWaiting }: 
                 <span>{label}</span>
               </>
             );
-            return (
-              <li key={id}>
-                {id === current ? (
-                  <strong className="step" aria-current="step">
-                    {label}
-                  </strong>
-                ) : to ? (
-                  <Link className={className} to={to}>
-                    {content}
-                  </Link>
-                ) : (
-                  <span className={className}>{content}</span>
-                )}
-              </li>
-            );
+            let step = <span className={className}>{content}</span>;
+            if (id === current) {
+              step = (
+                <strong className="step" aria-current="step">
+                  {label}
+                </strong>
+              );
+            } else if (to) {
+              step = (
+                <Link className={className} to={to}>
+                  {content}
+                </Link>
+              );
+            }
+            return <li key={id}>{step}</li>;
           })}
         </ol>
       </nav>,

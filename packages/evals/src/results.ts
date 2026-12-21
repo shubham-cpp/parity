@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+
 import { z } from 'zod';
 
 const answerSchema = z.object({
@@ -31,7 +32,7 @@ const folder = new URL('../results/', import.meta.url);
 
 /** One file for each run, so that no run replaces another. */
 export function saveRun(run: SavedRun): void {
-  const name = `${run.model}_${run.ranAt}`.replace(/[^\w.-]+/g, '-');
+  const name = `${run.model}_${run.ranAt}`.replaceAll(/[^\w.-]+/g, '-');
   writeFileSync(new URL(`${name}.json`, folder), `${JSON.stringify(run, null, 2)}\n`);
 }
 

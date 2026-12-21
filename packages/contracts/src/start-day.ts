@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 /**
- * A day on the calendar, such as `2027-03-01`, and never a moment. Days in this form sort as text. The
- * agent and the server may be in different time zones, so the server only refuses a day that is wrong
- * everywhere on earth. The page offers the days of the agent's own calendar.
+ * A day on the calendar, such as `2027-03-01`, and never a moment. Days in this form sort as text.
+ * The agent and the server may be in different time zones, so the server only refuses a day that is
+ * wrong everywhere on earth. The page offers the days of the agent's own calendar.
  */
 export const startDaySchema = z.iso.date();
 

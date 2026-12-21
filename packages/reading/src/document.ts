@@ -1,5 +1,7 @@
 import type { Source } from '@parity/contracts';
+import { isItemId } from '@parity/coverage';
 import type { ItemId } from '@parity/coverage';
+
 import { pattern, wordings } from './wording.js';
 
 /** One line of the document. Positions are those in its page. */
@@ -37,7 +39,7 @@ export function namesIn(text: string, lineStart: number): Line['names'] {
   let rest = text;
   const names: Line['names'] = [];
   // The order of `wordings`: what belongs to one name is not used for a later one.
-  for (const itemId of Object.keys(wordings) as ItemId[]) {
+  for (const itemId of Object.keys(wordings).filter(isItemId)) {
     rest = rest.replace(pattern(wordings[itemId].name, 'g'), (found, at: number) => {
       const start = lineStart + at;
       names.push({ itemId, start, end: start + found.length });
@@ -77,7 +79,7 @@ export function findIn(
       .map(textOf)
       .join('\n')
       // "con-⏎tents" is one word. The two characters move behind it, so later positions still fit.
-      .replace(/(\p{Ll})-\n(\p{Ll}+)/gu, '$1$2  ')
+      .replaceAll(/(\p{Ll})-\n(\p{Ll}+)/gu, '$1$2  ')
       .replaceAll('\n', ' ');
     return [...text.matchAll(words)].map(({ 0: found, index: start }) => ({
       page,
@@ -96,21 +98,22 @@ export const overlaps = (a: Source, b: Source) =>
  */
 export const flatten = (text: string) =>
   text
-    .replace(/\s+/g, ' ')
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[‐‑–—]/g, '-');
+    .replaceAll(/\s+/g, ' ')
+    .replaceAll(/[‘’]/g, "'")
+    .replaceAll(/[“”]/g, '"')
+    .replaceAll(/[‐‑–—]/g, '-');
 
 /**
- * Page text with single spaces and no empty lines. Line breaks stay. Joined letters such as "ﬀ" become
- * plain ones and invisible characters go, so that a word is found however the PDF writes it.
+ * Page text with single spaces and no empty lines. Line breaks stay. Joined letters such as "ﬀ"
+ * become plain ones and invisible characters go, so that a word is found however the PDF writes
+ * it.
  */
 export const tidy = (text: string) =>
   text
     .normalize('NFKC')
-    .replace(/\u00AD(?=\s*\n)/g, '-') // a soft hyphen shows only at the end of a line
-    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '')
+    .replaceAll(/\u00AD(?=\s*\n)/g, '-') // a soft hyphen shows only at the end of a line
+    .replaceAll(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '')
     .split('\n')
-    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .map((line) => line.replaceAll(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join('\n');

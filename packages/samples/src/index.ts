@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+
 import type { Policy } from '@parity/coverage';
+
 import { documents, insurers } from './documents.js';
-import { recordingSchema, type Recording } from './recording.js';
+import { recordingSchema } from './recording.js';
+import type { Recording } from './recording.js';
 
 export type { Recording } from './recording.js';
 

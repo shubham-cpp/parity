@@ -1,27 +1,34 @@
 import { isDeepStrictEqual } from 'node:util';
+
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ConfirmRequest, PolicyItems, PolicyView } from '@parity/contracts';
 import { itemIds } from '@parity/coverage';
-import { assertPdfFile, PdfError, type PdfProblem } from '@parity/reading';
-import { bakerySample, samples, sha256, type Sample } from '@parity/samples';
-import { mongo, type Model } from 'mongoose';
+import { assertPdfFile, PdfError } from '@parity/reading';
+import type { PdfProblem } from '@parity/reading';
+import { bakerySample, samples, sha256 } from '@parity/samples';
+import type { Sample } from '@parity/samples';
+import type { Model } from 'mongoose';
+
 import { Cases, confirmedPolicy, notRead, ownedBy, sentOf } from '../cases/cases.js';
 import { SubmissionsService } from '../comparison/submissions.service.js';
+import { isDuplicateKey } from '../database/duplicate-key.js';
 import type { StoredPolicy, Workspace } from '../database/models.js';
-import { ENV, type Env } from '../env.js';
+import { ENV } from '../env.js';
+import type { Env } from '../env.js';
 import { ApiException } from '../http/api.exception.js';
 import { Limits } from '../session/limits.js';
 import { PageText } from './page-text.js';
-import { PolicyReading, type Reading } from './policy-reading.js';
+import { PolicyReading } from './policy-reading.js';
+import type { Reading } from './policy-reading.js';
 
 /** Enough for a demo, and it keeps the free database from filling up. Samples come on top. */
 const UPLOADS_PER_WORKSPACE = 10;
 /** Counts failures too, so that nobody can keep the server busy with files that cannot be read. */
 const READINGS_PER_WORKSPACE = 40;
 /**
- * How long one request has a policy to itself. A reading takes two attempts of 30 seconds at most. If
- * the server stops in the middle, this is also how long the agent waits before trying again.
+ * How long one request has a policy to itself. A reading takes two attempts of 30 seconds at most.
+ * If the server stops in the middle, this is also how long the agent waits before trying again.
  */
 const READING_MS = 75_000;
 
@@ -81,15 +88,12 @@ export class PoliciesService {
       const changed = await this.cases.change(workspace, id, policy.revision, (now) => {
         if (!now.extracted) throw notRead();
         const at = new Date().toISOString();
-        const prepared = itemIds.map((itemId) => [
-          itemId,
-          { value: reading.extracted[itemId].value, how: 'prepared', at },
-        ]);
+        const prepared = itemIds.map(
+          (itemId) =>
+            [itemId, { value: reading.extracted[itemId].value, how: 'prepared', at }] as const,
+        );
         return {
-          confirmed: {
-            ...Object.fromEntries(prepared),
-            ...now.confirmed,
-          } as StoredPolicy['confirmed'],
+          confirmed: { ...Object.fromEntries(prepared), ...now.confirmed },
           ...this.submissions.prepare(now),
         };
       });
@@ -121,7 +125,7 @@ export class PoliciesService {
         ? this.openSample(workspace, sample, prepared)
         : this.openUpload(workspace, pdf, hash));
     } catch (error) {
-      if (error instanceof mongo.MongoServerError && error.code === 11000) {
+      if (isDuplicateKey(error)) {
         // Another request of this visitor stored the same PDF first.
         const known = await this.findByHash(workspace, hash);
         if (known) return viewOf(known);
@@ -212,9 +216,9 @@ export class PoliciesService {
   }
 
   /**
-   * Reads a policy that has no values yet. Of requests that arrive together only one does it, and the
-   * others are told that it is being read. All the work is done before the reply, because a serverless
-   * function may stop right after it.
+   * Reads a policy that has no values yet. Of requests that arrive together only one does it, and
+   * the others are told that it is being read. All the work is done before the reply, because a
+   * serverless function may stop right after it.
    */
   async read(workspace: Workspace, id: string): Promise<PolicyView> {
     await this.cases.find(workspace, id);
@@ -232,7 +236,7 @@ export class PoliciesService {
     if (policy) {
       // A reading that took too long may not touch the one that came after it.
       const mine = { ...ownedBy(workspace, id), readingUntil, extracted: { $exists: false } };
-      const sample = samples.find(({ sha256 }) => sha256 === policy.sha256);
+      const sample = samples.find((candidate) => candidate.sha256 === policy.sha256);
       try {
         const reading = await this.reading.read(workspace._id.toString(), policy.pages, sample);
         await this.policies.updateOne(mine, { $set: reading });
@@ -284,6 +288,7 @@ function viewOf(policy: StoredPolicy): PolicyView {
     if (!readingUntil) return { ...opened, state: 'unread' };
     return { ...opened, state: readingUntil > new Date() ? 'reading' : 'failed' };
   }
+  // SAFETY: Every item id is there once, with what was read and confirmed for that same item.
   const items = Object.fromEntries(
     itemIds.map((itemId) => [
       itemId,

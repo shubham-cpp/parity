@@ -1,7 +1,7 @@
 /**
- * The pages of two policies that look like an insurer's own: a table with form numbers and premiums,
- * a list of forms, conditions that name the covers again, and a change at the back. They were written
- * before the source check was made to handle them. The wording is ours.
+ * The pages of two policies that look like an insurer's own: a table with form numbers and
+ * premiums, a list of forms, conditions that name the covers again, and a change at the back. They
+ * were written before the source check was made to handle them. The wording is ours.
  */
 export type Block =
   | { heading: string }

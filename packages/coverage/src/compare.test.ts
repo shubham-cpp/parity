@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  catalogue,
-  compare,
-  itemIds,
-  type CoverageItem,
-  type ItemId,
-  type Policy,
-  type Result,
-  type Value,
-} from './index.js';
+
+import { catalogue, compare, itemIds } from './index.js';
+import type { CoverageItem, ItemId, Policy, Result, Value } from './index.js';
 import { policyWith, stated } from './test-policy.js';
 
 const absent: Value = { status: 'not_included' };
@@ -75,7 +68,7 @@ describe('compare: a value it cannot read is unclear, never a pass', () => {
   it.each<[string, ItemId, unknown]>([
     ['a missing item', 'cyber', undefined],
     ['a missing amount', 'cyber', { status: 'stated' }],
-    ['not a number', 'cyber', stated(NaN)],
+    ['not a number', 'cyber', stated(Number.NaN)],
     ['a negative amount', 'cyber', stated(-1)],
     ['a fraction of a cent', 'cyber', stated(100.5)],
     ['an amount as text', 'cyber', stated('50000')],
@@ -196,7 +189,7 @@ describe('compare: the list', () => {
   });
 
   it('does not depend on the order of the input', () => {
-    const reversed = Object.fromEntries(Object.entries(quote).reverse()) as unknown as Policy;
+    const reversed = Object.fromEntries(Object.entries(quote).toReversed()) as Policy;
     expect(compare(current, reversed, business)).toEqual(compare(current, quote, business));
   });
 });
@@ -259,12 +252,12 @@ describe('compare: properties that hold for any pair of policies', { timeout: 30
   }
 
   function possibleValues(item: CoverageItem): Value[] {
-    const options =
-      item.type === 'choice'
-        ? item.worstToBest.map(({ value }) => value)
-        : item.type === 'included'
-          ? [true]
-          : [1, 2, 3];
-    return [unknown, absent, ...options.map((value) => stated(value as never))];
+    return [unknown, absent, ...statedOptions(item).map((value) => stated(value as never))];
+  }
+
+  function statedOptions(item: CoverageItem): unknown[] {
+    if (item.type === 'choice') return item.worstToBest.map(({ value }) => value);
+    if (item.type === 'included') return [true];
+    return [1, 2, 3];
   }
 });

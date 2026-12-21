@@ -1,6 +1,8 @@
 import { answersSchema } from '@parity/contracts';
 import { describe, expect, it } from 'vitest';
-import { merge, register, shared, type Carrier, type Endorsement, type Question } from './index.js';
+
+import { merge, register, shared } from './index.js';
+import type { Carrier, Endorsement, Question } from './index.js';
 import { carrierWith } from './test-carrier.js';
 
 const { rating, cover } = carrierWith({});
@@ -249,7 +251,7 @@ describe('register: cover', () => {
     );
   });
 
-  it.each([NaN, Infinity, -1, 0.5])('refuses prices of %d', (cents) => {
+  it.each([Number.NaN, Infinity, -1, 0.5])('refuses prices of %d', (cents) => {
     const refuses = (changes: Partial<Carrier>, message: string) => {
       expect(() => register([carrierWith(changes)])).toThrow(message);
     };
@@ -272,7 +274,7 @@ describe('register: cover', () => {
     );
   });
 
-  it.each([NaN, Infinity])('refuses an adjustment of %d percent', (percent) => {
+  it.each([Number.NaN, Infinity])('refuses an adjustment of %d percent', (percent) => {
     const adjustments = [{ label: 'Odd', when: { question: 'rents_premises', is: true }, percent }];
     expect(() => register([carrierWith({ rating: { ...rating, adjustments } })])).toThrow(
       'the adjustment "Odd"',
@@ -306,7 +308,7 @@ describe('register: questions', () => {
       'a band that starts at NaN',
       [
         { from: 0, answer: false },
-        { from: NaN, answer: true },
+        { from: Number.NaN, answer: true },
       ],
     ],
     ['an answer that does not fit', [{ from: 0, answer: 'no' }]],

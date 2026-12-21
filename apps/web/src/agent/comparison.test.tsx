@@ -6,24 +6,17 @@ import {
   merge,
   questionsOf,
   shared,
-  type Carrier,
 } from '@parity/carriers';
+import type { Carrier } from '@parity/carriers';
 import type { QuotesView, ReviewItem, ReviewView, SubmissionView } from '@parity/contracts';
 import type { Finding, ItemId, Value } from '@parity/coverage';
 import { ParityTheme } from '@parity/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-  type Matcher,
-} from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { Matcher } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { routes } from '../routes';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -60,7 +53,13 @@ function open(path: string, client = new QueryClient()) {
 const refusal = (status: number, code: string, message: string) =>
   Response.json({ error: { code, message, requestId: 'r1' } }, { status });
 const changedElsewhere = () => refusal(409, 'CASE_CHANGED', 'Nothing was saved.');
-const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+const pause = (ms: number) =>
+  act(
+    () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, ms);
+      }),
+  );
 const button = (name: Matcher) => screen.getByRole('button', { name: name as string });
 const ref = {
   policyId: 'p1',
@@ -269,7 +268,7 @@ describe('the form', () => {
     open('/policies/p1/questions');
     await screen.findByRole('heading', { level: 1 });
     const types = new Set(carriers.flatMap(questionsOf).map(({ ask }) => ask.type));
-    expect([...types].sort()).toEqual(['choice', 'count', 'money', 'yes_no']);
+    expect([...types].toSorted()).toEqual(['choice', 'count', 'money', 'yes_no']);
     expect(isAnswerTo(shared.deep_frying, true)).toBe(true);
   });
 
@@ -309,7 +308,12 @@ describe('the form', () => {
     answerYes(deepFrying, 'No');
     const count = screen.getByRole('textbox', { name: inventory });
     fireEvent.change(count, { target: { value: '0' } });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await act(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(resolve, 600);
+        }),
+    );
     expect(calls(), 'the second waits for the first').toBe(before + 1);
 
     // The second reply is held back, so that the page has time to show the late first one.
@@ -318,7 +322,12 @@ describe('the form', () => {
     await waitFor(() => {
       expect(calls()).toBe(before + 2);
     });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await act(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(resolve, 50);
+        }),
+    );
     expect(screen.queryByRole('radiogroup', { name: suppression })).toBeNull();
 
     finishSecond();
@@ -577,7 +586,12 @@ describe('the form', () => {
     fireEvent.change(pays, { target: { value: '$3,476' } });
     const finish = heldBack(save);
     await act(() => router.navigate('/policies/p1/quotes'));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await act(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(resolve, 50);
+        }),
+    );
     expect(fetchMock.mock.lastCall?.[1]?.method, 'the quotes wait').toBe('PATCH');
     finish();
     await screen.findByRole('heading', { name: 'Dogwood' });
@@ -1140,7 +1154,11 @@ describe('a review', () => {
     const client = new QueryClient();
     const { policyId: id, revision, title, expiresAt, sent } = ref;
     client.setQueryData(['policy', id], {
-      ...{ id, revision, title, expiresAt, sent },
+      id,
+      revision,
+      title,
+      expiresAt,
+      sent,
       state: 'failed',
       pages: ['The old copy'],
     });

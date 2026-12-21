@@ -1,11 +1,15 @@
 import type { ItemId } from '@parity/coverage';
+
 import { forget, recall, remember } from '../tab-storage';
 
 /* What this tab keeps while the page is loaded again. */
 
 export type Choice = 'accept' | 'keep';
 
-/** What the client entered so far. Agreeing to the statement is not part of it: that is done each time. */
+/**
+ * What the client entered so far. Agreeing to the statement is not part of it: that is done each
+ * time.
+ */
 interface Entered {
   choices: Partial<Record<ItemId, Choice>>;
   name: string;
@@ -20,7 +24,7 @@ const nothing: Entered = { choices: {}, name: '', note: '', wantsToSendBack: fal
 
 /** Only for exactly this offer. In another one the same item may mean something else. */
 export function enteredFor(fingerprint: string): Entered {
-  const stored = parse(recall(ENTERED)) as (Entered & { fingerprint: string }) | null;
+  const stored = parse(recall(ENTERED), isEntered);
   return stored?.fingerprint === fingerprint ? stored : nothing;
 }
 
@@ -40,10 +44,41 @@ export const forgetSigned = () => {
   forget(SIGNED);
 };
 
-/** Whether a link that stopped working was taken back after the signature. The demo can also have ended. */
+/**
+ * Whether a link that stopped working was taken back after the signature. The demo can also have
+ * ended.
+ */
 export function wasSigned(token: string): boolean {
-  const stored = parse(recall(SIGNED)) as { token: string; expiresAt: string } | null;
+  const stored = parse(recall(SIGNED), isSigned);
   return stored?.token === token && Date.now() < Date.parse(stored.expiresAt);
 }
 
-const parse = (text: string | null): unknown => (text ? JSON.parse(text) : null);
+// Another version of the page may have stored something else under the same key.
+function parse<T>(text: string | null, isValid: (value: unknown) => value is T): T | null {
+  const value: unknown = text ? JSON.parse(text) : null;
+  return isValid(value) ? value : null;
+}
+
+const isChoice = (value: unknown): value is Choice => value === 'accept' || value === 'keep';
+
+function isEntered(stored: unknown): stored is Entered & { fingerprint: string } {
+  if (typeof stored !== 'object' || stored === null) return false;
+  if (!('fingerprint' in stored && 'name' in stored && 'note' in stored)) return false;
+  if (!('wantsToSendBack' in stored && 'choices' in stored)) return false;
+  const { fingerprint, name, note, wantsToSendBack, choices } = stored;
+  return (
+    typeof fingerprint === 'string' &&
+    typeof name === 'string' &&
+    typeof note === 'string' &&
+    typeof wantsToSendBack === 'boolean' &&
+    typeof choices === 'object' &&
+    choices !== null &&
+    Object.values(choices).every(isChoice)
+  );
+}
+
+function isSigned(stored: unknown): stored is { token: string; expiresAt: string } {
+  if (typeof stored !== 'object' || stored === null) return false;
+  if (!('token' in stored && 'expiresAt' in stored)) return false;
+  return typeof stored.token === 'string' && typeof stored.expiresAt === 'string';
+}

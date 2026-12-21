@@ -2,15 +2,11 @@
   "name": "parity",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.9.0",
-  "engines": {
-    "node": "24.x"
-  },
   "scripts": {
     "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
     "build": "turbo run build",
-    "lint": "prettier --check . && turbo run lint",
-    "format": "prettier --write .",
+    "lint": "oxfmt --check && turbo run lint && oxlint scripts oxlint.config.ts",
+    "format": "oxfmt",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
@@ -22,12 +18,16 @@
     "secrets": "gitleaks git --redact --no-banner"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
-    "eslint": "10.17.0",
-    "eslint-plugin-react-hooks": "7.1.1",
-    "prettier": "3.10.3",
+    "@cloudflare/oxlint-config": "0.3.0",
+    "ai-deslop": "0.8.1",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "tsrs": "7.1.0",
     "turbo": "2.11.16",
-    "typescript": "6.0.3",
-    "typescript-eslint": "8.76.0"
-  }
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "packageManager": "pnpm@12.9.0"
 }

@@ -1,5 +1,6 @@
 import type { QuotesView } from '@parity/contracts';
 import { Link } from 'react-router';
+
 import { Note } from '../Note';
 import { listOf } from './wording';
 

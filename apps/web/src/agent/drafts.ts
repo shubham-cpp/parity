@@ -1,4 +1,5 @@
 import type { SaveSubmission, SubmissionView } from '@parity/contracts';
+
 import { isConflict, isUnanswered } from '../api';
 
 export type SaveState =
@@ -19,9 +20,9 @@ interface Options {
 }
 
 /**
- * Saves what the agent enters. There is never more than one request at a time, and each one names the
- * revision that the one before it returned. So the agent never competes with themselves, and a request
- * that arrives late, or comes from another window, is refused and changes nothing.
+ * Saves what the agent enters. There is never more than one request at a time, and each one names
+ * the revision that the one before it returned. So the agent never competes with themselves, and a
+ * request that arrives late, or comes from another window, is refused and changes nothing.
  */
 export class DraftSaver {
   /** The newest state that the server told us. */
@@ -73,8 +74,8 @@ export class DraftSaver {
   };
 
   /**
-   * The page is being closed, so nothing can wait for a reply. If one is still missing, this counts on
-   * it: should that request fail, this one is refused as well, and nothing wrong is stored.
+   * The page is being closed, so nothing can wait for a reply. If one is still missing, this counts
+   * on it: should that request fail, this one is refused as well, and nothing wrong is stored.
    */
   flushAtEnd = () => {
     if (!this.current || isEmpty(this.waiting)) void this.flush();

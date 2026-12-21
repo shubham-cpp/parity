@@ -1,4 +1,5 @@
 import type { catalogue, ItemId, Policy, Value } from '@parity/coverage';
+
 import type { Condition, Question } from './questions.js';
 
 /** Everything Parity knows about a carrier. It is plain data: no functions, no special cases. */
@@ -17,10 +18,14 @@ export interface Carrier {
 
 /** A question with a condition is a follow-up, and says to the agent why it is asked. */
 export type AskedQuestion = { ask: Question } & (
-  { when?: never; because?: never } | { when: Condition; because: string }
+  | { when?: never; because?: never }
+  | { when: Condition; because: string }
 );
 
-/** A limit in money that the client chooses by answering a question. An answer of 0 means no coverage. */
+/**
+ * A limit in money that the client chooses by answering a question. An answer of 0 means no
+ * coverage.
+ */
 type FromAnswer<I extends ItemId> = (typeof catalogue)[I] extends {
   type: 'money';
   better: 'higher';

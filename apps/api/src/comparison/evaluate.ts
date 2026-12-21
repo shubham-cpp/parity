@@ -1,24 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
-import {
-  answersFor,
-  businessFrom,
-  quote,
-  restoreOptions,
-  type Carrier,
-  type Form,
-  type Quote,
-  type SuppliedValues,
-} from '@parity/carriers';
+
+import { answersFor, businessFrom, quote, restoreOptions } from '@parity/carriers';
+import type { Carrier, Form, Quote, SuppliedValues } from '@parity/carriers';
 import type { AgentBlock, Counts, QuoteSummary, ReviewItem, ReviewView } from '@parity/contracts';
-import {
-  blocksBinding,
-  canBind,
-  compare,
-  isAccepted,
-  type BindBlock,
-  type Finding,
-  type Policy,
-} from '@parity/coverage';
+import { blocksBinding, canBind, compare, isAccepted } from '@parity/coverage';
+import type { BindBlock, Finding, Policy } from '@parity/coverage';
+
 import type { Decisions, StoredPolicy } from '../database/models.js';
 
 /** What every quote for one client is worked out from. */
@@ -43,10 +30,11 @@ export function evaluate(carrier: Carrier, client: Client, decisions: Decisions)
   const { current, form } = client;
   const { accepted } = decisions;
   const answers = answersFor(carrier, form);
+  // SAFETY: Each supplied value was parsed with the schema of its own item before it was stored.
   const supplied = Object.fromEntries(
-    Object.entries(decisions.supplied)
-      .filter(([, given]) => isDeepStrictEqual(given.answers, answers))
-      .map(([itemId, { value }]) => [itemId, value]),
+    Object.entries(decisions.supplied).flatMap(([itemId, given]) =>
+      isDeepStrictEqual(given.answers, answers) ? [[itemId, given.value]] : [],
+    ),
   ) as SuppliedValues;
   const endorsements = carrier.endorsements.filter(({ id }) => decisions.endorsements.includes(id));
   const quoted = quote(carrier, form, { supplied, endorsements: endorsements.map(({ id }) => id) });
@@ -69,18 +57,21 @@ export function evaluate(carrier: Carrier, client: Client, decisions: Decisions)
 type Evaluated = Extract<ReturnType<typeof evaluate>, { status: 'quoted' }>;
 
 /**
- * Takes out every decision that is not about the quotes as they are now. This runs with each change,
- * so a decision that stopped counting is gone, and does not come back when the old values do.
+ * Takes out every decision that is not about the quotes as they are now. This runs with each
+ * change, so a decision that stopped counting is gone, and does not come back when the old values
+ * do.
  */
 export function settle(
   carriers: readonly Carrier[],
   client: Client,
   reviews: StoredPolicy['reviews'],
 ): StoredPolicy['reviews'] {
-  const settled = carriers
-    .filter(({ id }) => reviews[id])
-    .map((carrier) => [carrier.id, settleOne(carrier, client, decisionsOf({ reviews }, carrier))]);
-  return { ...reviews, ...(Object.fromEntries(settled) as StoredPolicy['reviews']) };
+  const settled = carriers.flatMap((carrier) =>
+    reviews[carrier.id]
+      ? [[carrier.id, settleOne(carrier, client, decisionsOf({ reviews }, carrier))] as const]
+      : [],
+  );
+  return { ...reviews, ...Object.fromEntries(settled) };
 }
 
 function settleOne(carrier: Carrier, client: Client, decisions: Decisions): Decisions {
@@ -94,18 +85,21 @@ function settleOne(carrier: Carrier, client: Client, decisions: Decisions): Deci
   if (result.status === 'incomplete') return decisions;
 
   const answers = answersFor(carrier, client.form);
-  const supplied = Object.entries(decisions.supplied).map(([itemId, given]) => [
-    itemId,
-    isDeepStrictEqual(given.answers, answers) ? given : { ...given, answers: null },
-  ]);
+  const supplied = Object.entries(decisions.supplied).map(
+    ([itemId, given]) =>
+      [
+        itemId,
+        isDeepStrictEqual(given.answers, answers) ? given : { ...given, answers: null },
+      ] as const,
+  );
   const findings = result.status === 'quoted' ? result.findings : [];
   const accepted = findings
     .filter((finding) => isAccepted(finding, decisions.accepted[finding.itemId]))
-    .map(({ itemId }) => [itemId, decisions.accepted[itemId]]);
+    .map(({ itemId }) => [itemId, decisions.accepted[itemId]] as const);
   return {
     endorsements: decisions.endorsements,
-    supplied: Object.fromEntries(supplied) as Decisions['supplied'],
-    accepted: Object.fromEntries(accepted) as Decisions['accepted'],
+    supplied: Object.fromEntries(supplied),
+    accepted: Object.fromEntries(accepted),
   };
 }
 

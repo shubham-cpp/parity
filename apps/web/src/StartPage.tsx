@@ -1,8 +1,8 @@
 import './start.css';
 import { Icon, StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router';
+
 import { addPreparedPolicy, getDemo, messageOf } from './api';
 import { CoverStrip } from './CoverStrip';
 import { DemoStatus } from './DemoStatus';
@@ -101,13 +101,20 @@ export function StartPage() {
 
 const noDifference = { lost: 0, reduced: 0, unclear: 0, improved: 0, gained: 0 };
 
+declare module 'react' {
+  interface CSSProperties {
+    /** How many bars stand between one of the light and the middle. */
+    '--from-middle'?: number;
+  }
+}
+
 /** Only a decoration: one bar for each cover, rising from the middle. */
 function Light() {
   return (
     <div className="light" aria-hidden>
       {Array.from({ length: example.total }, (_, index) => {
         const fromMiddle = Math.floor(Math.abs(index - (example.total - 1) / 2));
-        return <i key={index} style={{ '--from-middle': fromMiddle } as CSSProperties} />;
+        return <i key={index} style={{ '--from-middle': fromMiddle }} />;
       })}
     </div>
   );

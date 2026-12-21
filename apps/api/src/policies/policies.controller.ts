@@ -25,9 +25,9 @@ import {
   pdfLimits,
   pickSampleSchema,
   policyViewSchema,
-  type ConfirmRequest,
-  type PolicyView,
 } from '@parity/contracts';
+import type { ConfirmRequest, PolicyView } from '@parity/contracts';
+
 import type { Workspace } from '../database/models.js';
 import { openApiSchema } from '../http/open-api-schema.js';
 import { revisionPipe, revisionQuery } from '../http/revision.js';

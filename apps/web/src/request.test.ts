@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+
 import { send } from './request';
 
 const answer = (body: string, type: string) => {

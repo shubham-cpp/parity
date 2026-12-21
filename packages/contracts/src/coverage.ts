@@ -1,16 +1,9 @@
-import {
-  catalogue,
-  itemIds,
-  materialities,
-  results,
-  type CoverageItem,
-  type Finding,
-  type ItemId,
-  type Policy,
-  type Value,
-} from '@parity/coverage';
+import { catalogue, itemIds, materialities, results } from '@parity/coverage';
+import type { CoverageItem, Finding, ItemId, Policy, Value } from '@parity/coverage';
 import { z } from 'zod';
+
 import { maxCents } from './answers.js';
+import { nonEmpty } from './non-empty.js';
 
 /** The most that a policy can state. Far above any real one, so more is a mistake. */
 export const maxStated = {
@@ -38,17 +31,18 @@ function statedSchema(item: CoverageItem): z.ZodType {
   }
 }
 
-// The catalogue decides both the type and the schema; the cast is where the two are joined.
+// SAFETY: the catalogue decides both the type and the schema, and the cast is where the two are joined.
 const valueSchema = <I extends ItemId>(itemId: I) =>
   z.discriminatedUnion('status', [
     z.strictObject({ status: z.literal('stated'), value: statedSchema(catalogue[itemId]) }),
     z.strictObject({ status: z.literal('not_included') }),
     z.strictObject({ status: z.literal('unknown') }),
-  ]) as unknown as z.ZodType<Value<I>>;
+  ]) as z.ZodType<Value<I>>;
 
 export const itemIdSchema = z.enum(itemIds);
 
 /** A value of any item, for showing only: it does not check that the value fits an item. */
+// SAFETY: it checks the shape of a value, which is all that showing a value needs.
 export const anyValueSchema = z.union([
   z.strictObject({
     status: z.literal('stated'),
@@ -56,11 +50,12 @@ export const anyValueSchema = z.union([
   }),
   z.strictObject({ status: z.literal('not_included') }),
   z.strictObject({ status: z.literal('unknown') }),
-]) as unknown as z.ZodType<Value>;
+]) as z.ZodType<Value>;
 
 /** A value for every catalogue item. A missing item is an error, not `not_included`. */
 export const policySchema = z.strictObject(
-  Object.fromEntries(itemIds.map((itemId) => [itemId, valueSchema(itemId)])) as unknown as {
+  // SAFETY: there is one entry for every catalogue item, and `valueSchema` gives each its own type.
+  Object.fromEntries(itemIds.map((itemId) => [itemId, valueSchema(itemId)])) as {
     [I in ItemId]: z.ZodType<Value<I>>;
   },
 ) satisfies z.ZodType<Policy>;
@@ -78,5 +73,5 @@ const findingSchemas = itemIds.map((itemId) =>
 
 export const findingSchema = z.discriminatedUnion(
   'itemId',
-  findingSchemas as [(typeof findingSchemas)[number], ...typeof findingSchemas],
+  nonEmpty(findingSchemas),
 ) satisfies z.ZodType<Finding>;

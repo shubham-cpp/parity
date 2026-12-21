@@ -10,17 +10,13 @@
     "./styles.css": "./src/styles.css"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "oxlint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "5.3.1",
     "antd": "6.7.4"
-  },
-  "peerDependencies": {
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",
@@ -32,5 +28,9 @@
     "react-dom": "19.3.1",
     "vite": "8.4.4",
     "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

@@ -1,4 +1,5 @@
-import { catalogue, type CoverageItem, type ItemId, type Value } from './catalogue.js';
+import { catalogue } from './catalogue.js';
+import type { CoverageItem, ItemId, Value } from './catalogue.js';
 import type { Finding, Result } from './compare.js';
 import { explanations } from './explanations.js';
 
@@ -19,7 +20,10 @@ const dollarFormat = new Intl.NumberFormat('en-US', {
 
 export const dollars = (cents: number) => dollarFormat.format(cents / 100);
 
-/** Says that an item is not there. A deductible or waiting period is not something one is covered for. */
+/**
+ * Says that an item is not there. A deductible or waiting period is not something one is covered
+ * for.
+ */
 export const notIncludedLabel = (itemId: ItemId) =>
   'termOf' in catalogue[itemId] ? 'Does not apply' : 'Not covered';
 

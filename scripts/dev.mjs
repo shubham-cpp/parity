@@ -52,8 +52,12 @@ function start(name, command, args, cwd = '.') {
     detached: true,
   });
   children.set(name, child);
-  child.once('error', (error) => finished(name, error.message));
-  child.once('exit', (code, signal) => finished(name, `exit ${code ?? signal}`));
+  child.once('error', (error) => {
+    finished(name, error.message);
+  });
+  child.once('exit', (code, signal) => {
+    finished(name, `exit ${code ?? signal}`);
+  });
 }
 
 function finished(name, reason) {
@@ -79,7 +83,9 @@ function stop() {
   if (stopping) return;
   stopping = true;
   signalAll('SIGTERM');
-  setTimeout(() => signalAll('SIGKILL'), 10_000).unref();
+  setTimeout(() => {
+    signalAll('SIGKILL');
+  }, 10_000).unref();
 }
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, stop);

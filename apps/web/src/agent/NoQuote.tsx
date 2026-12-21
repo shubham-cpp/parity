@@ -2,6 +2,7 @@ import type { QuoteSummary } from '@parity/contracts';
 import { StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
 import { Link } from 'react-router';
+
 import { plural } from './wording';
 
 interface Props {

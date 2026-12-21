@@ -1,5 +1,6 @@
 // `pnpm samples`: writes the sample PDFs from documents.ts.
 import { writeFile } from 'node:fs/promises';
+
 import { documents } from './documents.js';
 import { renderSample } from './render.js';
 

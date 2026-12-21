@@ -3,6 +3,7 @@ import { colors } from '@parity/ui/tokens';
 import { ConfigProvider } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+
 import { FreshDemo } from '../FreshDemo';
 import { Note } from '../Note';
 

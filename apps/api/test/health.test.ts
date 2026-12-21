@@ -1,7 +1,9 @@
 import { Logger } from '@nestjs/common';
 import { healthSchema } from '@parity/contracts';
 import request from 'supertest';
-import { describe, expect, it, vi, type TestContext } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { TestContext } from 'vitest';
+
 import { startTestApi } from './api.js';
 import { TestMongod } from './mongod.js';
 

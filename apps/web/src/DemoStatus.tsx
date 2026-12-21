@@ -1,5 +1,6 @@
 import { StatusLabel } from '@parity/ui';
 import { useQuery } from '@tanstack/react-query';
+
 import { getHealth } from './api';
 import { useOneAtATime } from './useOneAtATime';
 
@@ -15,6 +16,14 @@ export function DemoStatus() {
   const runOne = useOneAtATime();
   const isDown = isError || data?.database === 'down';
 
+  function status() {
+    if (isFetching) return <StatusLabel tone="plain">Checking if the demo is ready</StatusLabel>;
+    if (isError) return <StatusLabel tone="bad">The demo server does not answer</StatusLabel>;
+    if (isDown) {
+      return <StatusLabel tone="bad">The demo server cannot reach its database</StatusLabel>;
+    }
+    return <StatusLabel tone="good">The demo is ready</StatusLabel>;
+  }
   return (
     <div className="demo-status">
       <p role="status">{status()}</p>
@@ -30,13 +39,4 @@ export function DemoStatus() {
       )}
     </div>
   );
-
-  function status() {
-    if (isFetching) return <StatusLabel tone="plain">Checking if the demo is ready</StatusLabel>;
-    if (isError) return <StatusLabel tone="bad">The demo server does not answer</StatusLabel>;
-    if (isDown) {
-      return <StatusLabel tone="bad">The demo server cannot reach its database</StatusLabel>;
-    }
-    return <StatusLabel tone="good">The demo is ready</StatusLabel>;
-  }
 }

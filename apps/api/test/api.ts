@@ -1,18 +1,16 @@
+import type { DynamicModule, Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { DynamicModule, Type } from '@nestjs/common';
-import {
-  policyViewSchema,
-  readPolicySchema,
-  type PolicyView,
-  type ReadPolicy,
-} from '@parity/contracts';
 import type { Carrier } from '@parity/carriers';
+import { policyViewSchema, readPolicySchema } from '@parity/contracts';
+import type { PolicyView, ReadPolicy } from '@parity/contracts';
 import { itemIds } from '@parity/coverage';
 import request from 'supertest';
+
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
-import { loadEnv, type Env } from '../src/env.js';
+import { loadEnv } from '../src/env.js';
+import type { Env } from '../src/env.js';
 
 /** The real API on a random port. Close it when done. */
 export async function startTestApi(
@@ -31,8 +29,9 @@ export async function startTestApi(
 }
 
 /**
- * One visitor: keeps the session cookie between requests, as a browser does. A change names the last
- * revision that this visitor saw, as a page does. Write `?revision=` in the path to send another.
+ * One visitor: keeps the session cookie between requests, as a browser does. A change names the
+ * last revision that this visitor saw, as a page does. Write `?revision=` in the path to send
+ * another.
  */
 export class Visitor {
   private cookie = '';

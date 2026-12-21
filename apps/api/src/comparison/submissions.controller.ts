@@ -1,11 +1,8 @@
 import { Body, Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { ApiBody, ApiOkResponse, ApiOperation, ApiQuery } from '@nestjs/swagger';
-import {
-  saveSubmissionSchema,
-  submissionViewSchema,
-  type SaveSubmission,
-  type SubmissionView,
-} from '@parity/contracts';
+import { saveSubmissionSchema, submissionViewSchema } from '@parity/contracts';
+import type { SaveSubmission, SubmissionView } from '@parity/contracts';
+
 import type { Workspace } from '../database/models.js';
 import { openApiSchema } from '../http/open-api-schema.js';
 import { revisionPipe, revisionQuery } from '../http/revision.js';

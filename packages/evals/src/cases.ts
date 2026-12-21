@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
+
 import { instructions, numberedPages, outputJsonSchema } from '@parity/reading';
-import { questionCases, type QuestionCase } from './question-cases.js';
-import { readingCases, type ReadingCase } from './reading-cases.js';
+
+import { questionCases } from './question-cases.js';
+import type { QuestionCase } from './question-cases.js';
+import { readingCases } from './reading-cases.js';
+import type { ReadingCase } from './reading-cases.js';
 
 export type Case = ReadingCase | QuestionCase;
 

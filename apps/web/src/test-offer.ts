@@ -1,5 +1,6 @@
 import type { ClientOffer, Offer, OfferItem, OfferView, Snapshot } from '@parity/contracts';
-import { wordsOf, type Finding } from '@parity/coverage';
+import { wordsOf } from '@parity/coverage';
+import type { Finding } from '@parity/coverage';
 
 /* An offer as the API sends it, for the tests of both sides. */
 

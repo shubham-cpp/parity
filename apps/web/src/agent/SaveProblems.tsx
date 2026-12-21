@@ -1,5 +1,6 @@
 import type { FormQuestion, SaveSubmission, SubmissionView } from '@parity/contracts';
 import { Button } from 'antd';
+
 import { messageOf } from '../api';
 import type { SaveState } from './drafts';
 import { questionOf, savedIn, typedIn } from './form-state';

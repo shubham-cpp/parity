@@ -1,4 +1,5 @@
 import type { Offer } from '@parity/contracts';
+
 import { stateOf } from '../cases/cases.js';
 import type { StoredOffer } from '../database/models.js';
 

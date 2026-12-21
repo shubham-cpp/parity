@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
-import type { NestExpressApplication } from '@nestjs/platform-express';
+
 import { getConnectionToken } from '@nestjs/mongoose';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { currentDemoSchema, readPolicySchema } from '@parity/contracts';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
 import { startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
 
@@ -267,11 +269,10 @@ describe('the end of a demo', () => {
     }
     const day = 24 * 60 * 60 * 1000;
     for (const name of collections) {
-      const { expiresAt } = (await database.collection(name).findOne({})) as unknown as {
-        expiresAt: Date;
-      };
-      expect(expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + day);
-      expect(expiresAt.getTime()).toBeGreaterThan(Date.now() + day - 60_000);
+      const stored = await database.collection<{ expiresAt: Date }>(name).findOne({});
+      const expires = stored?.expiresAt.getTime();
+      expect(expires).toBeLessThanOrEqual(Date.now() + day);
+      expect(expires).toBeGreaterThan(Date.now() + day - 60_000);
     }
   });
 });

@@ -1,21 +1,23 @@
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { carriers, juniperStreetBakery, type Carrier } from '@parity/carriers';
+import { carriers, juniperStreetBakery } from '@parity/carriers';
+import type { Carrier } from '@parity/carriers';
 import {
   quotesViewSchema,
   readPolicySchema,
   reviewViewSchema,
   submissionViewSchema,
-  type QuotesView,
-  type SaveSubmission,
 } from '@parity/contracts';
-import { itemIds, type ItemId, type Policy } from '@parity/coverage';
+import type { QuotesView, SaveSubmission } from '@parity/contracts';
+import { itemIds } from '@parity/coverage';
+import type { ItemId, Policy } from '@parity/coverage';
+import { samples } from '@parity/samples';
 import type { Connection } from 'mongoose';
 import type { Test } from 'supertest';
-import { samples } from '@parity/samples';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Env } from '../src/env.js';
+
 import { printedPremium } from '../src/comparison/submissions.service.js';
+import type { Env } from '../src/env.js';
 import { startTestApi, Visitor } from './api.js';
 import { TestMongod } from './mongod.js';
 
@@ -118,10 +120,10 @@ describe('the premium printed on a policy', () => {
 
 describe('the form', () => {
   it('asks 17 questions instead of 33 for the bakery, and shows what the policy says', async () => {
-    const { questions, carriers, example } = await save(bakeryAnswers);
+    const { questions, carriers: quoting, example } = await save(bakeryAnswers);
     expect(questions).toHaveLength(17);
     expect(questions.flatMap(({ neededBy }) => neededBy)).toHaveLength(33);
-    expect(carriers.map(({ name }) => name)).toEqual(['Northgale', 'Brindlemoor', 'Ferrowick']);
+    expect(quoting.map(({ name }) => name)).toEqual(['Northgale', 'Brindlemoor', 'Ferrowick']);
     expect(questions.find(({ id }) => id === 'contents_value')?.hint).toEqual({
       itemId: 'contents',
       value: money(180_000),
@@ -289,8 +291,9 @@ describe('the quotes for the bakery', () => {
 
   it('have no difference without the price that the client pays today', async () => {
     await save({ currentPremiumCents: null });
-    for (const { result } of await quotes())
+    for (const { result } of await quotes()) {
       expect(result).toMatchObject({ differenceCents: null });
+    }
   });
 
   it('let one carrier decline or wait alone', async () => {
@@ -358,7 +361,7 @@ describe('resolving', () => {
       await visitor.put(at('northgale', `/endorsements/${id}`)).expect(200);
     }
     const ids = (await review('northgale')).endorsements.map(({ id }) => id);
-    expect(ids.sort()).toEqual(['property_deductible_1k', 'spoilage_50k']);
+    expect(ids.toSorted()).toEqual(['property_deductible_1k', 'spoilage_50k']);
   });
 
   it('accepts a loss with a reason, and opens it again when that is withdrawn', async () => {
@@ -579,7 +582,7 @@ describe('a page that shows an older state', () => {
         visitor.patch(`policies/${policyId}/submission`, { answers: { employees: 9 } }),
         old.put(at('northgale', '/acceptances/spoilage'), because),
       ]);
-      expect(replies.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(replies.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([200, 409]);
       const isAnswered = replies[0].status === 200;
       const { answers: after } = submissionViewSchema.parse(
         (await visitor.get(`policies/${policyId}/submission`)).body,
@@ -679,7 +682,7 @@ describe('a change after the decisions', () => {
     });
 
     it('keeps it when only another carrier asks that, or an endorsement is added', async () => {
-      const [other] = (await save({ currentPremiumCents: 1 })).questions.filter(
+      const other = (await save({ currentPremiumCents: 1 })).questions.find(
         ({ neededBy, type }) => !neededBy.includes('ferrowick') && type === 'yes_no',
       );
       if (!other) throw new Error('Ferrowick asks everything');
@@ -871,5 +874,5 @@ describe('another set of carriers', () => {
 it('compares all 18 items', async () => {
   await save(bakeryAnswers);
   const { items } = await review('northgale');
-  expect(items.map(({ finding }) => finding.itemId).sort()).toEqual([...itemIds].sort());
+  expect(items.map(({ finding }) => finding.itemId).toSorted()).toEqual(itemIds.toSorted());
 });

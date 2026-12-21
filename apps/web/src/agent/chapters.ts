@@ -1,4 +1,5 @@
 import type { FormQuestion, SubmissionView } from '@parity/contracts';
+
 import { PREMIUM_CHAPTER, premiumQuestion } from './form-state';
 
 export interface Chapter {

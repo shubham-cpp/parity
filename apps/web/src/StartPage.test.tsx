@@ -4,6 +4,7 @@ import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { routes } from './routes';
 import { offerView } from './test-offer';
 
@@ -109,7 +110,9 @@ describe('start page', () => {
       focusManager.setFocused(false);
       focusManager.setFocused(true);
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
     focusManager.setFocused(undefined);
     expect(checks()).toBe(1);
     expect(screen.getByText('The demo is ready')).toBe(status);
@@ -175,7 +178,9 @@ describe('a fresh demo', () => {
       server({ 'GET demo': running(isEmpty) });
       renderAt('/');
       await screen.findByText('The demo is ready');
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
       const offered = screen.queryAllByRole('button', { name: 'Start a fresh demo' });
       expect(offered).toHaveLength(isEmpty ? 0 : 1);
       cleanup();

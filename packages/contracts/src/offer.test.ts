@@ -1,5 +1,6 @@
 import { itemIds } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
+
 import { refuseRequestSchema, signRequestSchema } from './index.js';
 
 describe('signRequestSchema', () => {

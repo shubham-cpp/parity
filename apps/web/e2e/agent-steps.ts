@@ -1,5 +1,7 @@
 import type { ReadPolicy } from '@parity/contracts';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+
 import { checkPage } from './page-checks.ts';
 
 /** A policy with every value confirmed as it was read. The pages for that have their own tests. */

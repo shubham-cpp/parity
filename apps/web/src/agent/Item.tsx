@@ -1,12 +1,16 @@
 import type { Confirmed, Mention, PolicyItems, Source } from '@parity/contracts';
-import { labelOf, type ItemId, type Value } from '@parity/coverage';
+import { labelOf } from '@parity/coverage';
+import type { ItemId, Value } from '@parity/coverage';
 import { Icon, StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+
 import { ItemAnswer } from './ItemAnswer';
 import { ItemContext } from './ItemContext';
 import { describe, failureText, listOf } from './wording';
-import { alsoOnLine, findingsOf, quoteOf, type Reason } from './written-same';
+import { alsoOnLine, findingsOf, quoteOf } from './written-same';
+import type { Reason } from './written-same';
 
 export interface ItemProps {
   itemId: ItemId;
@@ -47,7 +51,12 @@ export function Item(props: ItemProps) {
     clearTimeout(pointing.current);
     pointing.current = undefined;
   };
-  useEffect(() => stopPointing, []);
+  useEffect(
+    () => () => {
+      clearTimeout(pointing.current);
+    },
+    [],
+  );
 
   return (
     <li
@@ -61,8 +70,8 @@ export function Item(props: ItemProps) {
       onPointerDown={stopPointing}
       // Not on entering: the page can also move under a mouse that rests, after a confirmation.
       onPointerMove={({ pointerType }) => {
-        if (pointerType !== 'mouse' || isMarked) return;
-        pointing.current ??= setTimeout(() => {
+        if (pointerType !== 'mouse' || isMarked || pointing.current) return;
+        pointing.current = setTimeout(() => {
           pointing.current = undefined;
           // The item with the keyboard's focus is the one that Enter confirms, so it keeps the mark.
           if (!document.querySelector('.item :focus-visible')) onLook();
@@ -154,8 +163,8 @@ function status({ value, how }: Confirmed) {
 }
 
 /**
- * Why to look closer, also after it is confirmed, and what else the policy says about the item. Having
- * no notes is not a sign that all is well.
+ * Why to look closer, also after it is confirmed, and what else the policy says about the item.
+ * Having no notes is not a sign that all is well.
  */
 function Notes({ itemId, item, pages, onShowInText }: ItemProps) {
   const { failure, claimed, extra, mentions, confirmed } = item;
@@ -165,37 +174,46 @@ function Notes({ itemId, item, pages, onShowInText }: ItemProps) {
   const [first] = changes;
   const onLine = alsoOnLine(extra);
   const isOpen = !confirmed;
-  const notes = [
-    claimed && (
-      <>
-        Value that was refused: <strong>{describe(itemId, claimed)}</strong>
-      </>
-    ),
-    has('no_words') && 'The words that this value came from are missing.',
-    has('other_words') && 'Check that it means the same.',
-    has('not_named') && 'The marked line does not name this item.',
-    has('turned') && `Its line says “${turnedBy ?? ''}”, so read all of it.`,
-    has('other_amount') && 'Its line also states another amount.',
-    onLine.length > 0 && `Also on this line: ${onLine.join(', ')}`,
-    first && (
-      <span className="may-change">
-        <strong>May change this:</strong> <q>{quoteOf({ source: first }, pages)}</q>
-        <Button
-          type="link"
-          size="small"
-          disabled={false} // also while everything else is locked
-          onClick={() => {
-            onShowInText(first);
-          }}
-        >
-          Show on page {first.page}
-        </Button>
-      </span>
-    ),
-    changes.length === 2 && '1 more line may change this',
-    changes.length > 2 && `${changes.length - 1} more lines may change this`,
-    mentions.length > changes.length && `More about this on ${pagesOf(mentions)}`,
-  ].filter(Boolean);
+  // Each note has its own key, because the list leaves out those that do not apply.
+  const notes = (
+    [
+      [
+        'refused',
+        claimed && (
+          <>
+            Value that was refused: <strong>{describe(itemId, claimed)}</strong>
+          </>
+        ),
+      ],
+      ['no_words', has('no_words') && 'The words that this value came from are missing.'],
+      ['other_words', has('other_words') && 'Check that it means the same.'],
+      ['not_named', has('not_named') && 'The marked line does not name this item.'],
+      ['turned', has('turned') && `Its line says “${turnedBy ?? ''}”, so read all of it.`],
+      ['other_amount', has('other_amount') && 'Its line also states another amount.'],
+      ['on_line', onLine.length > 0 && `Also on this line: ${onLine.join(', ')}`],
+      [
+        'may_change',
+        first && (
+          <span className="may-change">
+            <strong>May change this:</strong> <q>{quoteOf({ source: first }, pages)}</q>
+            <Button
+              type="link"
+              size="small"
+              disabled={false} // also while everything else is locked
+              onClick={() => {
+                onShowInText(first);
+              }}
+            >
+              Show on page {first.page}
+            </Button>
+          </span>
+        ),
+      ],
+      ['one_more', changes.length === 2 && '1 more line may change this'],
+      ['more', changes.length > 2 && `${changes.length - 1} more lines may change this`],
+      ['elsewhere', mentions.length > changes.length && `More about this on ${pagesOf(mentions)}`],
+    ] satisfies [string, ReactNode][]
+  ).filter(([, note]) => Boolean(note));
   return (
     <div id={`${itemId}-notes`} className="item-notes">
       {has('no_value') && (
@@ -212,8 +230,8 @@ function Notes({ itemId, item, pages, onShowInText }: ItemProps) {
       )}
       {notes.length > 0 && (
         <ul className="notes">
-          {notes.map((note, index) => (
-            <li key={index}>{note}</li>
+          {notes.map(([key, note]) => (
+            <li key={key}>{note}</li>
           ))}
         </ul>
       )}
@@ -222,6 +240,6 @@ function Notes({ itemId, item, pages, onShowInText }: ItemProps) {
 }
 
 function pagesOf(mentions: Mention[]): string {
-  const pages = [...new Set(mentions.filter((m) => !m.mayChange).map(({ page }) => page))];
-  return `${pages.length === 1 ? 'page' : 'pages'} ${listOf(pages.sort((a, b) => a - b).map(String))}`;
+  const pages = [...new Set(mentions.flatMap(({ page, mayChange }) => (mayChange ? [] : [page])))];
+  return `${pages.length === 1 ? 'page' : 'pages'} ${listOf(pages.toSorted((a, b) => a - b).map(String))}`;
 }

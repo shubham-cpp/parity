@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+
 import { findingTone } from './wording';
 
 const stated = (value: number) => ({ status: 'stated', value }) as const;

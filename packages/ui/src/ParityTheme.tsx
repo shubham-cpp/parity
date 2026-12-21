@@ -1,5 +1,6 @@
 import { ConfigProvider } from 'antd';
 import type { ReactNode } from 'react';
+
 import { antTheme, rootCss } from './tokens';
 
 /** Wrap the app once. Pair with `@parity/ui/styles.css`. */

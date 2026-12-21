@@ -1,8 +1,8 @@
 import type { ItemId } from './catalogue.js';
 
 /**
- * What an item is, for someone who has never read a policy. Like the reasons in `materiality.ts`, they
- * are about "the business", so that the agent and the owner can read the same sentence.
+ * What an item is, for someone who has never read a policy. Like the reasons in `materiality.ts`,
+ * they are about "the business", so that the agent and the owner can read the same sentence.
  */
 export const explanations: Record<ItemId, string> = {
   each_occurrence: 'The most paid for one accident that injures someone or damages their property.',

@@ -1,5 +1,7 @@
 import type { PolicyView, ReadPolicy } from '@parity/contracts';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+
 import { accept, currentValue, policyOf } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
@@ -14,8 +16,8 @@ declare global {
 const NAME = 'Juniper Street Bakery';
 
 /**
- * Makes the page wait, as for a live reading. The tests have no key, so the API returns the recorded
- * values at once. They are held back here until the test lets the reading end.
+ * Makes the page wait, as for a live reading. The tests have no key, so the API returns the
+ * recorded values at once. They are held back here until the test lets the reading end.
  */
 async function holdReading(page: Page) {
   let stored: PolicyView | undefined;

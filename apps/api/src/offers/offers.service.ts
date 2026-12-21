@@ -1,26 +1,17 @@
 import { randomBytes, randomInt } from 'node:crypto';
+
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Carrier } from '@parity/carriers';
-import {
-  startDays,
-  type Offer,
-  type OfferView,
-  type SendRequest,
-  type SentView,
-} from '@parity/contracts';
+import { startDays } from '@parity/contracts';
+import type { Offer, OfferView, SendRequest, SentView } from '@parity/contracts';
 import { canBind } from '@parity/coverage';
 import type { Model } from 'mongoose';
+
 import { caseChanged, Cases, locked, ownedBy, refOf } from '../cases/cases.js';
 import { carrierIn, CARRIERS } from '../comparison/carriers.js';
-import {
-  isOutdated,
-  OFFER_FORMAT,
-  type Refusal,
-  type StoredOffer,
-  type StoredPolicy,
-  type Workspace,
-} from '../database/models.js';
+import { isOutdated, OFFER_FORMAT } from '../database/models.js';
+import type { Refusal, StoredOffer, StoredPolicy, Workspace } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 import { hash } from '../session/workspaces.js';
 import { progressOf } from './progress.js';
@@ -34,9 +25,9 @@ interface Shown {
 }
 
 /**
- * What the agent does with an offer: send it, take it back, bind it. The offer is part of the case, so
- * each step is one update that only works on the state it was decided on. The client's steps are in
- * `ClientOffersService`.
+ * What the agent does with an offer: send it, take it back, bind it. The offer is part of the case,
+ * so each step is one update that only works on the state it was decided on. The client's steps are
+ * in `ClientOffersService`.
  */
 @Injectable()
 export class OffersService {
@@ -129,8 +120,9 @@ export class OffersService {
   }
 
   /**
-   * Binds exactly what was signed. Everything is worked out again from the stored case. If that does
-   * not give the same fingerprint, for example because a release changed a rate, nothing is bound.
+   * Binds exactly what was signed. Everything is worked out again from the stored case. If that
+   * does not give the same fingerprint, for example because a release changed a rate, nothing is
+   * bound.
    */
   async bind(shown: Shown): Promise<OfferView> {
     const { workspace, policyId, revision } = shown;

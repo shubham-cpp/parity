@@ -1,8 +1,11 @@
 import type { Extracted, ExtractedItem, Failure, Source } from '@parity/contracts';
-import { catalogue, itemIds, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import { catalogue, itemIds } from '@parity/coverage';
+import type { CoverageItem, ItemId, Value } from '@parity/coverage';
+
 import { findAmounts } from './amounts.js';
 import type { Claim, Claims } from './claims.js';
-import { cut, flatten, mentionsOf, overlaps, readDocument, type Doc } from './document.js';
+import { cut, flatten, mentionsOf, overlaps, readDocument } from './document.js';
+import type { Doc } from './document.js';
 import { otherLines } from './other-lines.js';
 import {
   condition,
@@ -15,8 +18,8 @@ import {
 } from './wording.js';
 
 /**
- * Compares each value that was read with the document, and refuses it when its quote is false: not on
- * the page, only about another item, or without the value.
+ * Compares each value that was read with the document, and refuses it when its quote is false: not
+ * on the page, only about another item, or without the value.
  *
  * It does not say that any value is right. A quote can be real and still be last year's limit, a
  * premium, or a cover that a later page removes. A person has to read each value in its place. The
@@ -24,9 +27,10 @@ import {
  */
 export function checkSources(claims: Claims, pageTexts: readonly string[]): Extracted {
   const doc = readDocument(pageTexts);
+  // SAFETY: there is one entry for every catalogue item, and `checkItem` keeps the type of each value.
   return Object.fromEntries(
     itemIds.map((itemId) => [itemId, checkItem(itemId, claims[itemId], doc)]),
-  ) as unknown as Extracted;
+  ) as Extracted;
 }
 
 function checkItem(itemId: ItemId, { value, page, quote }: Claim, doc: Doc): ExtractedItem {
@@ -123,8 +127,8 @@ function valueWords(itemId: ItemId, value: Value): RegExp {
 }
 
 /**
- * What the line says apart from the item's name and the value, such as a form number or premium. Half
- * a sentence helps nobody, so of a sentence only other amounts and conditions are given.
+ * What the line says apart from the item's name and the value, such as a form number or premium.
+ * Half a sentence helps nobody, so of a sentence only other amounts and conditions are given.
  */
 function extraWords(itemId: ItemId, line: Source, value: Source, doc: Doc): string[] {
   const { name, any } = wordings[itemId];
@@ -134,7 +138,7 @@ function extraWords(itemId: ItemId, line: Source, value: Source, doc: Doc): stri
   const parts = text
     .replace(ownWords, (found) => ' '.repeat(found.length))
     .split(/\s{2,}/)
-    .map((part) => part.replace(/^[\s.,:;)-]+|[\s.,:;(-]+$/g, ''))
+    .map((part) => part.replaceAll(/^[\s.,:;)-]+|[\s.,:;(-]+$/g, ''))
     .filter((part) => part && !filler.test(part));
   if (!text.trimEnd().endsWith('.')) return parts;
   return parts.flatMap((part) => (condition.test(part) ? part : amountsIn(part)));

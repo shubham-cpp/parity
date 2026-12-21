@@ -1,6 +1,8 @@
 import type { Counts } from '@parity/contracts';
-import { labelOf, type Finding } from '@parity/coverage';
+import { labelOf } from '@parity/coverage';
+import type { Finding } from '@parity/coverage';
 import { Tooltip } from 'antd';
+
 import { CoverStrip } from '../CoverStrip';
 import { changeText, resultLabel } from './wording';
 
@@ -17,7 +19,7 @@ export function AgentStrip({ counts, total, problems }: Props) {
     <CoverStrip
       counts={counts}
       total={total}
-      around={(block, kind, index) => {
+      renderAround={(block, kind, index) => {
         const finding = problems.filter(({ result }) => result === kind)[index];
         return (
           <Tooltip title={finding && <About {...finding} />} trigger={['hover', 'click']}>

@@ -1,15 +1,17 @@
 import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { Worker as RealWorker, WorkerOptions } from 'node:worker_threads';
 import { deflateSync } from 'node:zlib';
+
 import PDFDocument from 'pdfkit';
-import type { WorkerOptions } from 'node:worker_threads';
 import { describe, expect, it, vi } from 'vitest';
+
 import { assertPdfFile, PdfError, readPdfPages } from './pdf.js';
 
 /** The real worker, which also remembers how it was started. */
 const started = vi.hoisted(() => [] as { options: WorkerOptions; threadId: number }[]);
 vi.mock('node:worker_threads', async (importOriginal) => {
-  const original = await importOriginal<typeof import('node:worker_threads')>();
+  const original = await importOriginal<{ Worker: typeof RealWorker }>();
   class Worker extends original.Worker {
     constructor(
       file: URL,
@@ -35,7 +37,7 @@ async function makePdf(draw: (doc: Doc) => void, options: object = {}): Promise<
 }
 
 const problemOf = async (pdf: Uint8Array, timeoutMs?: number) => {
-  const error: unknown = await readPdfPages(pdf, timeoutMs).catch((reason: unknown) => reason);
+  const error: unknown = await readPdfPages(pdf, timeoutMs).catch((error_: unknown) => error_);
   return error instanceof PdfError ? error.problem : error;
 };
 

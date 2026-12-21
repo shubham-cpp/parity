@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
+
 import { expect, it } from 'vitest';
+
 import { example, policyWords } from './src/example';
 
 const recording = new URL(

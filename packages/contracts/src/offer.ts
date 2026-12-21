@@ -1,5 +1,7 @@
-import { itemIds, type ItemWords, type Signature } from '@parity/coverage';
+import { itemIds } from '@parity/coverage';
+import type { ItemWords, Signature } from '@parity/coverage';
 import { z } from 'zod';
+
 import { yearlyPriceSchema } from './answers.js';
 import { findingSchema, itemIdSchema } from './coverage.js';
 import { offerStateSchema } from './policy.js';
@@ -29,8 +31,8 @@ const offerItemSchema = z.strictObject({
 export type OfferItem = z.infer<typeof offerItemSchema>;
 
 /**
- * What the agent sent, as it was then. The client sees this and never live data. The fingerprint covers
- * every field, so whatever is added here is signed for as well.
+ * What the agent sent, as it was then. The client sees this and never live data. The fingerprint
+ * covers every field, so whatever is added here is signed for as well.
  */
 export const snapshotSchema = z.strictObject({
   policyId: z.string(),
@@ -50,8 +52,8 @@ export const snapshotSchema = z.strictObject({
   /** Every item, most serious first. */
   items: z.array(offerItemSchema),
   /**
-   * What the agent answered about the business: the question as one asks the client, the answer, and
-   * the answer in words.
+   * What the agent answered about the business: the question as one asks the client, the answer,
+   * and the answer in words.
    */
   answers: z.array(
     z.strictObject({

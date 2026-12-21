@@ -1,6 +1,7 @@
 import './offer-record.css';
 import type { Offer } from '@parity/contracts';
 import { dollars, itemIds } from '@parity/coverage';
+
 import { dateTime, dayText } from './wording';
 
 interface Props {
@@ -17,7 +18,7 @@ export function OfferRecord({ snapshot, signature, bound }: Props) {
   // A list to look things up in, so it has the order of a policy and not that of the offer.
   const rest = items
     .filter(({ acceptedBecause }) => acceptedBecause === null)
-    .sort((a, b) => itemIds.indexOf(a.finding.itemId) - itemIds.indexOf(b.finding.itemId));
+    .toSorted((a, b) => itemIds.indexOf(a.finding.itemId) - itemIds.indexOf(b.finding.itemId));
   return (
     <article className="card record" aria-labelledby="record">
       <p className="record-demo">
@@ -156,4 +157,4 @@ export function OfferRecord({ snapshot, signature, bound }: Props) {
 }
 
 /** Enough to compare two copies by eye. */
-const shortened = (fingerprint: string) => fingerprint.slice(0, 12).replace(/.{4}(?=.)/g, '$& ');
+const shortened = (fingerprint: string) => fingerprint.slice(0, 12).replaceAll(/.{4}(?=.)/g, '$& ');

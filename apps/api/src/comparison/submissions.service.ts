@@ -1,22 +1,18 @@
-import {
-  chapters,
-  isAnswerTo,
-  juniperStreetBakery,
-  questionsOf,
-  type Carrier,
-  type Form,
-} from '@parity/carriers';
+import { Inject, Injectable } from '@nestjs/common';
+import { chapters, isAnswerTo, juniperStreetBakery, questionsOf } from '@parity/carriers';
+import type { Carrier, Form } from '@parity/carriers';
+import { answersSchema } from '@parity/contracts';
 import type { SaveSubmission, SubmissionView } from '@parity/contracts';
 import type { Policy } from '@parity/coverage';
 import { bakerySample } from '@parity/samples';
-import { Inject, Injectable } from '@nestjs/common';
+
 import { Cases, refOf } from '../cases/cases.js';
 import type { StoredPolicy, Workspace } from '../database/models.js';
 import { InvalidRequestException } from '../http/zod.pipe.js';
 import { CARRIERS } from './carriers.js';
 
 const example = {
-  answers: juniperStreetBakery.answers as SubmissionView['answers'],
+  answers: answersSchema.parse(juniperStreetBakery.answers),
   currentPremiumCents: juniperStreetBakery.currentPremiumCents,
 };
 
@@ -38,26 +34,29 @@ export class SubmissionsService {
     revision: number,
     { answers: changes = {}, currentPremiumCents }: SaveSubmission,
   ): Promise<SubmissionView> {
-    const policy = await this.cases.change(workspace, policyId, revision, (policy) => {
-      this.cases.clientOf(policy); // throws when there is nothing to compare yet
+    const policy = await this.cases.change(workspace, policyId, revision, (now) => {
+      this.cases.clientOf(now); // throws when there is nothing to compare yet
       this.checkAnswers(changes);
       const saved = new Set(Object.keys(changes));
       if (currentPremiumCents !== undefined) saved.add('currentPremiumCents');
-      const answers = Object.entries({ ...policy.answers, ...changes }).filter(
+      const answers = Object.entries({ ...now.answers, ...changes }).filter(
         (entry): entry is [string, NonNullable<(typeof entry)[1]>] => entry[1] !== null,
       );
       return {
         answers: Object.fromEntries(answers),
         ...(currentPremiumCents !== undefined && { currentPremiumCents }),
-        ...(policy.preparedAnswers && {
-          preparedAnswers: policy.preparedAnswers.filter((id) => !saved.has(id)),
+        ...(now.preparedAnswers && {
+          preparedAnswers: now.preparedAnswers.filter((id) => !saved.has(id)),
         }),
       };
     });
     return this.viewOf(policy);
   }
 
-  /** The example answers of the bakery, for what the agent has not answered. Null when that is nothing. */
+  /**
+   * The example answers of the bakery, for what the agent has not answered. Null when that is
+   * nothing.
+   */
   prepare(policy: StoredPolicy) {
     const missing = Object.entries(example.answers).filter(([id]) => !(id in policy.answers));
     const filled = missing.map(([id]) => id);

@@ -1,15 +1,12 @@
 import type { ConfirmRequest, PolicyView, ReadPolicy } from '@parity/contracts';
-import { isSameValue, itemIds, type ItemId } from '@parity/coverage';
-import {
-  notifyManager,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type UseQueryResult,
-} from '@tanstack/react-query';
+import { isSameValue, itemIds } from '@parity/coverage';
+import type { ItemId } from '@parity/coverage';
+import { notifyManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
+
 import {
   confirmPolicy,
   getPolicy,
@@ -23,13 +20,16 @@ import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { LoadProblem } from './LoadProblem';
 import { Lockable, LockedNote } from './Locked';
-import { PolicyText, type Shown } from './PolicyText';
+import { PolicyText } from './PolicyText';
+import type { Shown } from './PolicyText';
 import { retry } from './queries';
 import { showWhole } from './showWhole';
 import { Steps } from './Steps';
 import { useIsBusy } from './useIsBusy';
-import { useReading, type Reading } from './useReading';
-import { Values, type Saves } from './Values';
+import { useReading } from './useReading';
+import type { Reading } from './useReading';
+import { Values } from './Values';
+import type { Saves, Step } from './Values';
 import { WaitingItems } from './WaitingItems';
 import { afterReload, originText } from './wording';
 import { shownOrder } from './written-same';
@@ -54,13 +54,6 @@ export function PolicyPage() {
 }
 
 const deletedAt = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
-
-/** Where the page goes by itself, and which item it starts with. */
-interface Step {
-  goTo?: ItemId | 'done';
-  /** The values came while the agent was busy with the page, so it stays as it is. */
-  late?: true;
-}
 
 const isOpen = ({ items }: ReadPolicy, itemId: ItemId) => items[itemId].confirmed === null;
 
@@ -93,9 +86,9 @@ function PolicyCheck({ policy, query }: Props) {
   );
   const [shown, setShown] = useState(() => (read && first ? sourceOf(read, first) : null));
   const [isBusy, setIsBusy] = useIsBusy(!read);
-  const start = (policy: ReadPolicy) => {
+  const start = (loaded: ReadPolicy) => {
     setStep(first ? { goTo: first } : {});
-    setShown(first ? sourceOf(policy, first) : null);
+    setShown(first ? sourceOf(loaded, first) : null);
   };
   // The values have just come. Nothing moves under the hands of an agent who is already at work.
   if (read && !step) {
@@ -108,16 +101,16 @@ function PolicyCheck({ policy, query }: Props) {
       confirmPolicy(policy.id, revision, change),
   });
   const [saves, setSaves] = useState<Saves>({});
-  const setSave = (itemId: ItemId, save: Saves[ItemId]) => {
-    setSaves((now) => ({ ...now, [itemId]: save }));
+  const setSave = (itemId: ItemId, state: Saves[ItemId]) => {
+    setSaves((now) => ({ ...now, [itemId]: state }));
   };
   const sending = useRef(new Set<ItemId>());
   /** The revision after all that was sent. A change that failed leaves the one before it. */
   const latest = useRef<Promise<number>>(undefined);
 
   /**
-   * Saves one change after the other. Each one builds on those from this page only, so after a change
-   * in another window the API refuses them all, and the agent looks again.
+   * Saves one change after the other. Each one builds on those from this page only, so after a
+   * change in another window the API refuses them all, and the agent looks again.
    */
   async function save(change: ConfirmRequest, seen: number) {
     const { itemId } = change;
@@ -132,45 +125,47 @@ function PolicyCheck({ policy, query }: Props) {
     );
     latest.current = after;
     const key = ['policy', policy.id];
-    try {
-      const updated = await reply;
-      const { activeElement } = document;
-      const isHere =
-        activeElement === document.body ||
-        Boolean(document.getElementById(itemId)?.contains(activeElement));
-      queryClient.setQueryData(key, updated);
-      // After the page has got the policy: the form that was just saved has to be gone first, because
-      // what is below it moves up.
-      notifyManager.schedule(() => {
-        setSave(itemId, { state: 'saved' });
-        if (isHere) goOn(updated, itemId);
+    // A chain, not try and finally, which React Compiler cannot compile yet.
+    await reply
+      .then((updated) => {
+        const { activeElement } = document;
+        const isHere =
+          activeElement === document.body ||
+          Boolean(document.getElementById(itemId)?.contains(activeElement));
+        queryClient.setQueryData(key, updated);
+        // After the page has got the policy: the form that was just saved has to be gone first,
+        // because what is below it moves up.
+        notifyManager.schedule(() => {
+          setSave(itemId, { state: 'saved' });
+          if (isHere) goOn(updated, itemId);
+        });
+      })
+      .catch(async (error: unknown) => {
+        // The page shows something that may no longer be true, or the demo has ended. The message
+        // waits for the reload, and what was typed stays in the form.
+        const isRefused = error instanceof RequestError && error.status === 409;
+        if (isRefused || isUnanswered(error) || sessionEnded(error)) {
+          await queryClient.invalidateQueries({ queryKey: key });
+        }
+        const isReloaded = queryClient.getQueryState(key)?.status !== 'error';
+        const now = queryClient.getQueryData<PolicyView>(key);
+        const stored = now?.state === 'read' ? now.items[itemId].confirmed : null;
+        // A reply can get lost on its way back, after the change came.
+        const isSaved =
+          isUnanswered(error) && isReloaded && stored && isSameValue(stored.value, change.value);
+        notifyManager.schedule(() => {
+          setSave(
+            itemId,
+            isSaved
+              ? { state: 'saved', wasLost: true }
+              : { state: 'failed', message: (isReloaded ? afterReload : messageOf)(error) },
+          );
+        });
+      })
+      .finally(() => {
+        sending.current.delete(itemId);
+        if (latest.current === after) latest.current = undefined;
       });
-    } catch (reason) {
-      const error = reason as Error;
-      // The page shows something that may no longer be true, or the demo has ended. The message waits
-      // for the reload, and what was typed stays in the form.
-      const isRefused = error instanceof RequestError && error.status === 409;
-      if (isRefused || isUnanswered(error) || sessionEnded(error)) {
-        await queryClient.invalidateQueries({ queryKey: key });
-      }
-      const isReloaded = queryClient.getQueryState(key)?.status !== 'error';
-      const now = queryClient.getQueryData<PolicyView>(key);
-      const stored = now?.state === 'read' ? now.items[itemId].confirmed : null;
-      // A reply can get lost on its way back, after the change came.
-      const isSaved =
-        isUnanswered(error) && isReloaded && stored && isSameValue(stored.value, change.value);
-      notifyManager.schedule(() => {
-        setSave(
-          itemId,
-          isSaved
-            ? { state: 'saved', wasLost: true }
-            : { state: 'failed', message: (isReloaded ? afterReload : messageOf)(error) },
-        );
-      });
-    } finally {
-      sending.current.delete(itemId);
-      if (latest.current === after) latest.current = undefined;
-    }
   }
 
   /** To the next item that is still open, and after the last one to those that were skipped. */

@@ -1,5 +1,6 @@
 import type { Extracted } from '@parity/contracts';
-import { itemIds, type ItemId, type Policy, type Value } from '@parity/coverage';
+import { itemIds } from '@parity/coverage';
+import type { ItemId, Policy, Value } from '@parity/coverage';
 
 /** What became of one item. */
 export const outcomes = [
@@ -39,7 +40,16 @@ export function judge(extracted: Extracted, answers: Policy): Judged[] {
   });
 }
 
-export const count = (judged: readonly Judged[]): Record<Outcome, number> =>
-  Object.fromEntries(
-    outcomes.map((outcome) => [outcome, judged.filter((item) => item.outcome === outcome).length]),
-  ) as Record<Outcome, number>;
+export function count(judged: readonly Judged[]): Record<Outcome, number> {
+  // In the order of `outcomes`, which is the order of the columns.
+  const counts: Record<Outcome, number> = {
+    'read right': 0,
+    'right, refused': 0,
+    'not found': 0,
+    'rightly unknown': 0,
+    'wrong, shown': 0,
+    'wrong, refused': 0,
+  };
+  for (const { outcome } of judged) counts[outcome]++;
+  return counts;
+}

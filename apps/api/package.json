@@ -2,17 +2,14 @@
   "name": "@parity/api",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
-  "engines": {
-    "node": "24.x"
-  },
   "files": [
     "dist"
   ],
+  "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "start": "node --enable-source-maps dist/main.js",
-    "lint": "eslint .",
+    "lint": "oxlint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -42,5 +39,8 @@
     "supertest": "7.3.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

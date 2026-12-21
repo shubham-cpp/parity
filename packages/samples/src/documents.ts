@@ -1,5 +1,7 @@
-import type { ItemId, Policy, Value } from '@parity/coverage';
-import { harborThistle, wrenAndAlder, type Declarations } from './declarations.js';
+import type { ItemId, Policy } from '@parity/coverage';
+
+import { harborThistle, wrenAndAlder } from './declarations.js';
+import type { Declarations } from './declarations.js';
 
 /**
  * The sample policies and their right answers. `pnpm samples` writes the PDFs from this file, so a
@@ -60,7 +62,7 @@ const bakery: Policy = {
   cyber: notIncluded,
 };
 
-const answers = (changes: Partial<Record<ItemId, Value>>) => ({ ...bakery, ...changes }) as Policy;
+const answers = (changes: Partial<Policy>): Policy => ({ ...bakery, ...changes });
 
 export const documents: readonly SampleDocument[] = [
   {

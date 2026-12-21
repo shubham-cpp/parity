@@ -4,6 +4,7 @@ import { StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router';
+
 import type { Decision } from '../api';
 import { AcceptForm } from './AcceptForm';
 import { ItemForm } from './ItemForm';
@@ -90,8 +91,8 @@ export function FindingCard(props: Props) {
               onOpenChange={setIsWriting}
               saving={isSaving(pending, 'acceptances', itemId)}
               disabled={isOff(props, 'acceptances', itemId)}
-              onSubmit={(reason) => {
-                void onDecide({ kind: 'acceptances', id: itemId, body: { reason } }).then(
+              onSubmit={(written) => {
+                void onDecide({ kind: 'acceptances', id: itemId, body: { reason: written } }).then(
                   (saved) => {
                     if (saved) setIsWriting(false);
                   },
@@ -277,8 +278,8 @@ const isSaving = (pending: Decision | undefined, kind: Decision['kind'], id: str
   pending?.kind === kind && pending.id === id;
 
 /**
- * Off while another decision is being saved, because each one is made about what the page shows, and
- * while an offer is out.
+ * Off while another decision is being saved, because each one is made about what the page shows,
+ * and while an offer is out.
  */
 const isOff = ({ pending, isLocked }: Props, kind: Decision['kind'], id: string) =>
   isLocked || (pending !== undefined && !isSaving(pending, kind, id));

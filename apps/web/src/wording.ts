@@ -1,4 +1,5 @@
-import { dollars, type Finding, type Result } from '@parity/coverage';
+import { dollars } from '@parity/coverage';
+import type { Finding, Result } from '@parity/coverage';
 import type { StatusTone } from '@parity/ui/plain';
 
 /* Words for the pages of both the agent and the client. Those for items and values are in the package,

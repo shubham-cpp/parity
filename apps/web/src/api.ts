@@ -10,14 +10,17 @@ import {
   samplesSchema,
   sentViewSchema,
   submissionViewSchema,
-  type AcceptRequest,
-  type ConfirmRequest,
-  type Health,
-  type SaveSubmission,
-  type SendRequest,
+} from '@parity/contracts';
+import type {
+  AcceptRequest,
+  ConfirmRequest,
+  Health,
+  SaveSubmission,
+  SendRequest,
 } from '@parity/contracts';
 import type { ItemId, Value } from '@parity/coverage';
 import type { z } from 'zod';
+
 import { json, RequestError, send } from './request';
 
 export { isUnanswered, messageOf, RequestError } from './request';
@@ -51,7 +54,10 @@ async function request<T>(
 
 export const getSamples = ({ signal }: Signal) => request(samplesSchema, 'samples', { signal });
 
-/** Opens a sample by its id, or a PDF file. Starts a demo first; the API continues one that is running. */
+/**
+ * Opens a sample by its id, or a PDF file. Starts a demo first; the API continues one that is
+ * running.
+ */
 export async function addPolicy(source: string | File) {
   await request(demoSchema, 'demo', { method: 'POST' });
   let init: RequestInit;
@@ -83,8 +89,8 @@ export async function addPreparedPolicy() {
 }
 
 /**
- * Has the AI read an opened policy, and waits for it. The reading may take two attempts of 30 seconds.
- * Vercel ends the request after 120.
+ * Has the AI read an opened policy, and waits for it. The reading may take two attempts of 30
+ * seconds. Vercel ends the request after 120.
  */
 export const readPolicy = (id: string) =>
   request(

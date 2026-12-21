@@ -1,10 +1,9 @@
-/* eslint-disable @typescript-eslint/no-unsafe-class-instance-assignment --
-   Mongoose types a field's options as a class, but is meant to be given plain objects. */
 import { MongooseModule } from '@nestjs/mongoose';
-import type { Confirmed, Extracted, Origin, Snapshot } from '@parity/contracts';
 import type { Answers } from '@parity/carriers';
+import type { Confirmed, Extracted, Origin, Snapshot } from '@parity/contracts';
 import type { ItemId, Review, Signature, Value } from '@parity/coverage';
-import { Schema, type Types } from 'mongoose';
+import { Schema } from 'mongoose';
+import type { Types } from 'mongoose';
 
 // Our own Zod schemas check this data on the way in, so Mongoose only stores it. `Mixed` also keeps
 // policy text out of Mongoose's error messages.
@@ -59,9 +58,9 @@ export interface StoredPolicy {
 }
 
 /**
- * The number of the format of `StoredOffer`. Raise it whenever an offer of the release before could no
- * longer be read, signed or bound as it is stored. Such an offer is then `isOutdated`. Nothing is
- * converted, because the client answers exactly what they were shown.
+ * The number of the format of `StoredOffer`. Raise it whenever an offer of the release before could
+ * no longer be read, signed or bound as it is stored. Such an offer is then `isOutdated`. Nothing
+ * is converted, because the client answers exactly what they were shown.
  */
 export const OFFER_FORMAT = 2;
 
@@ -96,8 +95,8 @@ export interface Refusal {
 }
 
 /**
- * The agent's decisions about one carrier's quote. Prices are never stored: they are worked out from
- * this, the answers and the policy each time.
+ * The agent's decisions about one carrier's quote. Prices are never stored: they are worked out
+ * from this, the answers and the policy each time.
  */
 export interface Decisions {
   /** Ids of the ones added. */

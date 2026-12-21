@@ -1,14 +1,11 @@
-import {
-  blocksBinding,
-  compareItem,
-  itemIds,
-  type ItemId,
-  type Policy,
-  type Value,
-} from '@parity/coverage';
+import { blocksBinding, compareItem, itemIds } from '@parity/coverage';
+import type { ItemId, Policy, Value } from '@parity/coverage';
+
 import type { Carrier, Endorsement } from './carrier.js';
-import { askedFor, neededQuestions, questionsOf, type Form } from './merge.js';
-import { meets, type Answers, type Condition } from './questions.js';
+import { askedFor, neededQuestions, questionsOf } from './merge.js';
+import type { Form } from './merge.js';
+import { meets } from './questions.js';
+import type { Answers, Condition } from './questions.js';
 
 export interface Quote {
   status: 'quoted';
@@ -154,16 +151,17 @@ export function coverFor(
   answers: Answers,
   endorsements: readonly Endorsement[],
 ): Policy {
-  const base = itemIds.map((itemId): [ItemId, Value] => {
+  const values = itemIds.map((itemId): [ItemId, Value] => {
+    // The last endorsement that sets an item decides it.
+    const endorsed = endorsements.findLast(({ sets }) => Object.hasOwn(sets, itemId))?.sets[itemId];
+    if (endorsed) return [itemId, endorsed];
     const value = carrier.cover[itemId];
     if (value.status !== 'from_answer') return [itemId, value];
     const amount = Number(answers[value.question] ?? 0);
     return [itemId, amount > 0 ? { status: 'stated', value: amount } : { status: 'not_included' }];
   });
-  return Object.assign(
-    Object.fromEntries(base) as Policy,
-    ...endorsements.map(({ sets }) => sets),
-  ) as Policy;
+  // SAFETY: there is one entry for every catalogue item, and each value comes from that item's cover.
+  return Object.fromEntries(values) as Policy;
 }
 
 export type RestoreOptions =
@@ -175,8 +173,9 @@ export interface RestoreOption {
   endorsementId: string;
   label: string;
   /**
-   * False when this improves the item but still leaves less than the client has now. It says nothing
-   * about other items, such as this coverage's own deductible. Compare `quote` again to see those.
+   * False when this improves the item but still leaves less than the client has now. It says
+   * nothing about other items, such as this coverage's own deductible. Compare `quote` again to see
+   * those.
    */
   matchesCurrent: boolean;
   /** Other items that get worse, because this replaces an endorsement that also covered them. */
@@ -232,7 +231,7 @@ export function restoreOptions(
     });
   }
   if (options.length > 0) {
-    return { offered: true, options: options.sort((a, b) => a.changeCents - b.changeCents) };
+    return { offered: true, options: options.toSorted((a, b) => a.changeCents - b.changeCents) };
   }
 
   const cover = carrier.cover[itemId];

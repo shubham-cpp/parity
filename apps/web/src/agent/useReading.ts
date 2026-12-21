@@ -1,6 +1,8 @@
 import type { PolicyView } from '@parity/contracts';
-import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+
 import { messageOf, readPolicy, RequestError } from '../api';
 
 /** Of 42 measured readings most took 5 to 10 seconds, and none more than 12. */

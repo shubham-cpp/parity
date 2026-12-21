@@ -1,12 +1,14 @@
-import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
+
 import { ApiException } from './api.exception.js';
 
 /**
- * Stops other sites from making a visitor's browser change something here. The `SameSite=Lax` cookie
- * already stays home on such requests. This also covers `POST /demo`, which needs no cookie, and
- * neighbouring subdomains. Browsers set this header themselves and a page cannot change it. Programs
- * do not send it, but they carry no visitor's cookie either.
+ * Stops other sites from making a visitor's browser change something here. The `SameSite=Lax`
+ * cookie already stays home on such requests. This also covers `POST /demo`, which needs no cookie,
+ * and neighbouring subdomains. Browsers set this header themselves and a page cannot change it.
+ * Programs do not send it, but they carry no visitor's cookie either.
  */
 @Injectable()
 export class SameOriginGuard implements CanActivate {

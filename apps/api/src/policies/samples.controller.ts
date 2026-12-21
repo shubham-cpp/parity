@@ -8,9 +8,12 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
-import { samplesSchema, type Samples } from '@parity/contracts';
+import { samplesSchema } from '@parity/contracts';
+import type { Samples } from '@parity/contracts';
 import { samples } from '@parity/samples';
-import { ENV, type Env } from '../env.js';
+
+import { ENV } from '../env.js';
+import type { Env } from '../env.js';
 import { openApiSchema } from '../http/open-api-schema.js';
 
 @Controller('samples')

@@ -1,9 +1,10 @@
 import './offer.css';
 import type { ClientOffer } from '@parity/contracts';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { dateTime } from '../wording';
+
 import { isUnanswered, messageOf } from '../request';
 import { useOneAtATime } from '../useOneAtATime';
+import { dateTime } from '../wording';
 import { Answered } from './Answered';
 import { openOffer } from './client-offer';
 import type { LostAnswer } from './Lost';
@@ -71,7 +72,7 @@ export function OfferPage({ token }: { token: string }) {
     return (
       <Problem
         error={page.error}
-        wasSigned={wasSigned(token)}
+        wasSignedHere={wasSigned(token)}
         isLoading={isLoading}
         onRetry={reload}
       />
@@ -84,8 +85,8 @@ export function OfferPage({ token }: { token: string }) {
         <OfferForm
           token={token}
           offer={offer}
-          onAnswered={(answered, lost) => {
-            setLost(lost);
+          onAnswered={(answered, lostAnswer) => {
+            setLost(lostAnswer);
             show(pageOf(answered));
           }}
           onGone={(error) => {
@@ -113,26 +114,27 @@ const failedText = (error: unknown) =>
 interface ProblemProps {
   error: unknown;
   /** This tab showed the offer as signed before. */
-  wasSigned: boolean;
+  wasSignedHere: boolean;
   isLoading: boolean;
   onRetry: () => void;
 }
 
-function Problem({ error, wasSigned, isLoading, onRetry }: ProblemProps) {
+function Problem({ error, wasSignedHere, isLoading, onRetry }: ProblemProps) {
   // Trying again cannot help a link that does not work.
   const isFinal = isGone(error);
-  const title = !isFinal
-    ? 'Your offer did not load'
-    : wasSigned
-      ? 'This offer was withdrawn'
-      : 'This link does not work';
+  let title = 'Your offer did not load';
+  let text = failedText(error);
+  if (isFinal) {
+    title = wasSignedHere ? 'This offer was withdrawn' : 'This link does not work';
+    text = wasSignedHere ? withdrawnText : goneText;
+  }
   return (
     <section className="offer-problem">
       <title>{`${title} | Parity`}</title>
       <h1 className="page-title" tabIndex={-1}>
         {title}
       </h1>
-      <p role="alert">{isFinal ? (wasSigned ? withdrawnText : goneText) : failedText(error)}</p>
+      <p role="alert">{text}</p>
       {!isFinal && (
         <button type="button" className="button" aria-disabled={isLoading} onClick={onRetry}>
           {isLoading ? 'Loading…' : 'Try again'}

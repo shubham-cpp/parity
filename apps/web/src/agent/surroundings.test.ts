@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+
 import { surroundingsOf } from './surroundings';
 
 const pages = [

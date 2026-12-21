@@ -1,13 +1,15 @@
 import { motion } from '@parity/ui/tokens';
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+import type { RefObject } from 'react';
 
 const SLIDE: KeyframeAnimationOptions = { duration: motion.move, easing: motion.ease };
 
 /**
  * When a question comes or goes, what is below it slides to its new place and the new one fades in.
  * Everything stands at its final place at once, so a click or a screen reader never has to wait.
- * @param place changes when the box shows something else altogether. Then nothing moves.
- * @param shown changes when the parts of the box change.
+ *
+ * @param place Changes when the box shows something else altogether. Then nothing moves.
+ * @param shown Changes when the parts of the box change.
  */
 export function useSlide(
   box: RefObject<HTMLElement | null>,

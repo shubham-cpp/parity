@@ -1,8 +1,10 @@
 import type { Counts, QuotesView, QuoteSummary } from '@parity/contracts';
-import { itemIds, labelOf, type Finding } from '@parity/coverage';
+import { itemIds, labelOf } from '@parity/coverage';
+import type { Finding } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
+
 import { getQuotes, sessionEnded } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
@@ -39,6 +41,11 @@ export function QuotesPage() {
   return <LoadProblem what="list of quotes" policyId={id} query={quotes} />;
 }
 
+function titleOf(quoted: number, isWaiting: boolean) {
+  if (quoted > 0) return `${plural(quoted, 'quote')} beside today’s policy`;
+  return isWaiting ? 'No quotes yet: some answers are missing' : 'No carrier gives a quote';
+}
+
 function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
   const { policyId, title, sent, prepared, currentPremiumCents, quotes } = view;
   const quoted = quotes.filter(({ result }) => result.status === 'quoted').length;
@@ -49,13 +56,7 @@ function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
       <Steps policyId={policyId} current="quotes" sent={sent} isWaiting={isWaiting} />
       <header className="page-head">
         <p className="case-name">{title}</p>
-        <PageTitle className="page-title">
-          {quoted === 0
-            ? isWaiting
-              ? 'No quotes yet: some answers are missing'
-              : 'No carrier gives a quote'
-            : `${plural(quoted, 'quote')} beside today’s policy`}
-        </PageTitle>
+        <PageTitle className="page-title">{titleOf(quoted, isWaiting)}</PageTitle>
         <p className="lede">
           {currentPremiumCents === null ? (
             <>
@@ -90,6 +91,9 @@ function Quotes({ view, onRetry }: { view: QuotesView; onRetry: () => void }) {
     </>
   );
 }
+
+/** In the order of the counts in a reply. */
+const countKinds = ['lost', 'reduced', 'unclear', 'improved', 'gained'] as const;
 
 const countLabels: Record<keyof Counts, string> = {
   lost: 'lost',
@@ -131,7 +135,7 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
   const { premiumCents, differenceCents, counts, problems, worstOpen, endorsements, open } = result;
   const worst = problems.find(({ itemId }) => itemId === worstOpen?.itemId);
   const others = problems.filter((finding) => finding !== worst);
-  const kinds = Object.entries(counts) as [keyof Counts, number][];
+  const kinds = countKinds.map((kind) => [kind, counts[kind]] as const);
   const different = kinds.reduce((sum, [, count]) => sum + count, 0);
   return (
     <>
@@ -144,15 +148,16 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
       <div>
         <AgentStrip counts={counts} total={itemIds.length} problems={problems} />
         <ul className="quote-counts">
-          {kinds
-            .filter(([, count]) => count > 0)
-            .map(([kind, count]) => (
-              <li key={kind}>
-                <StatusLabel tone={resultTone[kind]}>
-                  {count} {countLabels[kind]}
-                </StatusLabel>
-              </li>
-            ))}
+          {kinds.map(
+            ([kind, count]) =>
+              count > 0 && (
+                <li key={kind}>
+                  <StatusLabel tone={resultTone[kind]}>
+                    {count} {countLabels[kind]}
+                  </StatusLabel>
+                </li>
+              ),
+          )}
         </ul>
         <p className="meta">
           {different} of {itemIds.length} items {different === 1 ? 'differs' : 'differ'} from today
@@ -164,10 +169,10 @@ function QuoteCard({ policyId, carrier, result }: CardProps) {
           <>
             <h3>{worst ? 'Also worse or unclear' : 'Worse or unclear, and resolved'}</h3>
             <ul>
-              {others.map(({ itemId, result }) => (
+              {others.map(({ itemId, result: itemResult }) => (
                 <li key={itemId}>
                   {labelOf(itemId)}{' '}
-                  <span className="quote-result">{resultLabel(itemId, result)}</span>
+                  <span className="quote-result">{resultLabel(itemId, itemResult)}</span>
                 </li>
               ))}
             </ul>

@@ -1,7 +1,9 @@
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { ReactNode } from 'react';
+
 import type { Block } from './declarations.js';
-import { insurers, type SampleDocument } from './documents.js';
+import { insurers } from './documents.js';
+import type { SampleDocument } from './documents.js';
 import { entriesOf } from './wording.js';
 
 const looks = {
@@ -134,12 +136,13 @@ const Paragraphs = ({ texts }: { texts: string[] }) =>
 
 function Blocks({ doc, blocks }: DocProps & { blocks: readonly Block[] }) {
   return blocks.map((block, index) => {
-    if ('heading' in block)
+    if ('heading' in block) {
       return (
         <Heading key={index} doc={doc}>
           {block.heading}
         </Heading>
       );
+    }
     if ('text' in block) return <Paragraphs key={index} texts={[block.text]} />;
     if ('list' in block) return block.list.map((line) => <Text key={line}>{line}</Text>);
     return block.rows.map((cells, row) => (

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+
 import { cursorIn, groupDigits } from './amounts';
 
 describe('groupDigits', () => {

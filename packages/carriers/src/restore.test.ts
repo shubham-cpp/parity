@@ -1,5 +1,7 @@
-import { canBind, compare, type Finding, type Policy, type Review } from '@parity/coverage';
+import { canBind, compare } from '@parity/coverage';
+import type { Finding, Policy, Review } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
+
 import {
   businessFrom,
   juniperStreetBakery,
@@ -7,9 +9,8 @@ import {
   quote,
   restoreOptions,
   shared,
-  type Endorsement,
-  type SuppliedValues,
 } from './index.js';
+import type { Endorsement, SuppliedValues } from './index.js';
 import { carrierCalled, carriers, carrierWith, quoted } from './test-carrier.js';
 
 const { answers, currentPolicy } = juniperStreetBakery;
@@ -94,9 +95,9 @@ describe('restoring cover', () => {
       endorsements: [cyber('small', 25_000_00, 40_00)],
     });
     const alone = merge([carrier], renter);
-    const base = quoted(quote(carrier, alone));
+    const quoteAlone = quoted(quote(carrier, alone));
     const before = { ...currentPolicy, cyber: stated(50_000_00) };
-    expect(restoreOptions(carrier, alone, base, before, 'cyber')).toMatchObject({
+    expect(restoreOptions(carrier, alone, quoteAlone, before, 'cyber')).toMatchObject({
       options: [{ endorsementId: 'small', matchesCurrent: false, makesWorse: [] }],
     });
   });
@@ -107,8 +108,8 @@ describe('restoring cover', () => {
       endorsements: [cyber('small', 25_000_00, 40_00)],
     });
     const alone = merge([carrier], renter);
-    const base = quoted(quote(carrier, alone));
-    expect(restoreOptions(carrier, alone, base, currentPolicy, 'cyber')).toMatchObject({
+    const quoteAlone = quoted(quote(carrier, alone));
+    expect(restoreOptions(carrier, alone, quoteAlone, currentPolicy, 'cyber')).toMatchObject({
       options: [{ matchesCurrent: true }],
     });
   });
@@ -133,8 +134,8 @@ describe('restoring cover', () => {
       endorsements: [bundle, cyber('large', 50_000_00, 90_00)],
     });
     const alone = merge([carrier], renter);
-    const base = quoted(quote(carrier, alone, { endorsements: ['bundle'] }));
-    expect(restoreOptions(carrier, alone, base, currentPolicy, 'cyber')).toMatchObject({
+    const quoteAlone = quoted(quote(carrier, alone, { endorsements: ['bundle'] }));
+    expect(restoreOptions(carrier, alone, quoteAlone, currentPolicy, 'cyber')).toMatchObject({
       options: [{ endorsementId: 'large', makesWorse: ['hired_non_owned_auto', 'water_backup'] }],
     });
   });

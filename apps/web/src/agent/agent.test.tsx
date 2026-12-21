@@ -1,10 +1,12 @@
-import { ParityTheme } from '@parity/ui';
 import type { ExtractedItem, Origin, PolicyItems, PolicyView, ReadPolicy } from '@parity/contracts';
-import { catalogue, itemIds, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import { catalogue, itemIds } from '@parity/coverage';
+import type { CoverageItem, ItemId, Value } from '@parity/coverage';
+import { ParityTheme } from '@parity/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { routes } from '../routes';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -74,21 +76,22 @@ function policyView(confirmed: Partial<Record<ItemId, Value>> = {}, origin?: Ori
     extra: ['NM 10'],
     mentions: [{ ...at('Spoiled stock needs a log.'), mayChange: true }],
   };
+  const extractedOf = (itemId: ItemId) => {
+    if (itemId === 'water_backup') return refused;
+    if (itemId === 'spoilage') return spoilage;
+    return { ...plain, value: statedValue(itemId), source };
+  };
   const items = Object.fromEntries(
     itemIds.map((itemId) => [
       itemId,
       {
-        ...(itemId === 'water_backup'
-          ? refused
-          : itemId === 'spoilage'
-            ? spoilage
-            : { ...plain, value: statedValue(itemId), source }),
+        ...extractedOf(itemId),
         confirmed: confirmed[itemId]
           ? { value: confirmed[itemId], how: 'corrected', at: '2026-12-19T12:00:00.000Z' }
           : null,
       },
     ]),
-  ) as unknown as PolicyItems;
+  ) as PolicyItems;
   return {
     state: 'read',
     id: 'p1',
@@ -187,7 +190,9 @@ it('does not take a second press for the item that has only just appeared', asyn
   confirm('each_occurrence');
   await opened(itemIds[1]);
   confirm('general_aggregate');
-  await new Promise((resolve) => setTimeout(resolve, 50)); // a request would start a little later
+  await new Promise((resolve) => {
+    setTimeout(resolve, 50);
+  }); // a request would start a little later
   expect(fetchMock).toHaveBeenCalledTimes(2);
   aMomentLater();
   saved('each_occurrence', 'general_aggregate');
@@ -207,7 +212,9 @@ it('does not take the second press of a slow double click', async () => {
   await opened(itemIds[1]);
   clock += 210; // enough to see the item, but too soon after the last press
   confirm('general_aggregate');
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 50);
+  });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
@@ -243,7 +250,9 @@ it('does not take an impatient press that meets the next item as it opens', asyn
   answer();
   await opened(itemIds[1]);
   confirm('general_aggregate');
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 50);
+  });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
@@ -268,7 +277,12 @@ describe('while a save takes long', () => {
           expect(answers.length).toBeGreaterThan(0);
         });
         answers.shift()?.(reply);
-        await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+        await act(
+          () =>
+            new Promise((resolve) => {
+              setTimeout(resolve, 30);
+            }),
+        );
       },
     };
   }
@@ -336,8 +350,9 @@ describe('while a save takes long', () => {
     await server.answer(refusal(503, 'SERVICE_UNAVAILABLE', 'Please try again shortly.'));
     expect(textOf('each_occurrence')).toContain('Please try again shortly.');
     await server.answer(storedAs(4, 'contents'));
-    expect(textOf('contents')).toContain('Corrected');
-    expect(textOf('contents')).not.toContain('try again');
+    const contents = textOf('contents');
+    expect(contents).toContain('Corrected');
+    expect(contents).not.toContain('try again');
     expect(textOf('each_occurrence')).toContain('Please try again shortly.');
     expect(server.sent().map(([url]) => url)).toEqual([
       '/api/v1/policies/p1?revision=3',
@@ -745,7 +760,13 @@ describe('two groups', () => {
     await openPolicy(plainView());
     const point = (itemId: ItemId, pointerType: string) =>
       fireEvent.pointerMove(item(itemId).element, { pointerType });
-    const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+    const wait = (ms: number) =>
+      act(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(resolve, ms);
+          }),
+      );
     point('spoilage', 'mouse');
     await wait(50);
     fireEvent.pointerOut(item('spoilage').element, { pointerType: 'mouse' });
@@ -766,7 +787,13 @@ describe('two groups', () => {
 
   it('marks and confirms the same item with the keyboard, wherever the mouse is', async () => {
     await openPolicy(plainView());
-    const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    const wait = () =>
+      act(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(resolve, 200);
+          }),
+      );
     const button = item('contents').getByRole('button', { name: /^Confirm/ });
     act(() => {
       button.focus();
@@ -786,8 +813,9 @@ describe('two groups', () => {
   it('keeps the reason on a card after it is confirmed', async () => {
     const closed: ItemId[] = ['water_backup', 'medical_expenses', 'spoilage'];
     await openPolicy(plainView(Object.fromEntries(closed.map((id) => [id, statedValue(id)]))));
-    expect(textOf('water_backup')).toContain('names another coverage and not this one');
-    expect(textOf('water_backup')).not.toContain('Look for the line');
+    const waterBackup = textOf('water_backup');
+    expect(waterBackup).toContain('names another coverage and not this one');
+    expect(waterBackup).not.toContain('Look for the line');
     expect(textOf('medical_expenses')).toContain('Written differently');
     expect(textOf('spoilage')).toContain('May change this');
     for (const { id } of document.querySelectorAll('.cards .item')) {
@@ -837,8 +865,9 @@ it('follows another window only where the agent is not at work', async () => {
   expect(amount.value).toBe('7');
   expect(textOf('contents')).toContain('This is now $9.');
   // This one was not touched, so its form has made way for the value.
-  expect(textOf('water_backup')).toMatch(/\$9.*Corrected/);
-  expect(textOf('water_backup')).not.toContain('This is now');
+  const waterBackup = textOf('water_backup');
+  expect(waterBackup).toMatch(/\$9.*Corrected/);
+  expect(waterBackup).not.toContain('This is now');
   expect(item('water_backup').queryByRole('radio')).toBeNull();
 });
 
@@ -883,8 +912,8 @@ describe('a policy without values', () => {
   function listen() {
     const said: string[] = [];
     new MutationObserver(() => {
-      const now = document.querySelector('.visually-hidden[role=status]')?.textContent;
-      if (now && now !== said.at(-1)) said.push(now);
+      const text = document.querySelector('.visually-hidden[role=status]')?.textContent;
+      if (text && text !== said.at(-1)) said.push(text);
     }).observe(document.body, { childList: true, characterData: true, subtree: true });
     return said;
   }
@@ -987,7 +1016,12 @@ describe('a policy without values', () => {
     finish(server);
     await opened(itemIds[0]);
     answerLate();
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await act(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(resolve, 50);
+        }),
+    );
     expect(screen.queryByRole('heading', { name: '18 values to find' })).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Confirm/ })).toHaveLength(itemIds.length);
   });
@@ -1026,7 +1060,9 @@ describe('a policy without values', () => {
     await openWaiting();
     server.stored = waiting('reading');
     server.answer('cut off');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     server.stored = policyView();
     await waitFor(() => opened(itemIds[0]), { timeout: 5_000 });

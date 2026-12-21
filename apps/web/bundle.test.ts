@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+
 import { carriers } from '@parity/carriers';
 import { catalogue, explanations, itemIds, labelOf } from '@parity/coverage';
 import { expect, it } from 'vitest';
@@ -47,6 +48,6 @@ it('loads nothing for the client that was made for the agent', () => {
     if (catalogue[itemId].explanation !== explanation) expect(all).not.toContain(explanation);
   }
   const size = code.reduce((sum, text) => sum + gzipSync(text).length, 0);
-  // Almost all of it is React.
-  expect(size).toBeLessThan(85_000);
+  // Almost all of it is React. React Compiler adds about 5 kB of memoization.
+  expect(size).toBeLessThan(86_000);
 });

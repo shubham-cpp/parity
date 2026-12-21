@@ -1,19 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  blocksBinding,
-  canBeAccepted,
-  canBind,
-  compare,
-  hasText,
-  itemIds,
-  type Acceptance,
-  type BindBlock,
-  type Business,
-  type Finding,
-  type ItemId,
-  type Policy,
-  type Review,
-} from './index.js';
+
+import { blocksBinding, canBeAccepted, canBind, compare, hasText, itemIds } from './index.js';
+import type { Acceptance, BindBlock, Business, Finding, ItemId, Policy, Review } from './index.js';
 import { policyWith, stated } from './test-policy.js';
 
 const current = policyWith({ cyber: { status: 'not_included' } });
@@ -208,9 +196,12 @@ describe('canBind', () => {
     expect(blocksFor(review)).toEqual(blocks);
   });
 
-  it.each([NaN, Infinity, -1, 2_576_00.5])('is blocked by a premium of %d', (premiumCents) => {
-    expect(blocksFor(sign({ ...unsigned, premiumCents }))).toEqual([{ rule: 'premium_invalid' }]);
-  });
+  it.each([Number.NaN, Infinity, -1, 2_576_00.5])(
+    'is blocked by a premium of %d',
+    (premiumCents) => {
+      expect(blocksFor(sign({ ...unsigned, premiumCents }))).toEqual([{ rule: 'premium_invalid' }]);
+    },
+  );
 
   it('lists everything that blocks at once', () => {
     const after = reviewOf(

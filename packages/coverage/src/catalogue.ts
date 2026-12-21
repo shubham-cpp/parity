@@ -8,9 +8,9 @@ type Cover =
 
 /**
  * The covers that pay for damaged property. The standard form (BP 00 03) applies the policy's
- * deductible and valuation to all of them, not only to contents. Left out: business income, which has
- * no deductible; employee dishonesty, where the form caps the deductible; and spoilage and cyber,
- * whose endorsements set their own.
+ * deductible and valuation to all of them, not only to contents. Left out: business income, which
+ * has no deductible; employee dishonesty, where the form caps the deductible; and spoilage and
+ * cyber, whose endorsements set their own.
  */
 const propertyDamage = [
   'contents',
@@ -22,7 +22,8 @@ const propertyDamage = [
 interface ItemBase {
   /**
    * The label and the explanation are part of the request to the AI, and the sample PDFs print the
-   * label. What people read on the screen is in `wording.ts`, so it can change without new recordings.
+   * label. What people read on the screen is in `wording.ts`, so it can change without new
+   * recordings.
    */
   label: string;
   part: 'liability' | 'property';
@@ -186,7 +187,10 @@ export const catalogue = {
 
 export type ItemId = keyof typeof catalogue;
 
-export const itemIds = Object.keys(catalogue) as ItemId[];
+/** Whether the text is the id of a catalogue item. */
+export const isItemId = (id: string): id is ItemId => Object.hasOwn(catalogue, id);
+
+export const itemIds = Object.keys(catalogue).filter(isItemId);
 
 type StatedValue<I extends ItemId> = I extends ItemId
   ? (typeof catalogue)[I] extends { worstToBest: readonly { value: infer Choice }[] }
@@ -201,7 +205,9 @@ type StatedValue<I extends ItemId> = I extends ItemId
  * `not_included`. A deductible or waiting period of nothing is stated as 0.
  */
 export type Value<I extends ItemId = ItemId> =
-  { status: 'stated'; value: StatedValue<I> } | { status: 'not_included' } | { status: 'unknown' };
+  | { status: 'stated'; value: StatedValue<I> }
+  | { status: 'not_included' }
+  | { status: 'unknown' };
 
 /** A value for every item, so that nothing can be left out by accident. */
 export type Policy = { readonly [I in ItemId]: Value<I> };

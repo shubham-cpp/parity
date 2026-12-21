@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
 import { cases } from './cases.js';
 import type { Summary } from './summary.js';
 import { APP_TIMEOUT_MS } from './verdict.js';
@@ -22,7 +23,7 @@ export const dataFor = (efforts: readonly Summary[], outdated: number) => ({
 });
 
 /** The data holds words of a model, so "</script>" in it must not end the script. */
-export const fill = (template: string, library: string, data: unknown) =>
+export const fill = (template: string, library: string, data: ReturnType<typeof dataFor>) =>
   template
     .replace('/* ECHARTS */', () => library)
-    .replace('/* DATA */ null', () => JSON.stringify(data).replaceAll('<', '\\u003c'));
+    .replace('/* DATA */ null', () => JSON.stringify(data).replaceAll('<', String.raw`\u003c`));

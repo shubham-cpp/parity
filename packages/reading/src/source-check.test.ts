@@ -1,6 +1,8 @@
 import type { Failure } from '@parity/contracts';
-import { catalogue, itemIds, type ItemId } from '@parity/coverage';
+import { catalogue, itemIds } from '@parity/coverage';
+import type { ItemId } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
+
 import { readDocument, tidy } from './document.js';
 import { extractFrom } from './reader.js';
 import { outputWith, stated } from './test-claims.js';

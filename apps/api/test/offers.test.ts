@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
+
 import { Logger } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { carriers, juniperStreetBakery, type Carrier } from '@parity/carriers';
+import { carriers, juniperStreetBakery } from '@parity/carriers';
+import type { Carrier } from '@parity/carriers';
 import {
   clientOfferSchema,
   offerViewSchema,
@@ -10,15 +12,16 @@ import {
   reviewViewSchema,
   sentViewSchema,
   snapshotSchema,
-  type ClientOffer,
-  type Offer,
-  type Snapshot,
 } from '@parity/contracts';
+import type { ClientOffer, Offer, Snapshot } from '@parity/contracts';
 import { catalogue, explanations } from '@parity/coverage';
-import { Types, type Connection } from 'mongoose';
-import request, { type Response, type Test } from 'supertest';
+import { Types } from 'mongoose';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import type { Response, Test } from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+
 import { Cases } from '../src/cases/cases.js';
 import { OFFER_FORMAT } from '../src/database/models.js';
 import { fingerprint } from '../src/offers/snapshot.js';
@@ -231,7 +234,9 @@ describe('sending', () => {
     const replies = await Promise.all(
       Array.from({ length: 5 }, () => visitor.post(path(`/offer?revision=${seen}`), northgale)),
     );
-    expect(replies.map(({ status }) => status).sort()).toEqual([201, 409, 409, 409, 409]);
+    expect(replies.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([
+      201, 409, 409, 409, 409,
+    ]);
   });
 });
 
@@ -409,7 +414,7 @@ describe('taking back', () => {
       const takeBack = () => visitor.delete(path(`/offer?revision=${seen}`));
       const signing = () => client(token, '/signature', signature);
       const [back, signed] = await Promise.all(
-        round % 2 ? [takeBack(), signing()] : [signing(), takeBack()].reverse(),
+        round % 2 ? [takeBack(), signing()] : [signing(), takeBack()].toReversed(),
       );
       const { offer } = offerViewSchema.parse((await visitor.get(path('/offer'))).body);
       if (back?.status === 200) {
@@ -444,8 +449,11 @@ describe('the link', () => {
     await database
       .collection('policies')
       .updateOne({ _id: idOf(policyId) }, { $set: { expiresAt: new Date(Date.now() - 1) } });
-    replies.push(await client(token), await client(token, '/signature', signing));
-    replies.push(await client(token, '/refusal', refusal));
+    replies.push(
+      await client(token),
+      await client(token, '/signature', signing),
+      await client(token, '/refusal', refusal),
+    );
     const bodies = replies.map(({ status, body }) => {
       const { error } = body as { error: { code: string; message: string } };
       return JSON.stringify([status, error.code, error.message]);
@@ -529,8 +537,16 @@ describe('the link', () => {
 
   it('tells the client nothing about the work of the agent', async () => {
     const view = await opened(await send());
-    expect(Object.keys(view).sort()).toEqual(
-      ['bound', 'expiresAt', 'fingerprint', 'sentBack', 'signature', 'snapshot', 'state'].sort(),
+    expect(Object.keys(view).toSorted()).toEqual(
+      [
+        'bound',
+        'expiresAt',
+        'fingerprint',
+        'sentBack',
+        'signature',
+        'snapshot',
+        'state',
+      ].toSorted(),
     );
   });
 
@@ -759,12 +775,12 @@ describe('an offer that another release stored in another format', () => {
   });
 
   it.each(others)('can be taken back, whatever the client answered: %s', async (_, other) => {
-    const answers = [
+    const clientAnswers = [
       () => Promise.resolve(),
       (token: string) => client(token, '/refusal', refusal).expect(200),
       sign,
     ];
-    for (const answer of answers) {
+    for (const answer of clientAnswers) {
       await answer(await send());
       await change(other);
       await revision();
@@ -913,9 +929,9 @@ describe('binding', () => {
       await next.close();
     }
   }
-  const northgale = carriers.find(({ id }) => id === 'northgale');
-  if (!northgale) throw new Error('Expected Northgale');
-  const { rating, endorsements } = northgale;
+  const released = carriers.find(({ id }) => id === 'northgale');
+  if (!released) throw new Error('Expected Northgale');
+  const { rating, endorsements } = released;
 
   it.each<[string, Partial<Carrier>]>([
     ['a rate', { rating: { ...rating, baseCents: rating.baseCents + 10_00 } }],
@@ -1003,7 +1019,9 @@ describe('binding', () => {
 describe('the sentence that the client agrees to', () => {
   it('is worked out again when binding, even if the signature fits the stored one', async () => {
     await sign(await send());
-    const { offer } = (await stored()) as unknown as { offer: { snapshot: Snapshot } };
+    const policies = database.collection<{ offer: { snapshot: Snapshot } }>('policies');
+    const { offer } = (await policies.findOne({ _id: idOf(policyId) })) ?? {};
+    if (!offer) throw new Error('Expected an offer');
     const snapshot = { ...offer.snapshot, statement: 'I agree to anything.' };
     const $set = {
       'offer.snapshot': snapshot,
@@ -1021,16 +1039,15 @@ describe('the fingerprint', () => {
   });
 
   it('is the same in any order of keys', () => {
-    const backwards = (value: unknown): unknown =>
-      Array.isArray(value)
-        ? value.map(backwards)
-        : value !== null && typeof value === 'object'
-          ? Object.fromEntries(
-              Object.entries(value)
-                .reverse()
-                .map(([key, each]) => [key, backwards(each)]),
-            )
-          : value;
+    const backwards = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(backwards);
+      if (value === null || typeof value !== 'object') return value;
+      return Object.fromEntries(
+        Object.entries(value)
+          .toReversed()
+          .map(([key, each]) => [key, backwards(each)]),
+      );
+    };
     const reordered = backwards(snapshot) as Snapshot;
     expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(snapshot));
     expect(fingerprint(reordered)).toBe(fingerprint(snapshot));

@@ -1,14 +1,6 @@
 import { businessFrom, carriers, juniperStreetBakery, merge, quote } from '@parity/carriers';
-import {
-  blocksBinding,
-  compare,
-  labelOf,
-  quoteText,
-  describe,
-  itemIds,
-  type Finding,
-  type ItemId,
-} from '@parity/coverage';
+import { blocksBinding, compare, labelOf, quoteText, describe, itemIds } from '@parity/coverage';
+import type { Finding, ItemId } from '@parity/coverage';
 
 type Counts = Record<'lost' | 'reduced' | 'unclear' | 'improved' | 'gained', number>;
 
@@ -43,8 +35,9 @@ const countsOf = (findings: Finding[]): Counts => {
 };
 
 /**
- * The bakery with the quote that the demo is about, worked out with the same code as in the API. Vite
- * runs this when it builds the app, so the page never waits for it and gets no carrier's rules.
+ * The bakery with the quote that the demo is about, worked out with the same code as in the API.
+ * Vite runs this when it builds the app, so the page never waits for it and gets no carrier's
+ * rules.
  */
 export function exampleResult(): ExampleResult {
   const { name, answers, currentPolicy, currentPremiumCents } = juniperStreetBakery;
@@ -64,11 +57,11 @@ export function exampleResult(): ExampleResult {
   };
   const bare = compared([]);
   const chosen = compared(['spoilage_50k', 'property_deductible_1k']);
-  const items = bare.worse.map(({ itemId, current, quote }) => ({
+  const items = bare.worse.map(({ itemId, current, quote: offered }) => ({
     itemId,
     label: labelOf(itemId),
     today: describe(itemId, current),
-    offered: quoteText(itemId, quote),
+    offered: quoteText(itemId, offered),
     restoredTo: chosen.worse.some((finding) => finding.itemId === itemId)
       ? null
       : describe(itemId, chosen.cover[itemId]),
@@ -81,6 +74,6 @@ export function exampleResult(): ExampleResult {
     restored: chosen.counts,
     total: itemIds.length,
     // What is still lost comes first.
-    items: items.sort((a, b) => Number(a.restoredTo !== null) - Number(b.restoredTo !== null)),
+    items: items.toSorted((a, b) => Number(a.restoredTo !== null) - Number(b.restoredTo !== null)),
   };
 }

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
+
 import { expect, it } from 'vitest';
 
 // Vitest can load TypeScript sources, so ask plain Node, which is what runs the built server.

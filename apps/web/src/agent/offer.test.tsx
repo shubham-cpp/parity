@@ -4,9 +4,10 @@ import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
 import { routes } from '../routes';
-import { dayText } from '../wording';
 import { offerView, sentBackByClient, signedByClient, snapshot } from '../test-offer';
+import { dayText } from '../wording';
 import { linkOf, rememberLink } from './offer-link';
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -296,11 +297,11 @@ const reviewItem = ({ finding, acceptedBecause }: OfferItem) => ({
   restore: null,
 });
 function review(changes: Partial<ReviewView> = {}): ReviewView {
-  const { policyId, title, expiresAt, prepared } = offerView();
+  const { policyId, title: name, expiresAt, prepared } = offerView();
   return {
     prepared,
     policyId,
-    title,
+    title: name,
     expiresAt,
     revision: 20,
     sent: null,

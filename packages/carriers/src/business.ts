@@ -1,5 +1,7 @@
 import type { Business } from '@parity/coverage';
-import { derive, type Answers } from './questions.js';
+
+import { derive } from './questions.js';
+import type { Answer, Answers } from './questions.js';
 import { foodBusinesses, shared } from './shared-questions.js';
 
 /** The facts that decide what matters, from a form's answers. Unanswered questions stay unknown. */
@@ -18,6 +20,9 @@ export function businessFrom(answers: Answers): Business {
     takesPropertyOffSite: answers.takes_property_off_site,
     keepsPropertyBelowGround: answers.property_below_ground,
     takesCardPayments: answers.takes_cards,
-  } satisfies Record<keyof Business, unknown>;
-  return Object.fromEntries(Object.entries(facts).filter(([, fact]) => typeof fact === 'boolean'));
+  } satisfies Record<keyof Business, Answer | undefined>;
+  const known = Object.entries(facts).filter(
+    (fact): fact is [string, boolean] => typeof fact[1] === 'boolean',
+  );
+  return Object.fromEntries(known);
 }

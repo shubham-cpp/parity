@@ -1,4 +1,5 @@
-import { itemIds, type ItemId } from '@parity/coverage';
+import { itemIds } from '@parity/coverage';
+import type { ItemId } from '@parity/coverage';
 
 interface Entry {
   item: string;

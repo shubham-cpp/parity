@@ -1,6 +1,7 @@
 import { policySchema } from '@parity/contracts';
 import { compare } from '@parity/coverage';
 import { describe, expect, it } from 'vitest';
+
 import {
   businessFrom,
   coverFor,
@@ -10,10 +11,8 @@ import {
   quote,
   restoreOptions,
   shared,
-  type Answers,
-  type Carrier,
-  type Quote,
 } from './index.js';
+import type { Answers, Carrier, Quote } from './index.js';
 import { carrierCalled, carrierWith, carriers, quoteAll, quoted } from './test-carrier.js';
 
 const { answers, currentPolicy, currentPremiumCents } = juniperStreetBakery;
@@ -24,8 +23,8 @@ const quoteFor = (carrier: Carrier, given: Answers, endorsements: string[] = [])
 describe('Juniper Street Bakery', () => {
   const form = merge(carriers, answers);
   const quotes = quoteAll(carriers, form).map(quoted);
-  const differences = (quote: Quote) =>
-    compare(currentPolicy, quote.cover, businessFrom(form.answers))
+  const differences = (offered: Quote) =>
+    compare(currentPolicy, offered.cover, businessFrom(form.answers))
       .filter(({ result }) => result !== 'same')
       .map(({ result, materiality, itemId }) => `${result} ${materiality} ${itemId}`);
 
@@ -353,19 +352,21 @@ describe('endorsements', () => {
 describe.each(registered.map((carrier) => [carrier.name, carrier] as const))(
   'the definition of %s',
   (_, carrier) => {
-    const answers = Object.fromEntries(carrier.questions.map(({ ask }) => [ask.id, 100_000_00]));
-    const base = coverFor(carrier, answers, []);
+    const everyAnswer = Object.fromEntries(
+      carrier.questions.map(({ ask }) => [ask.id, 100_000_00]),
+    );
+    const base = coverFor(carrier, everyAnswer, []);
 
     it('states coverage that is a valid policy', () => {
       for (const endorsements of [[], ...carrier.endorsements.map((each) => [each])]) {
-        const cover = coverFor(carrier, answers, endorsements);
+        const cover = coverFor(carrier, everyAnswer, endorsements);
         expect(policySchema.parse(cover)).toEqual(cover);
       }
     });
 
     it('never makes coverage worse with an endorsement', () => {
       for (const endorsement of carrier.endorsements) {
-        const better = coverFor(carrier, answers, [endorsement]);
+        const better = coverFor(carrier, everyAnswer, [endorsement]);
         const results = compare(base, better, {}).map(({ result }) => result);
         expect(results).not.toContain('lost');
         expect(results).not.toContain('reduced');

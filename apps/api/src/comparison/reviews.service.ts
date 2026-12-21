@@ -1,12 +1,16 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { answersFor, overlaps, type Carrier, type Endorsement } from '@parity/carriers';
+import { answersFor, overlaps } from '@parity/carriers';
+import type { Carrier, Endorsement } from '@parity/carriers';
 import type { QuotesView, ReviewItem, ReviewView } from '@parity/contracts';
-import { canBeAccepted, type ItemId, type Value } from '@parity/coverage';
+import { canBeAccepted } from '@parity/coverage';
+import type { ItemId, Value } from '@parity/coverage';
+
 import { Cases, refOf } from '../cases/cases.js';
 import type { Decisions, StoredPolicy, Workspace } from '../database/models.js';
 import { ApiException } from '../http/api.exception.js';
 import { carrierIn, CARRIERS } from './carriers.js';
-import { decisionsOf, evaluate, reviewOf, summaryOf, type Client } from './evaluate.js';
+import { decisionsOf, evaluate, reviewOf, summaryOf } from './evaluate.js';
+import type { Client } from './evaluate.js';
 
 /** One carrier's quote for one policy, as the page showed it. */
 interface Shown {
@@ -118,11 +122,11 @@ export class ReviewsService {
     ) => Partial<Decisions>,
   ): Promise<ReviewView> {
     const carrier = carrierIn(this.carriers, carrierId);
-    const policy = await this.cases.change(workspace, policyId, revision, (policy) => {
-      const client = this.cases.clientOf(policy);
-      const decisions = decisionsOf(policy, carrier);
-      const changed = change(decisions, carrier, this.viewOf(policy, client, carrier), client);
-      return { reviews: { ...policy.reviews, [carrier.id]: { ...decisions, ...changed } } };
+    const policy = await this.cases.change(workspace, policyId, revision, (now) => {
+      const client = this.cases.clientOf(now);
+      const decisions = decisionsOf(now, carrier);
+      const changed = change(decisions, carrier, this.viewOf(now, client, carrier), client);
+      return { reviews: { ...now.reviews, [carrier.id]: { ...decisions, ...changed } } };
     });
     return this.viewOf(policy, this.cases.clientOf(policy), carrier);
   }
@@ -171,8 +175,11 @@ function itemOf(carrier: Carrier, { result }: ReviewView, itemId: ItemId): Revie
   return item;
 }
 
-const without = <T extends object>(decided: T, itemId: ItemId): Partial<T> =>
-  Object.fromEntries(Object.entries(decided).filter(([id]) => id !== itemId)) as Partial<T>;
+const without = <T>(
+  decided: { readonly [I in ItemId]?: T },
+  itemId: ItemId,
+): { [I in ItemId]?: T } =>
+  Object.fromEntries(Object.entries(decided).filter(([id]) => id !== itemId));
 
 const noQuote = ({ name }: Carrier) =>
   new ApiException(409, 'NO_QUOTE', `${name} gives no quote with the answers as they are now.`);

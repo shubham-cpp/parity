@@ -1,5 +1,6 @@
 import type { PolicyView } from '@parity/contracts';
 import { expect, test } from '@playwright/test';
+
 import {
   button,
   card,

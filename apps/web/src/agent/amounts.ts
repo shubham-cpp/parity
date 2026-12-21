@@ -1,4 +1,4 @@
-const plain = (text: string) => text.replace(/[\s$,]/g, '');
+const plain = (text: string) => text.replaceAll(/[\s$,]/g, '');
 
 /** Dollars, with or without cents, to integer cents. Undefined when the text is something else. */
 export function parseDollars(text: string, maxDigits: number): number | undefined {
@@ -16,10 +16,10 @@ export function parseWhole(text: string, maxDigits: number): number | undefined 
 export function groupDigits(text: string): string {
   if (!/^[\d\s$,]*(\.\d*)?$/.test(text)) return text;
   const [whole = '', ...cents] = plain(text).split('.');
-  return [whole.replace(/\B(?=(\d{3})+$)/g, ','), ...cents].join('.');
+  return [whole.replaceAll(/\B(?=(\d{3})+$)/g, ','), ...cents].join('.');
 }
 
-const typed = (text: string) => text.replace(/[^\d.]/g, '').length;
+const typed = (text: string) => text.replaceAll(/[^\d.]/g, '').length;
 
 /**
  * Where the cursor belongs in the grouped text: after as many digits as before. Deleting forwards

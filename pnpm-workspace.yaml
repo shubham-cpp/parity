@@ -8,3 +8,8 @@ engineStrict: true
 # An install-time analytics script pulled in by swagger-ui-dist. Never run it.
 allowBuilds:
   '@scarf/scarf': false
+
+# ai-deslop pins an older oxlint. Its plugin API has to match the oxlint that runs it.
+overrides:
+  oxlint: 1.98.0
+  '@oxlint/plugins': 1.98.0

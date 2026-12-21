@@ -8,8 +8,8 @@ interface Wording {
 }
 
 /**
- * The words for each item. Order matters: text that belongs to one name is not used for a later one,
- * so the aggregate "other than products/completed operations" is not the products aggregate.
+ * The words for each item. Order matters: text that belongs to one name is not used for a later
+ * one, so the aggregate "other than products/completed operations" is not the products aggregate.
  */
 export const wordings: Readonly<Record<ItemId, Wording>> = {
   each_occurrence: {
@@ -17,7 +17,7 @@ export const wordings: Readonly<Record<ItemId, Wording>> = {
     any: 'occurrence',
   },
   general_aggregate: {
-    name: '(?:general aggregate(?: limit)? \\()?other than products(?: and |[-/ ]+)completed operations(?: aggregate|\\))?|general aggregate',
+    name: String.raw`(?:general aggregate(?: limit)? \()?other than products(?: and |[-/ ]+)completed operations(?: aggregate|\))?|general aggregate`,
     any: 'aggregate',
   },
   products_aggregate: {
@@ -41,7 +41,7 @@ export const wordings: Readonly<Record<ItemId, Wording>> = {
     any: 'off[- ]?premises|away from|in transit',
   },
   contents: {
-    name: 'bpp \\(business personal property\\)|business personal property|contents|bpp',
+    name: String.raw`bpp \(business personal property\)|business personal property|contents|bpp`,
     any: 'contents|personal property|bpp',
   },
   spoilage_deductible: {
@@ -112,6 +112,9 @@ export const general =
 export const filler =
   /^(?:(?:after|an?|are|at|cover(?:age|ed|s)?|first|for|in|insurance|is|limits?|of|pay|per|starts|the|to|up|we|will|you)[\s.,:]*)+$/i;
 
-/** Words that make the rest of a sentence worth reading: a condition, or a cover that is not in force. */
+/**
+ * Words that make the rest of a sentence worth reading: a condition, or a cover that is not in
+ * force.
+ */
 export const condition =
   /\b(?:but|except|excess|expire[ds]?|if|last|listed|only|optional|previous\w*|prior|provided that|renewal|subject|unless|until|when|while)\b/i;

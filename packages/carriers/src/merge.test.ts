@@ -1,18 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  businessFrom,
-  isAnswerTo,
-  juniperStreetBakery,
-  meets,
-  merge,
-  shared,
-  type Answer,
-  type Answers,
-  type Carrier,
-  type Condition,
-  type Form,
-  type Question,
-} from './index.js';
+
+import { businessFrom, isAnswerTo, juniperStreetBakery, meets, merge, shared } from './index.js';
+import type { Answer, Answers, Carrier, Condition, Form, Question } from './index.js';
 import { carriers, carrierWith } from './test-carrier.js';
 
 /** Who needs each question, without the one that every carrier asks. */
@@ -258,7 +247,7 @@ describe('isAnswerTo', () => {
     [shared.annual_sales, 0, true],
     [shared.annual_sales, -1, false],
     [shared.annual_sales, 10.5, false],
-    [shared.annual_sales, NaN, false],
+    [shared.annual_sales, Number.NaN, false],
     [shared.employees, 8, true],
     [shared.employees, '8', false],
     [shared.business_type, 'bakery', true],

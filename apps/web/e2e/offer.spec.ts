@@ -1,4 +1,6 @@
-import { devices, expect, test, type Browser, type Page } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
+
 import { button, card, confirmedPolicy, openChapter, value } from './agent-steps.ts';
 import { checkPage, watchCsp } from './page-checks.ts';
 
@@ -63,10 +65,13 @@ const title = (page: Page) => page.getByRole('heading', { level: 1 });
 async function checkPrint(page: Page) {
   await page.emulateMedia({ media: 'print' });
   const around = await page.evaluate(() =>
-    [...document.querySelectorAll('body *')]
-      .filter((each) => !each.closest('.record') && !each.querySelector('.record'))
-      .filter((each) => each.checkVisibility({ visibilityProperty: true }))
-      .map((each) => each.outerHTML.slice(0, 80)),
+    [...document.querySelectorAll('body *')].flatMap((each) =>
+      !each.closest('.record') &&
+      !each.querySelector('.record') &&
+      each.checkVisibility({ visibilityProperty: true })
+        ? [each.outerHTML.slice(0, 80)]
+        : [],
+    ),
   );
   expect(around).toEqual([]);
   await expect(page.getByRole('article')).toBeVisible();

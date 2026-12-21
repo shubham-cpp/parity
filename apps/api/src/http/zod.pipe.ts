@@ -1,4 +1,5 @@
-import { BadRequestException, type PipeTransform } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
+import type { PipeTransform } from '@nestjs/common';
 import type { ApiError } from '@parity/contracts';
 import type { z } from 'zod';
 

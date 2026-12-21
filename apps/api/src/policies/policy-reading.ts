@@ -1,15 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Extracted, Origin } from '@parity/contracts';
-import {
-  extractFrom,
-  openRouterReader,
-  readPolicy,
-  ReaderError,
-  type PolicyReader,
-  type Usage,
-} from '@parity/reading';
+import { extractFrom, openRouterReader, readPolicy, ReaderError } from '@parity/reading';
+import type { PolicyReader, Usage } from '@parity/reading';
 import type { Sample } from '@parity/samples';
-import { ENV, type Env } from '../env.js';
+
+import { ENV } from '../env.js';
+import type { Env } from '../env.js';
 import { ApiException } from '../http/api.exception.js';
 import { Limits, today } from '../session/limits.js';
 
@@ -45,8 +41,8 @@ export class PolicyReading {
   }
 
   /**
-   * The stored result when no live reading can start, so that nobody waits for one. Null when one can.
-   * Only `read` uses up a live reading.
+   * The stored result when no live reading can start, so that nobody waits for one. Null when one
+   * can. Only `read` uses up a live reading.
    */
   async withoutLive(
     workspaceId: string,
@@ -56,11 +52,11 @@ export class PolicyReading {
     const { limits, env } = this;
     let because: WhyNotLive;
     if (!this.reader) because = 'no_key';
-    else if (await limits.isUsedUp(`live:${workspaceId}`, env.LIVE_READINGS_PER_WORKSPACE))
+    else if (await limits.isUsedUp(`live:${workspaceId}`, env.LIVE_READINGS_PER_WORKSPACE)) {
       because = 'workspace_limit';
-    else if (await limits.isUsedUp(`live:${today()}`, env.LIVE_READINGS_PER_DAY))
+    } else if (await limits.isUsedUp(`live:${today()}`, env.LIVE_READINGS_PER_DAY)) {
       because = 'daily_limit';
-    else return null;
+    } else return null;
     return recorded(because, pages, sample);
   }
 

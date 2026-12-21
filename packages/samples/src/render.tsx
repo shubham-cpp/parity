@@ -1,4 +1,5 @@
 import { Font, renderToBuffer } from '@react-pdf/renderer';
+
 import type { SampleDocument } from './documents.js';
 import { PolicyPdf } from './PolicyPdf.js';
 

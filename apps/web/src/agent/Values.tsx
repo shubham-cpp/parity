@@ -1,9 +1,11 @@
 import type { ReadPolicy, Source } from '@parity/contracts';
-import { itemIds, type ItemId, type Value } from '@parity/coverage';
+import { itemIds } from '@parity/coverage';
+import type { ItemId, Value } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+
 import { Item } from './Item';
 import type { Shown } from './PolicyText';
 import { groupText, hasCoverage } from './wording';
@@ -20,12 +22,19 @@ export type Saves = Partial<
   >
 >;
 
+/** Where the page goes by itself, and which item it starts with. */
+export interface Step {
+  goTo?: ItemId | 'done';
+  /** The values came while the agent was busy with the page, so it stays as it is. */
+  late?: true;
+}
+
 interface Props {
   policy: ReadPolicy;
   /** What is marked in the text. */
   shown: Shown | null;
   /** Changes whenever the page goes to another item by itself. */
-  step: object | null;
+  step: Step | null;
   saves: Saves;
   onByHand: () => void;
   onLook: (itemId: ItemId) => void;
@@ -108,72 +117,71 @@ export function Values({
           </section>
         )}
       </div>
-      {(['closer', 'same'] as const)
-        .filter((group) => groups[group].length > 0)
-        .map((group) => {
-          const ids = groups[group];
-          const done = ids.filter((itemId) => items[itemId].confirmed).length;
-          return (
-            <section key={group} aria-labelledby={`group-${group}`}>
-              <div className="group-head">
-                <h2 id={`group-${group}`}>{groupText[group].title}</h2>
-                <p className="meta">
-                  {done} of {ids.length} confirmed
-                </p>
-              </div>
-              <p className="section-note">
-                {groupText[group].text}
-                {group === 'same' && ids.some((id) => hasNotes(items[id])) && groupText.same.notes}
+      {(['closer', 'same'] as const).map((group) => {
+        const ids = groups[group];
+        if (ids.length === 0) return null;
+        const done = ids.filter((itemId) => items[itemId].confirmed).length;
+        return (
+          <section key={group} aria-labelledby={`group-${group}`}>
+            <div className="group-head">
+              <h2 id={`group-${group}`}>{groupText[group].title}</h2>
+              <p className="meta">
+                {done} of {ids.length} confirmed
               </p>
-              <ul
-                className={`rows ${group === 'closer' ? 'cards' : 'items'}`}
-                aria-labelledby={`group-${group}`}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return;
-                  const itemId = ids.find(
-                    (id) => id === (event.target as Element).closest('li.item')?.id,
-                  );
-                  const isElsewhere = itemId && shown?.itemId !== itemId;
-                  // A key that is held down repeats itself, and would confirm one item after the other.
-                  // The mouse can have marked another item, and then this one is not in view.
-                  if (event.repeat || isElsewhere) event.preventDefault();
-                  if (isElsewhere) onLook(itemId);
-                }}
-              >
-                {ids.map((itemId) => {
-                  const save = saves[itemId];
-                  return (
-                    <Item
-                      key={itemId}
-                      itemId={itemId}
-                      item={items[itemId]}
-                      pages={pages}
-                      hasCoverage={hasCoverage(
-                        itemId,
-                        (id) => items[id].confirmed?.value ?? items[id].value,
-                      )}
-                      isMarked={shown?.itemId === itemId}
-                      isMain={itemId === main}
-                      saving={save?.state === 'sending'}
-                      isSaved={save?.state === 'saved'}
-                      wasLost={save?.state === 'saved' && save.wasLost === true}
-                      error={save?.state === 'failed' ? save.message : undefined}
-                      onLook={() => {
-                        onLook(itemId);
-                      }}
-                      onShowInText={(source) => {
-                        onShowInText(itemId, source);
-                      }}
-                      onConfirm={(value) => {
-                        if (isMeant(itemId)) onConfirm(itemId, value);
-                      }}
-                    />
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
+            </div>
+            <p className="section-note">
+              {groupText[group].text}
+              {group === 'same' && ids.some((id) => hasNotes(items[id])) && groupText.same.notes}
+            </p>
+            <ul
+              className={`rows ${group === 'closer' ? 'cards' : 'items'}`}
+              aria-labelledby={`group-${group}`}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                // A key goes to the element that has the focus.
+                const row = document.activeElement?.closest('li.item');
+                const itemId = ids.find((id) => id === row?.id);
+                const isElsewhere = itemId && shown?.itemId !== itemId;
+                // A key that is held down repeats itself, and would confirm one item after the other.
+                // The mouse can have marked another item, and then this one is not in view.
+                if (event.repeat || isElsewhere) event.preventDefault();
+                if (isElsewhere) onLook(itemId);
+              }}
+            >
+              {ids.map((itemId) => {
+                const save = saves[itemId];
+                return (
+                  <Item
+                    key={itemId}
+                    itemId={itemId}
+                    item={items[itemId]}
+                    pages={pages}
+                    hasCoverage={hasCoverage(
+                      itemId,
+                      (id) => items[id].confirmed?.value ?? items[id].value,
+                    )}
+                    isMarked={shown?.itemId === itemId}
+                    isMain={itemId === main}
+                    saving={save?.state === 'sending'}
+                    isSaved={save?.state === 'saved'}
+                    wasLost={save?.state === 'saved' && save.wasLost === true}
+                    error={save?.state === 'failed' ? save.message : undefined}
+                    onLook={() => {
+                      onLook(itemId);
+                    }}
+                    onShowInText={(source) => {
+                      onShowInText(itemId, source);
+                    }}
+                    onConfirm={(value) => {
+                      if (isMeant(itemId)) onConfirm(itemId, value);
+                    }}
+                  />
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </>
   );
 }
@@ -184,10 +192,11 @@ const DOUBLE_PRESS_MS = 400;
 const UNSEEN_MS = 200;
 
 /**
- * Whether a press is for the item it meets. After a confirmation the focus goes to the next item, so the
- * rest of a double press, or an impatient one while saving takes long, would confirm that one unseen.
+ * Whether a press is for the item it meets. After a confirmation the focus goes to the next item,
+ * so the rest of a double press, or an impatient one while saving takes long, would confirm that
+ * one unseen.
  */
-function useIsMeant(step: object | null) {
+function useIsMeant(step: Step | null) {
   const last = useRef<{ itemId: ItemId; at: number }>(null);
   const wentAt = useRef(0);
   useEffect(() => {

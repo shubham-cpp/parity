@@ -2,8 +2,10 @@ import type { Offer, OfferState, OfferView } from '@parity/contracts';
 import { Icon } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from 'antd';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+
 import { bindOffer, getOffer, isUnanswered, messageOf, sessionEnded, takeBackOffer } from '../api';
 import { FreshDemo } from '../FreshDemo';
 import { OfferRecord } from '../OfferRecord';
@@ -288,17 +290,19 @@ function Finished() {
   );
 }
 
+function answerStep({ sentBack, signature }: Offer) {
+  if (sentBack) return { label: 'Sent back', at: sentBack.at };
+  if (signature) return { label: `Signed as ${signature.name}`, at: signature.at };
+  return { label: 'Not signed yet', at: null };
+}
+
 /** What happened so far, and what is next. */
 function Progress({ offer }: { offer: Offer }) {
-  const { snapshot, state, openedAt, signature, sentBack, bound } = offer;
+  const { snapshot, state, openedAt, bound } = offer;
   const steps = [
     { label: 'Sent', at: snapshot.sentAt },
     { label: openedAt ? 'Link opened' : 'Link not opened yet', at: openedAt },
-    sentBack
-      ? { label: 'Sent back', at: sentBack.at }
-      : signature
-        ? { label: `Signed as ${signature.name}`, at: signature.at }
-        : { label: 'Not signed yet', at: null },
+    answerStep(offer),
     ...(state === 'sent_back'
       ? []
       : [{ label: bound ? 'Bound' : 'Not bound yet', at: bound?.at ?? null }]),

@@ -1,12 +1,7 @@
 import { expect, it } from 'vitest';
-import {
-  itemIds,
-  assess,
-  explanations,
-  type Business,
-  type ItemId,
-  type Materiality,
-} from './index.js';
+
+import { itemIds, assess, explanations } from './index.js';
+import type { Business, ItemId, Materiality } from './index.js';
 
 const dependent: [
   ItemId,

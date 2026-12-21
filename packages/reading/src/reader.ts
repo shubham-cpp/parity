@@ -1,4 +1,5 @@
 import type { Extracted } from '@parity/contracts';
+
 import { parseClaims } from './claims.js';
 import { checkSources } from './source-check.js';
 

@@ -1,8 +1,9 @@
 import type { ThemeConfig } from 'antd';
 
 /**
- * The palette. Ant Design and our own CSS both read it, so a colour is defined once. Teal acts, yellow
- * is what the policy says, and the rest are states. `docs/design.md` says when to use each one.
+ * The palette. Ant Design and our own CSS both read it, so a colour is defined once. Teal acts,
+ * yellow is what the policy says, and the rest are states. `docs/design.md` says when to use each
+ * one.
  */
 export const colors = {
   ink: '#161c1d',

@@ -1,7 +1,10 @@
 import { maxStated } from '@parity/contracts';
-import { catalogue, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import { catalogue } from '@parity/coverage';
+import type { CoverageItem, ItemId, Value } from '@parity/coverage';
 import { Button, Form, Radio } from 'antd';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+
 import { AmountInput } from './AmountInput';
 import { parseDollars, parseWhole } from './amounts';
 import { notIncludedLabel } from './wording';
@@ -54,8 +57,9 @@ export function ItemForm({
   const answer = Form.useWatch('answer', form);
   const answers = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (autoFocus)
+    if (autoFocus) {
       answers.current?.querySelector<HTMLInputElement>('input:checked, input')?.focus();
+    }
   }, [autoFocus]);
   const item: CoverageItem = catalogue[itemId];
   const unit = item.type === 'money' ? 'dollars' : item.type;
@@ -157,9 +161,10 @@ function toFields(item: CoverageItem, value: Value | null): Fields {
 
 function toValue(item: CoverageItem, { answer, amount }: Fields): Value {
   if (answer === 'not_included' || answer === 'unknown') return { status: answer };
-  // The API checks that the value fits the item.
-  const value =
-    answer === 'amount' ? parseAmount(item, amount) : answer === 'included' ? true : answer;
+  if (answer === 'included') return { status: 'stated', value: true };
+  const value = answer === 'amount' ? parseAmount(item, amount) : answer;
+  // SAFETY: the form offers only the item's own choices and checks the amount. The API checks that
+  // the value fits the item.
   return { status: 'stated', value } as Value;
 }
 

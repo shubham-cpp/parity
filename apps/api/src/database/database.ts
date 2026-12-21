@@ -1,8 +1,11 @@
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { attachDatabasePool } from '@vercel/functions';
-import { ConnectionStates, type Connection, type ConnectOptions, type mongo } from 'mongoose';
-import { ENV, type Env } from '../env.js';
+import { ConnectionStates } from 'mongoose';
+import type { Connection, ConnectOptions, mongo } from 'mongoose';
+
+import { ENV } from '../env.js';
+import type { Env } from '../env.js';
 
 /** One small pool per process. Vercel reuses the process, and so the pool, between requests. */
 export const connectOptions = {
@@ -19,8 +22,8 @@ export const connectOptions = {
 /** For a reply from MongoDB, so that a visitor soon hears when it is down. */
 const REPLY_TIMEOUT_MS = 5_000;
 /**
- * Only for the first request of a process, once MongoDB has replied. A free cluster that was idle can be
- * slow at this. Together they stay under the 15 seconds that the web app waits.
+ * Only for the first request of a process, once MongoDB has replied. A free cluster that was idle
+ * can be slow at this. Together they stay under the 15 seconds that the web app waits.
  */
 const INDEXES_TIMEOUT_MS = 8_000;
 
@@ -99,7 +102,7 @@ async function within(ms: number, problem: string, work: Promise<void>): Promise
 
 /** Call after every open, because each one makes a new client. Does nothing outside Vercel. */
 function closeIdleBeforeSuspend(connection: Connection): void {
-  // There is no client when the connection string is malformed.
+  // SAFETY: There is no client when the connection string is malformed, whatever the types say.
   const client = connection.getClient() as mongo.MongoClient | undefined;
   if (client) attachDatabasePool(client);
 }

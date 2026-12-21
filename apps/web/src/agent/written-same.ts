@@ -1,5 +1,7 @@
 import type { ExtractedItem, PolicyItems, ReadPolicy, Source } from '@parity/contracts';
-import { catalogue, itemIds, type CoverageItem, type ItemId, type Value } from '@parity/coverage';
+import { catalogue, itemIds } from '@parity/coverage';
+import type { CoverageItem, ItemId, Value } from '@parity/coverage';
+
 import { describe } from './wording';
 
 /** A whole number with its unit. “$1,000,000”, “$1.5M” and “$1,000 million” do not hold “$1,000”. */
@@ -13,6 +15,15 @@ const holds = (text: string, pattern: RegExp, amount: number) =>
     ([, digits = '']) => Number(digits.replaceAll(',', '')) === amount,
   );
 
+/** The words alone, in small letters, with a space on each side. */
+const words = (from: string) =>
+  ` ${
+    from
+      .toLowerCase()
+      .match(/[a-z]+/g)
+      ?.join(' ') ?? ''
+  } `;
+
 /** Whether the policy's words hold the value as Parity shows it, without anything converted. */
 export function standsIn(text: string, itemId: ItemId, value: Value): boolean {
   if (value.status !== 'stated') return false;
@@ -25,16 +36,9 @@ export function standsIn(text: string, itemId: ItemId, value: Value): boolean {
       return holds(text, months, amount);
     case 'hours':
       return holds(text, hours, amount);
-    default: {
-      const words = (from: string) =>
-        ` ${
-          from
-            .toLowerCase()
-            .match(/[a-z]+/g)
-            ?.join(' ') ?? ''
-        } `;
+    case 'choice':
+    case 'included':
       return words(text).includes(words(describe(itemId, value)));
-    }
   }
 }
 
@@ -57,14 +61,19 @@ function sentenceOf({ page, start, end }: Source, pages: readonly string[]): str
   return above.slice(from).join('\n') + text.slice(start, end) + below;
 }
 
+function amountsOf(type: CoverageItem['type']): RegExp {
+  if (type === 'money') return /\$\s*(\d[\d,]*)/g;
+  return type === 'months' ? months : hours;
+}
+
 /**
- * Whether a line that states the value also states another one for the item. What stands behind a limit
- * in a table is its deductible or premium: a smaller amount, with nothing said about it.
+ * Whether a line that states the value also states another one for the item. What stands behind a
+ * limit in a table is its deductible or premium: a smaller amount, with nothing said about it.
  */
 function statesAnother(text: string, itemId: ItemId, value: Value): boolean {
   if (value.status !== 'stated' || typeof value.value !== 'number') return false;
   const { type } = catalogue[itemId];
-  const pattern = type === 'money' ? /\$\s*(\d[\d,]*)/g : type === 'months' ? months : hours;
+  const pattern = amountsOf(type);
   const stated = value.value / (type === 'money' ? 100 : 1);
   const found = Array.from(text.matchAll(pattern), ({ 0: { length }, 1: digits = '', index }) => ({
     amount: Number(digits.replaceAll(',', '')),
@@ -98,6 +107,8 @@ export interface Findings {
   turnedBy: string | undefined;
 }
 
+const listed = (...reasons: (Reason | false)[]) => reasons.filter((reason) => reason !== false);
+
 /** What was seen that speaks against a value. It depends only on what was read. */
 export function findingsOf(
   itemId: ItemId,
@@ -106,7 +117,6 @@ export function findingsOf(
 ): Findings {
   const { value, source, named, mentions } = item;
   const otherLine = mentions.some(({ mayChange }) => mayChange) && 'other_line';
-  const listed = (...reasons: (Reason | false)[]) => reasons.filter((reason) => reason !== false);
   if (item.failure !== null || value.status === 'unknown') {
     return { reasons: listed('no_value', otherLine), turnedBy: undefined };
   }
@@ -114,7 +124,7 @@ export function findingsOf(
   const text = source && quote ? sentenceOf(source, pages) : '';
   const isAbsent = value.status === 'not_included';
   // That "not" is in the words for "Not covered" says nothing new.
-  const turnedBy = isAbsent ? undefined : turning.exec(text.replace(cap, ''))?.[0];
+  const turnedBy = isAbsent ? undefined : turning.exec(text.replaceAll(cap, ''))?.[0];
   return {
     reasons: listed(
       isAbsent && 'not_covered',
@@ -131,12 +141,13 @@ export function findingsOf(
 
 const connects = /^(?:an?|and|are|as|at|by|from|in|is|of|or|the|to|up|with)\b/i;
 
+const size = (part: string) => part.split(' ').length;
+
 /**
- * What else is on the line, without the halves of sentences that are left when the name and the value
- * are taken out: a form number, an amount, or a short phrase.
+ * What else is on the line, without the halves of sentences that are left when the name and the
+ * value are taken out: a form number, an amount, or a short phrase.
  */
 export function alsoOnLine(extra: readonly string[]): string[] {
-  const size = (part: string) => part.split(' ').length;
   const isProse = extra.some((part) => connects.test(part) || size(part) > 8);
   return extra.flatMap((part) => {
     const form = /\b[A-Z]{2,4} \d[\d ]*\d\b/.exec(part)?.[0];

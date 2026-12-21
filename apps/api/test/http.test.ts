@@ -5,6 +5,7 @@ import { apiErrorSchema } from '@parity/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+
 import { configureApp } from '../src/configure-app.js';
 import { loadEnv } from '../src/env.js';
 import { ZodPipe } from '../src/http/zod.pipe.js';

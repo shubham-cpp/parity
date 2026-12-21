@@ -1,5 +1,7 @@
+import type { QueryObserverResult } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { Link } from 'react-router';
+
 import { messageOf, RequestError, sessionEnded } from '../api';
 import { PageMessage } from '../PageStates';
 
@@ -7,7 +9,11 @@ interface Props {
   /** What the page is about, such as "policy". */
   what: string;
   policyId: string;
-  query: { error: unknown; isFetching: boolean; refetch: () => Promise<unknown> };
+  query: {
+    error: unknown;
+    isFetching: boolean;
+    refetch: () => Promise<QueryObserverResult<unknown, unknown>>;
+  };
 }
 
 /** Why a page of the demo has nothing to show, and what the agent can do. */

@@ -1,13 +1,16 @@
 import { parentPort, workerData } from 'node:worker_threads';
+
 import { getDocumentProxy } from 'unpdf';
+import { z } from 'zod';
 
 export const problems = ['encrypted', 'corrupt', 'too_many_pages', 'too_much_text'] as const;
 
-export interface PdfJob {
-  pdf: Uint8Array<ArrayBuffer>;
-  maxPages: number;
-  maxCharacters: number;
-}
+const pdfJobSchema = z.object({
+  pdf: z.instanceof(Uint8Array),
+  maxPages: z.number(),
+  maxCharacters: z.number(),
+});
+export type PdfJob = z.infer<typeof pdfJobSchema>;
 export type PdfReply = { pages: string[] } | { problem: (typeof problems)[number] };
 
 /**
@@ -16,8 +19,9 @@ export type PdfReply = { pages: string[] } | { problem: (typeof problems)[number
  */
 export const workerFile = new URL(import.meta.url);
 
-const job = workerData as { pdfJob?: PdfJob } | null;
-if (parentPort && job?.pdfJob) parentPort.postMessage(await readPages(job.pdfJob));
+// Only `pdf.ts` starts this file, with the job as `pdfJob`.
+const job = z.object({ pdfJob: pdfJobSchema }).safeParse(workerData).data?.pdfJob;
+if (parentPort && job) parentPort.postMessage(await readPages(job));
 
 async function readPages({ pdf, maxPages, maxCharacters }: PdfJob): Promise<PdfReply> {
   try {

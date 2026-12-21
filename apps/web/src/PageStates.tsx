@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+
 import { PageTitle } from './PageTitle';
 
 /** Shown while a page's code or data is on its way. */
