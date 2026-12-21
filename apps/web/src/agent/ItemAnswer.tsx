@@ -1,9 +1,9 @@
 import { labelOf } from '@parity/coverage';
 import { Icon } from '@parity/ui';
-import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import type { FocusEvent } from 'react';
 
+import { Button } from './controls';
 import type { ItemProps } from './Item';
 import { ItemForm } from './ItemForm';
 import { showWhole } from './showWhole';
@@ -114,7 +114,7 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
         <>
           {!confirmed && (
             <Button
-              type={isMain ? 'primary' : 'default'}
+              variant={isMain ? 'primary' : 'default'}
               className="item-confirm"
               data-first
               aria-describedby={about}
@@ -134,7 +134,7 @@ export function ItemAnswer(props: ItemProps & { about: string }) {
             </Button>
           )}
           <Button
-            type="link"
+            variant="link"
             className="item-change"
             data-first={confirmed ? true : undefined}
             onClick={() => {

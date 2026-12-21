@@ -1,7 +1,7 @@
-import { Button } from 'antd';
 import { useState } from 'react';
 
 import { Note } from '../Note';
+import { Button } from './controls';
 import { useFocusReturn } from './focus-return';
 
 /** Asks first when there are answers that would be replaced. */

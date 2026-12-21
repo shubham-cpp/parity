@@ -1,6 +1,6 @@
 import type { ClientOffer, OfferItem } from '@parity/contracts';
 import type { ItemId } from '@parity/coverage';
-import { StatusLabel } from '@parity/ui/plain';
+import { StatusLabel } from '@parity/ui';
 import { useEffect, useRef, useState } from 'react';
 
 import { isUnanswered, messageOf, RequestError } from '../request';
@@ -98,11 +98,12 @@ export function OfferForm({ token, offer, onAnswered, onGone }: Props) {
     if (!isUnanswered(cause) && !(cause instanceof RequestError && cause.status === 409)) {
       return null;
     }
-    // A chain, not try and catch around a choice, which React Compiler cannot compile yet.
-    return await openOffer(token).then(
-      (now) => (now.signature || now.sentBack ? now : null),
-      (error_: unknown) => (isGone(error_) ? error_ : null),
-    );
+    try {
+      const now = await openOffer(token);
+      return now.signature || now.sentBack ? now : null;
+    } catch (error_) {
+      return isGone(error_) ? error_ : null;
+    }
   }
 
   function sign(event: React.SubmitEvent<HTMLFormElement>) {

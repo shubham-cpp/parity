@@ -1,6 +1,5 @@
 import '@parity/ui/styles.css';
 import '../app.css';
-import { rootCss } from '@parity/ui/tokens';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -24,9 +23,6 @@ window.addEventListener('hashchange', () => {
 
 createRoot(root).render(
   <StrictMode>
-    <style href="parity-theme" precedence="default">
-      {rootCss}
-    </style>
     <div className="layout">
       <header className="header">
         <div className="frame">

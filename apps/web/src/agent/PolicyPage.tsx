@@ -3,7 +3,6 @@ import { isSameValue, itemIds } from '@parity/coverage';
 import type { ItemId } from '@parity/coverage';
 import { notifyManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 
@@ -18,6 +17,7 @@ import {
 import { Note } from '../Note';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
+import { Button } from './controls';
 import { LoadProblem } from './LoadProblem';
 import { Lockable, LockedNote } from './Locked';
 import { PolicyText } from './PolicyText';
@@ -125,7 +125,6 @@ function PolicyCheck({ policy, query }: Props) {
     );
     latest.current = after;
     const key = ['policy', policy.id];
-    // A chain, not try and finally, which React Compiler cannot compile yet.
     await reply
       .then((updated) => {
         const { activeElement } = document;
@@ -275,7 +274,7 @@ function PolicyCheck({ policy, query }: Props) {
       {read && step?.late && (
         <p className="values-ready">
           <Button
-            type="primary"
+            variant="primary"
             onClick={() => {
               start(read);
             }}
@@ -304,7 +303,7 @@ function About({ title, text, onRetry }: AboutProps) {
         <p>{text}</p>
         {onRetry && (
           <p className="actions">
-            <Button type="primary" onClick={onRetry}>
+            <Button variant="primary" onClick={onRetry}>
               Try again
             </Button>
             <Link to="/policies/new">Choose another policy</Link>

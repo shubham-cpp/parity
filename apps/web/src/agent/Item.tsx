@@ -2,10 +2,10 @@ import type { Confirmed, Mention, PolicyItems, Source } from '@parity/contracts'
 import { labelOf } from '@parity/coverage';
 import type { ItemId, Value } from '@parity/coverage';
 import { Icon, StatusLabel } from '@parity/ui';
-import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { Button } from './controls';
 import { ItemAnswer } from './ItemAnswer';
 import { ItemContext } from './ItemContext';
 import { describe, failureText, listOf } from './wording';
@@ -197,7 +197,7 @@ function Notes({ itemId, item, pages, onShowInText }: ItemProps) {
           <span className="may-change">
             <strong>May change this:</strong> <q>{quoteOf({ source: first }, pages)}</q>
             <Button
-              type="link"
+              variant="link"
               size="small"
               disabled={false} // also while everything else is locked
               onClick={() => {

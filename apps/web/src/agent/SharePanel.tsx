@@ -1,6 +1,7 @@
-import { colors } from '@parity/ui/tokens';
-import { Button, QRCode } from 'antd';
+import { QRCodeSVG } from '@rc-component/qrcode';
 import { useRef, useState } from 'react';
+
+import { Button } from './controls';
 
 /** The link for the client, to copy, scan or open here. */
 export function SharePanel({ link }: { link: string | null }) {
@@ -37,12 +38,12 @@ export function SharePanel({ link }: { link: string | null }) {
         <label htmlFor="link">Link for the client</label>
         <input id="link" ref={field} className="share-link" readOnly value={link} />
         <div className="actions">
-          <Button type="primary" onClick={() => void copy(link)}>
+          <Button variant="primary" onClick={() => void copy(link)}>
             Copy the link
           </Button>
-          <Button href={link} target="_blank" rel="noopener">
+          <a className="button" href={link} target="_blank" rel="noreferrer">
             Open in another window
-          </Button>
+          </a>
         </div>
         <p role="status" className="share-news">
           {news}
@@ -51,13 +52,12 @@ export function SharePanel({ link }: { link: string | null }) {
       <figure className="share-code meta">
         {/* Drawn in the browser, because the link must not reach another service. */}
         <div aria-hidden>
-          <QRCode
-            type="svg"
+          <QRCodeSVG
             value={link}
             size={192}
-            bordered={false}
-            color={colors.ink}
-            bgColor={colors.ground}
+            level="M"
+            fgColor="currentColor"
+            bgColor="transparent"
           />
         </div>
         <figcaption>QR code with the same link, to scan with a phone</figcaption>

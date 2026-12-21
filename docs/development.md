@@ -27,9 +27,9 @@ oxfmt formats the code and oxlint checks it, with type information. The rules st
 off does not fit this code. Nothing is turned off in the code itself. A type assertion that cannot be
 avoided needs a `// SAFETY:` comment that says why it holds.
 
-The web app is built with React Compiler, so components need no `useMemo`, `useCallback` or `memo` for
-speed. The build stops at a component that the compiler cannot compile, because it would otherwise
-be left without any memoization. `try` with `finally` is one example; a promise chain does the same.
+The web app is built without React Compiler, which added about 30 kB of script. The lists are short,
+so components need no `useMemo`, `useCallback` or `memo` for speed. An effect depends only on state,
+refs and other values that stay the same from one render to the next.
 
 ## Settings and live reading
 

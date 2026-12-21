@@ -4,8 +4,9 @@ import { z } from 'zod';
 
 import { yearlyPriceSchema } from './answers.js';
 import { findingSchema, itemIdSchema } from './coverage.js';
+import { noteLength } from './limits.js';
 import { offerStateSchema } from './policy.js';
-import { noteLength, textSchema } from './review.js';
+import { textSchema } from './review.js';
 import { startDaySchema } from './start-day.js';
 import { carrierNameSchema, policyRefSchema } from './submission.js';
 

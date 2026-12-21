@@ -1,12 +1,12 @@
-import { maxStated } from '@parity/contracts';
+import { maxStated } from '@parity/contracts/limits';
 import { catalogue } from '@parity/coverage';
 import type { CoverageItem, ItemId, Value } from '@parity/coverage';
-import { Button, Form, Radio } from 'antd';
-import { useEffect, useRef } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode, SyntheticEvent } from 'react';
 
 import { AmountInput } from './AmountInput';
 import { parseDollars, parseWhole } from './amounts';
+import { Button, RadioGroup } from './controls';
 import { notIncludedLabel } from './wording';
 
 interface Props {
@@ -33,9 +33,11 @@ interface Props {
 
 interface Fields {
   /** `amount`, one of the item's choices, or a status without a value. */
-  answer?: string;
-  amount?: string;
+  answer?: string | undefined;
+  amount?: string | undefined;
 }
+
+type Problems = { [Field in keyof Fields]?: string | undefined };
 
 export function ItemForm({
   itemId,
@@ -53,72 +55,90 @@ export function ItemForm({
   onConfirm,
   onCancel,
 }: Props) {
-  const [form] = Form.useForm<Fields>();
-  const answer = Form.useWatch('answer', form);
+  const item: CoverageItem = catalogue[itemId];
+  const unit = item.type === 'money' ? 'dollars' : item.type;
+  const [fields, setFields] = useState(() =>
+    toFields(item, initial?.status === 'not_included' && !canBeAbsent ? null : initial),
+  );
+  const [problems, setProblems] = useState<Problems>({});
   const answers = useRef<HTMLDivElement>(null);
+  const amountField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (autoFocus) {
       answers.current?.querySelector<HTMLInputElement>('input:checked, input')?.focus();
     }
   }, [autoFocus]);
-  const item: CoverageItem = catalogue[itemId];
-  const unit = item.type === 'money' ? 'dollars' : item.type;
+  const id = (name: string) => `${itemId}-${name}`;
+
+  function submit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const found = problemsOf(item, fields);
+    setProblems(found);
+    if (found.answer) answers.current?.querySelector('input')?.focus();
+    else if (found.amount) amountField.current?.focus();
+    else onConfirm(toValue(item, fields));
+  }
 
   return (
-    <Form
-      form={form}
-      name={`${itemId}-form`} // makes the ids of the form and its fields unique
-      layout="vertical"
-      requiredMark={false}
-      scrollToFirstError={{ focus: true }}
-      initialValues={toFields(
-        item,
-        initial?.status === 'not_included' && !canBeAbsent ? null : initial,
-      )}
+    <form
+      noValidate
+      onSubmit={submit}
       onKeyDown={({ key }) => {
         if (key === 'Escape' && !saving) onCancel?.();
       }}
-      onFinish={(fields) => {
-        onConfirm(toValue(item, fields));
-      }}
     >
-      <Form.Item
-        name="answer"
-        label={<span id={`${itemId}-question`}>{question}</span>}
-        rules={[{ required: true, message: 'Choose an answer.' }]}
-      >
-        <Radio.Group
+      <div className="form-field">
+        <p id={id('question')}>{question}</p>
+        <RadioGroup
           ref={answers}
-          aria-labelledby={`${itemId}-question`}
+          name={id('answer')}
+          aria-labelledby={id('question')}
+          aria-describedby={problems.answer ? id('answer-error') : undefined}
           className="answers"
+          value={fields.answer}
           options={[
             ...statedOptions(item),
             ...(canBeAbsent ? [{ value: 'not_included', label: notIncludedLabel(itemId) }] : []),
             ...(unknownLabel ? [{ value: 'unknown', label: unknownLabel }] : []),
           ]}
+          onChange={(answer) => {
+            setFields((now) => ({ ...now, answer }));
+            setProblems((now) => ({ ...now, answer: undefined }));
+          }}
         />
-      </Form.Item>
-      {answer === 'amount' && (
-        <Form.Item
-          name="amount"
-          label={`Amount in ${unit}`}
-          rules={[
-            ({ getFieldValue }) => ({
-              validator: (_, text: string | undefined) =>
-                // This field is still there for a moment after another answer was chosen. Pressing
-                // Enter in that moment must not ask for an amount.
-                getFieldValue('answer') === 'amount' && parseAmount(item, text) === undefined
-                  ? Promise.reject(new Error(amountRule(item)))
-                  : Promise.resolve(),
-            }),
-          ]}
-        >
+        {problems.answer && (
+          <p id={id('answer-error')} className="field-error" role="alert">
+            {problems.answer}
+          </p>
+        )}
+      </div>
+      {fields.answer === 'amount' && (
+        <div className="form-field">
+          <label htmlFor={id('amount')}>Amount in {unit}</label>
           <AmountInput
+            ref={amountField}
+            id={id('amount')}
             inputMode="numeric"
             prefix={item.type === 'money' ? '$' : undefined}
             suffix={item.type === 'money' ? undefined : unit}
+            value={fields.amount}
+            aria-invalid={problems.amount ? true : undefined}
+            aria-describedby={problems.amount ? id('amount-error') : undefined}
+            onChange={(amount) => {
+              setFields((now) => ({ ...now, amount }));
+              // Checked as it is typed, so that the message goes as soon as the amount is right.
+              setProblems((now) => ({
+                ...now,
+                amount: problemsOf(item, { answer: 'amount', amount }).amount,
+              }));
+            }}
           />
-        </Form.Item>
+          {problems.amount && (
+            <p id={id('amount-error')} className="field-error" role="alert">
+              {problems.amount}
+            </p>
+          )}
+        </div>
       )}
       {error && (
         <p className="field-error" role="alert">
@@ -127,21 +147,29 @@ export function ItemForm({
       )}
       <div className="actions">
         <Button
-          type={isMain ? 'primary' : 'default'}
-          htmlType="submit"
+          variant={isMain ? 'primary' : 'default'}
+          type="submit"
           loading={saving}
           disabled={disabled}
         >
           {submitLabel}
         </Button>
         {onCancel && (
-          <Button type="link" disabled={saving || disabled} onClick={onCancel}>
+          <Button variant="link" disabled={saving || disabled} onClick={onCancel}>
             {cancelLabel}
           </Button>
         )}
       </div>
-    </Form>
+    </form>
   );
+}
+
+function problemsOf(item: CoverageItem, { answer, amount }: Fields): Problems {
+  if (!answer) return { answer: 'Choose an answer.' };
+  if (answer === 'amount' && parseAmount(item, amount) === undefined) {
+    return { amount: amountRule(item) };
+  }
+  return {};
 }
 
 function statedOptions(item: CoverageItem) {

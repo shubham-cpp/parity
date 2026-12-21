@@ -1,5 +1,4 @@
-import babel from '@rolldown/plugin-babel';
-import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -33,12 +32,7 @@ const fontFirst: Plugin = {
 };
 
 export default defineConfig({
-  // React Compiler memoizes components and hooks, so the code needs no useMemo or useCallback for speed.
-  plugins: [
-    react(),
-    babel({ presets: [reactCompilerPreset({ panicThreshold: 'all_errors' })] }),
-    fontFirst,
-  ],
+  plugins: [react(), fontFirst],
   define: {
     __EXAMPLE__: JSON.stringify(exampleResult()),
     __SOURCE_URL__: JSON.stringify(sourceUrl),

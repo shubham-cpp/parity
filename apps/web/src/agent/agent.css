@@ -1,11 +1,5 @@
 /* What several of the agent’s pages share. Each page has its own file beside this one. */
 
-/* Ant Design sets pixels here, and then the text would not grow with the browser's text size. */
-:root .ant-app {
-  font-size: inherit;
-  line-height: inherit;
-}
-
 .page-head {
   padding-bottom: 1.625rem;
 }
@@ -46,21 +40,6 @@
   list-style: disc;
 }
 
-/* Ant Design has its own ring, and takes longer to change a colour. */
-:root .ant-btn:not(:disabled):focus-visible {
-  outline: 2px solid var(--teal);
-  outline-offset: 3px;
-}
-
-:root .ant-app :is(a, textarea) {
-  transition-duration: var(--fast);
-}
-
-/* A note at the edge of the screen keeps some space to it. */
-:root .ant-tooltip {
-  padding-inline: 0.5rem;
-}
-
 /* On a small screen: what the agent needs wherever they are in a long list or text. */
 .bottom-bar {
   position: sticky;
@@ -73,7 +52,7 @@
 }
 
 h2 + .page-loading,
-h2 + .ant-alert {
+h2 + .samples-failed {
   margin-top: 1rem;
 }
 
@@ -83,15 +62,10 @@ h2 + .ant-alert {
   line-height: 1.5rem;
 }
 
-/* Ant Design takes the line away, and then only the colour would tell a link from its sentence. */
+/* Only the colour would otherwise tell a link from its sentence. */
 :root main p a:not(.button),
 .blocks a {
   text-decoration: underline;
-}
-
-:root .ant-alert-with-description .ant-alert-title {
-  font-size: inherit;
-  font-weight: var(--medium);
 }
 
 progress {
@@ -123,6 +97,14 @@ progress {
 .actions > .field-error {
   flex-basis: 100%;
   margin-top: 0;
+}
+
+/* A question of a form: its words, its answers and what is wrong with them. */
+.form-field {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
 }
 
 :root :is(.answers, .choices) {
@@ -302,11 +284,6 @@ strong.step {
 
 /* Forced colours take away every background, and with it the bars and the dot of a chosen answer. */
 @media (forced-colors: active) {
-  :root .ant-radio-checked {
-    border: 0.3125rem solid Highlight;
-    forced-color-adjust: none;
-  }
-
   progress {
     border: 1px solid CanvasText;
   }
@@ -323,7 +300,7 @@ strong.step {
     outline: 1px solid CanvasText;
   }
 
-  :root .ant-input-affix-wrapper:focus-within {
+  .field-box:focus-within {
     outline: 2px solid Highlight;
   }
 }

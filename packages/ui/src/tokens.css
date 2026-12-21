@@ -1,0 +1,59 @@
+/*
+ * The palette, the font and the sizes, defined once. Teal acts, yellow is what the policy says, and the
+ * rest are states. `docs/design.md` says when to use each one.
+ */
+:root {
+  --ink: #161c1d;
+  --body: #4c5658;
+  --soft: #667072;
+  --ground: #ffffff;
+  /* Behind a document or a quiet note. */
+  --tray: #f7f9f9;
+  --fill: #f0f3f2;
+  --fill-hover: #e7ebea;
+  --fill-press: #dce2e1;
+  --line: #e4e8e7;
+  /* The edge of a control, which needs 3:1 against what is around it. */
+  --control: #7f8a8a;
+  --teal: #0a5a60;
+  --teal-hover: #0d6f76;
+  --teal-press: #084a4f;
+  --teal-tint: #e9f3f3;
+  /* Only behind the policy's own words. */
+  --mark: #fdebac;
+  --good: #1b6a43;
+  --good-tint: #eaf5ef;
+  --bad: #a23717;
+  --bad-tint: #fcefea;
+  --unsure: #775200;
+  --unsure-tint: #fcf4df;
+
+  /* The bars on the start page, from their pale end to their foot. Nothing else uses these. */
+  --light-1: #eef6f5;
+  --light-2: #d9eae8;
+  --light-3: #cfe4e2;
+  --light-4: #b4d4d2;
+  --light-5: #9cc6c5;
+  --light-6: #7fb3b3;
+
+  --font: 'Instrument Sans Variable', system-ui, sans-serif;
+  /* Titles and values. Nothing but the wordmark is heavier. */
+  --medium: 560;
+  --small: 400 0.8125rem/1.125rem var(--font);
+  --text: 400 0.875rem/1.25rem var(--font);
+
+  --r-control: 0.5rem;
+  --r-card: 0.875rem;
+  --r-tray: 1.25rem;
+
+  --float:
+    0 0 0 1px rgb(22 28 29 / 0.07), 0 2px 6px rgb(22 28 29 / 0.05),
+    0 18px 40px -12px rgb(22 28 29 / 0.2);
+  --pressable: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 2px rgb(8 74 79 / 0.3);
+  --focused: 0 0 0 4px var(--teal-tint);
+
+  /* A change of colour, and something that opens or moves. Scripts read these too. */
+  --fast: 140ms;
+  --move: 300ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}

@@ -1,8 +1,14 @@
-import { motion } from '@parity/ui/tokens';
 import { useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
-const SLIDE: KeyframeAnimationOptions = { duration: motion.move, easing: motion.ease };
+/** As `--move` and `--ease` say, which are defined once, in the CSS. */
+function slide(): KeyframeAnimationOptions {
+  const css = getComputedStyle(document.documentElement);
+  return {
+    duration: Number.parseFloat(css.getPropertyValue('--move')),
+    easing: css.getPropertyValue('--ease'),
+  };
+}
 
 /**
  * When a question comes or goes, what is below it slides to its new place and the new one fades in.
@@ -31,12 +37,13 @@ export function useSlide(
     const changed = parts.filter((part) => last.tops.get(part) !== part.offsetTop);
     // The browser itself holds the page still when the change is above the screen.
     if (!changed[0] || changed[0].getBoundingClientRect().top < 0) return;
+    const options = slide();
     for (const part of changed) {
       const top = last.tops.get(part);
       if (top === undefined) {
-        part.animate({ opacity: [0, 0, 1] }, { ...SLIDE, duration: 420 });
+        part.animate({ opacity: [0, 0, 1] }, { ...options, duration: 420 });
       } else {
-        part.animate({ transform: [`translateY(${top - part.offsetTop}px)`, 'none'] }, SLIDE);
+        part.animate({ transform: [`translateY(${top - part.offsetTop}px)`, 'none'] }, options);
       }
     }
   });

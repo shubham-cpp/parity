@@ -23,8 +23,7 @@ main:has(.page-loading) {
   min-height: 100dvh;
 }
 
-/* The start page is as wide as the window. Its header is here and not in the page's own file, which
-   arrives later, so that nothing moves when it does. */
+/* The start page is as wide as the window. */
 .layout-start main {
   max-width: none;
   padding: 0;
@@ -312,12 +311,28 @@ summary::before {
   outline-offset: 3px;
 }
 
-:root :is(.answers, .choices, .yes-no, .offer-choice) :is(input, .ant-radio) {
+:root :is(.answers, .choices, .yes-no, .offer-choice) input {
   outline: none;
   box-shadow: none;
 }
 
-/* A field to type in. Ant Design has its own, which looks the same. */
+:root :is(.answers, .choices) label {
+  display: inline-flex;
+  gap: 0.5rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:is(.answers, .choices) input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--teal);
+}
+
+/* A field to type in. */
+.field,
 .share-link,
 .offer-field :is(input[type='text'], textarea) {
   width: 100%;
@@ -330,13 +345,52 @@ summary::before {
   transition: border-color var(--fast);
 }
 
-:is(.share-link, .offer-field :is(input[type='text'], textarea)):hover {
+:is(.field, .share-link, .offer-field :is(input[type='text'], textarea)):hover {
   border-color: var(--ink);
 }
 
-:is(.share-link, .offer-field :is(input[type='text'], textarea)):focus {
+:is(.field, .share-link, .offer-field :is(input[type='text'], textarea)):focus,
+.field-box:focus-within {
   border-color: var(--teal);
   box-shadow: var(--focused);
+}
+
+.field {
+  display: block;
+  min-height: 2.75rem;
+  padding-block: 0.5625rem;
+}
+
+.field[aria-invalid='true'],
+.field-box:has([aria-invalid='true']) {
+  border-color: var(--bad);
+}
+
+.field:disabled,
+.field-box:has(:disabled) {
+  border-color: var(--line);
+  background: var(--fill);
+  color: var(--body);
+  cursor: not-allowed;
+}
+
+/* The edge goes around the number and what stands beside it, such as $ or its unit. */
+.field-box {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--soft);
+}
+
+.field-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
 }
 
 /* Something to know, which asks for nothing. It is as wide as what it stands above. */
@@ -407,7 +461,7 @@ summary::before {
   background: var(--fill-press);
 }
 
-/* Ant Design's colour of a link would win otherwise. */
+/* A link's own colour would win otherwise. */
 :root .button {
   color: var(--ink);
 }
@@ -435,6 +489,63 @@ summary::before {
 .button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: progress;
+}
+
+/* Reads like a link, but has the size of a button. */
+:root .button-link {
+  border-color: transparent;
+  background: none;
+  color: var(--teal);
+}
+
+:root .button-link:hover {
+  background: var(--teal-tint);
+  color: var(--teal-hover);
+}
+
+.button-small {
+  min-height: 1.5rem;
+  padding: 0 0.4375rem;
+}
+
+:root .button:disabled {
+  border-color: var(--line);
+  background: var(--fill);
+  box-shadow: none;
+  color: var(--soft);
+  cursor: not-allowed;
+}
+
+:root .button-link:disabled {
+  background: none;
+}
+
+.button[aria-busy='true'] {
+  gap: 0.5rem;
+  opacity: 0.65;
+  cursor: progress;
+}
+
+/* Waiting for an answer. */
+.spinner {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentcolor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 /* A button that reads like a link, inside a sentence. */
@@ -465,12 +576,13 @@ summary::before {
    hatched. */
 
 .strip {
+  position: relative;
   display: flex;
   gap: 0.1875rem;
   height: 1.75rem;
 }
 
-.strip span {
+.strip > span {
   flex: 1;
   border-radius: 0.1875rem;
   background: var(--teal);
@@ -588,7 +700,7 @@ summary::before {
     border: 1px solid CanvasText;
   }
 
-  .strip span {
+  .strip > span {
     background: CanvasText;
   }
 

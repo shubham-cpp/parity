@@ -3,19 +3,20 @@ import type { RouteObject } from 'react-router';
 import { Layout } from './Layout';
 import { NotFoundPage } from './NotFoundPage';
 import { PageError, PageLoading } from './PageStates';
+import { StartPage } from './StartPage';
 
 export const routes: RouteObject[] = [
   {
     element: <Layout />,
     children: [
       {
-        // Every page loads on demand, so that a page for someone else stays small.
+        // The first page most visitors see comes with the script, so it waits for nothing more.
         index: true,
-        lazy: async () => ({ Component: (await import('./StartPage')).StartPage }),
-        HydrateFallback: PageLoading,
+        Component: StartPage,
         ErrorBoundary: PageError,
       },
       {
+        // The pages for the agent load on demand.
         path: 'policies',
         lazy: async () => ({ Component: (await import('./agent/AgentArea')).AgentArea }),
         HydrateFallback: PageLoading,

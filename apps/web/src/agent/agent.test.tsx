@@ -1,7 +1,6 @@
 import type { ExtractedItem, Origin, PolicyItems, PolicyView, ReadPolicy } from '@parity/contracts';
 import { catalogue, itemIds } from '@parity/coverage';
 import type { CoverageItem, ItemId, Value } from '@parity/coverage';
-import { ParityTheme } from '@parity/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -31,9 +30,7 @@ afterEach(() => {
 function renderAt(path: string) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ParityTheme>
-        <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
-      </ParityTheme>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
     </QueryClientProvider>,
   );
 }
@@ -163,7 +160,7 @@ const saved = (...done: ItemId[]) => {
 const opened = (itemId?: ItemId) =>
   waitFor(() => {
     expect(document.activeElement?.closest('li')?.id).toBe(itemId);
-    expect(document.querySelector('.ant-btn-loading')).toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
   });
 const focused = () => document.activeElement?.textContent;
 
@@ -324,7 +321,7 @@ describe('while a save takes long', () => {
     await waitFor(() => {
       expect(server.sent()).toHaveLength(1);
     });
-    expect(document.querySelectorAll('.ant-btn-loading')).toHaveLength(3);
+    expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(3);
     await server.answer(storedAs(4, 'each_occurrence'));
     await server.answer(storedAs(5, 'each_occurrence', 'contents'));
     await server.answer(storedAs(6, 'each_occurrence', 'contents', 'cyber'));

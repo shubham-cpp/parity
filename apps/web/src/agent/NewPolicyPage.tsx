@@ -1,14 +1,15 @@
-import { pdfLimits } from '@parity/contracts';
+import { pdfLimits } from '@parity/contracts/limits';
 import { Icon } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button } from 'antd';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { addPolicy, getSamples, messageOf } from '../api';
+import { Note } from '../Note';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { useOneAtATime } from '../useOneAtATime';
+import { Button } from './controls';
 
 /** The sample that the README and the start page tell about. */
 const FIRST_SAMPLE = 'juniper-street-bakery';
@@ -43,13 +44,16 @@ export function NewPolicyPage() {
         <h2 id="samples">Sample policies</h2>
         {samples.isPending && <PageLoading />}
         {samples.isError && (
-          <Alert
-            type="error"
-            showIcon
-            title="The samples did not load"
-            description={messageOf(samples.error)}
-            action={<Button onClick={() => void samples.refetch()}>Try again</Button>}
-          />
+          <div role="alert" className="samples-failed">
+            <Note isBad>
+              <p>
+                <strong>The samples did not load.</strong> {messageOf(samples.error)}
+              </p>
+              <Button size="small" onClick={() => void samples.refetch()}>
+                Try again
+              </Button>
+            </Note>
+          </div>
         )}
         {samples.data && (
           <ul className="rows samples">
@@ -71,7 +75,7 @@ export function NewPolicyPage() {
                   </a>
                   <Button
                     id={`${id}-read`}
-                    type={id === FIRST_SAMPLE ? 'primary' : 'default'}
+                    variant={id === FIRST_SAMPLE ? 'primary' : 'default'}
                     aria-labelledby={`${id}-read ${id}-name`}
                     loading={add.isPending && picked === id}
                     disabled={add.isPending && picked !== id}
@@ -152,12 +156,12 @@ function Upload({ acceptsAnyPdf, busy, uploading, error, onFile }: UploadProps) 
         }}
       />
       <Button
-        icon={<Icon name="upload" />}
         loading={uploading}
         disabled={busy && !uploading}
         aria-describedby={shown ? 'upload-error' : 'upload-hint'}
         onClick={() => input.current?.click()}
       >
+        {!uploading && <Icon name="upload" />}
         Choose a PDF
       </Button>
       {shown && (

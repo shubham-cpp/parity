@@ -1,10 +1,10 @@
-import { reasonLength } from '@parity/contracts';
 import type { ReviewItem } from '@parity/contracts';
+import { reasonLength } from '@parity/contracts/limits';
 import { hasText, labelOf } from '@parity/coverage';
-import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 
+import { Button, TextArea } from './controls';
 import { useFocusReturn } from './focus-return';
 import { changeText, materialityText, plural } from './wording';
 
@@ -91,12 +91,11 @@ function Reason({ item, saving, disabled, onSubmit, onCancel }: ReasonProps) {
   return (
     <form ref={form} className="resolve-part accept" onSubmit={submit}>
       <label htmlFor={`${itemId}-reason`}>Why is this acceptable for the client?</label>
-      <Input.TextArea
+      <TextArea
         id={`${itemId}-reason`}
         value={reason}
         maxLength={reasonLength.max}
         rows={3}
-        status={error ? 'error' : ''}
         aria-invalid={error ? true : undefined}
         aria-describedby={`${itemId}-reason-help${error ? ` ${itemId}-reason-error` : ''}`}
         onChange={(event) => {
@@ -138,13 +137,7 @@ function Reason({ item, saving, disabled, onSubmit, onCancel }: ReasonProps) {
             Use my reason for this
           </Button>
         ) : (
-          <Button
-            key="submit"
-            type="primary"
-            htmlType="submit"
-            loading={saving}
-            disabled={disabled}
-          >
+          <Button key="submit" variant="primary" type="submit" loading={saving} disabled={disabled}>
             Ask the client to accept
           </Button>
         )}

@@ -1,17 +1,21 @@
-import { Input } from 'antd';
-import type { InputProps } from 'antd';
-import { useLayoutEffect, useRef } from 'react';
-import type { ChangeEvent } from 'react';
+import { use, useLayoutEffect, useRef } from 'react';
+import type { ChangeEvent, ComponentProps } from 'react';
 
 import { cursorIn, groupDigits } from './amounts';
+import { Locked } from './controls';
 
-interface Props extends Omit<InputProps, 'value' | 'onChange'> {
-  value?: string;
-  onChange?: (text: string) => void;
+interface Props extends Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'prefix'> {
+  /** Stands before the number in the field, such as a dollar sign. */
+  prefix?: string | undefined;
+  /** Stands after it, such as its unit. */
+  suffix?: string | undefined;
+  value?: string | undefined;
+  onChange?: ((text: string) => void) | undefined;
 }
 
 /** A number that gets its thousands separators while it is typed. */
-export function AmountInput({ value = '', onChange, ...props }: Props) {
+export function AmountInput({ value = '', onChange, prefix, suffix, disabled, ...props }: Props) {
+  const isLocked = use(Locked);
   const cursor = useRef<{ input: HTMLInputElement; at: number }>(null);
 
   // React puts the cursor at the end when the text differs from what was typed.
@@ -38,13 +42,18 @@ export function AmountInput({ value = '', onChange, ...props }: Props) {
   }
 
   return (
-    <Input
-      className="amount"
-      autoComplete="off"
-      maxLength={30}
-      {...props}
-      value={value}
-      onChange={change}
-    />
+    // The box draws the edge, so that the prefix and the suffix are inside the field.
+    <span className="field field-box amount">
+      {prefix && <span aria-hidden>{prefix}</span>}
+      <input
+        autoComplete="off"
+        maxLength={30}
+        {...props}
+        disabled={disabled ?? isLocked}
+        value={value}
+        onChange={change}
+      />
+      {suffix && <span aria-hidden>{suffix}</span>}
+    </span>
   );
 }

@@ -1,6 +1,5 @@
 import type { FormQuestion, SubmissionView } from '@parity/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router';
 
@@ -11,6 +10,7 @@ import { useOneAtATime } from '../useOneAtATime';
 import { CarrierCards } from './CarrierCards';
 import { Chapters } from './Chapters';
 import { chaptersOf } from './chapters';
+import { Button } from './controls';
 import { DraftSaver } from './drafts';
 import type { SaveState } from './drafts';
 import { ExampleAnswers } from './ExampleAnswers';
@@ -453,7 +453,7 @@ export function QuestionForm({
               )}
               {next && (
                 <Button
-                  type={missing.length > 0 ? 'primary' : 'default'}
+                  variant={missing.length > 0 ? 'primary' : 'default'}
                   onClick={() => {
                     turnTo(next.id);
                   }}
@@ -462,7 +462,7 @@ export function QuestionForm({
                 </Button>
               )}
               <Button
-                type={missing.length > 0 && next ? 'default' : 'primary'}
+                variant={missing.length > 0 && next ? 'default' : 'primary'}
                 loading={leaving}
                 onClick={() => void runOne(() => seeQuotes())}
               >

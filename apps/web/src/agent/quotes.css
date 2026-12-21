@@ -167,3 +167,24 @@
     grid-row: span 4;
   }
 }
+
+/* Which item a block is, under the whole strip, so that it never leaves the screen. */
+.strip-note {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  inset-inline-start: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--r-control);
+  background: var(--ink);
+  color: var(--ground);
+  font: var(--small);
+  pointer-events: none;
+}
+
+.strip > span:has(.strip-note) {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}

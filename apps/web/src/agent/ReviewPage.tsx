@@ -1,10 +1,9 @@
-import { maxDaysAhead, noteLength } from '@parity/contracts';
 import type { AgentBlock, ReviewItem, ReviewView } from '@parity/contracts';
+import { maxDaysAhead, noteLength } from '@parity/contracts/limits';
 import { labelOf } from '@parity/coverage';
 import type { ItemId } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
@@ -13,6 +12,7 @@ import type { Decision } from '../api';
 import { PageLoading } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { useOneAtATime } from '../useOneAtATime';
+import { Button, TextArea, TextField } from './controls';
 import { FindingCard } from './FindingCard';
 import { LoadProblem } from './LoadProblem';
 import { Lockable, LockedNote } from './Locked';
@@ -402,7 +402,7 @@ function Ready({ view, quoted, isBusy, runOne }: ReadyProps) {
         <>
           <div className="send-field">
             <label htmlFor="starts-on">New policy starts</label>
-            <Input
+            <TextField
               id="starts-on"
               type="date"
               required
@@ -424,7 +424,7 @@ function Ready({ view, quoted, isBusy, runOne }: ReadyProps) {
           {returned && (
             <div className="send-field">
               <label htmlFor="message">Answer to the client (optional)</label>
-              <Input.TextArea
+              <TextArea
                 id="message"
                 rows={3}
                 maxLength={noteLength}
@@ -440,7 +440,7 @@ function Ready({ view, quoted, isBusy, runOne }: ReadyProps) {
               </p>
             </div>
           )}
-          <Button type="primary" loading={send.isPending} disabled={isBusy} onClick={sendNow}>
+          <Button variant="primary" loading={send.isPending} disabled={isBusy} onClick={sendNow}>
             Send to the client
           </Button>
           <p className="section-note">

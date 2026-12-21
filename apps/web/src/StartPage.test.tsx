@@ -1,5 +1,4 @@
 import type { QuotesView } from '@parity/contracts';
-import { ParityTheme } from '@parity/ui';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -24,9 +23,7 @@ function renderAt(path: string, queryClient = new QueryClient()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <QueryClientProvider client={queryClient}>
-      <ParityTheme>
-        <RouterProvider router={router} />
-      </ParityTheme>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
   return router;

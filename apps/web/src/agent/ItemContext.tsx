@@ -1,7 +1,7 @@
 import type { Mention, Source } from '@parity/contracts';
 import { explanations } from '@parity/coverage';
-import { Button } from 'antd';
 
+import { Button } from './controls';
 import type { ItemProps } from './Item';
 import { surroundingsOf } from './surroundings';
 import { quoteOf } from './written-same';
@@ -14,7 +14,7 @@ export function ItemContext({ itemId, item, pages, onShowInText }: ItemProps) {
       {source && <Excerpt pages={pages} source={source} />}
       {source && (
         <Button
-          type="link"
+          variant="link"
           size="small"
           className="show-in-text"
           disabled={false} // also while everything else is locked
@@ -92,7 +92,7 @@ function OtherLines({ mentions, pages, onShowInText }: OtherLinesProps) {
           <li key={`${mention.page}-${mention.start}`}>
             <q>{quoteOf({ source: mention }, pages)}</q>
             <Button
-              type="link"
+              variant="link"
               size="small"
               disabled={false}
               onClick={() => {

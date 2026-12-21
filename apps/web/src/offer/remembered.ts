@@ -1,6 +1,6 @@
 import type { ItemId } from '@parity/coverage';
 
-import { forget, recall, remember } from '../tab-storage';
+import { forget, recallValid, remember } from '../tab-storage';
 
 /* What this tab keeps while the page is loaded again. */
 
@@ -24,7 +24,7 @@ const nothing: Entered = { choices: {}, name: '', note: '', wantsToSendBack: fal
 
 /** Only for exactly this offer. In another one the same item may mean something else. */
 export function enteredFor(fingerprint: string): Entered {
-  const stored = parse(recall(ENTERED), isEntered);
+  const stored = recallValid(ENTERED, isEntered);
   return stored?.fingerprint === fingerprint ? stored : nothing;
 }
 
@@ -49,14 +49,8 @@ export const forgetSigned = () => {
  * ended.
  */
 export function wasSigned(token: string): boolean {
-  const stored = parse(recall(SIGNED), isSigned);
+  const stored = recallValid(SIGNED, isSigned);
   return stored?.token === token && Date.now() < Date.parse(stored.expiresAt);
-}
-
-// Another version of the page may have stored something else under the same key.
-function parse<T>(text: string | null, isValid: (value: unknown) => value is T): T | null {
-  const value: unknown = text ? JSON.parse(text) : null;
-  return isValid(value) ? value : null;
 }
 
 const isChoice = (value: unknown): value is Choice => value === 'accept' || value === 'keep';

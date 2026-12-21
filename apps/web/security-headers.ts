@@ -2,8 +2,6 @@
 export const securityHeaders = {
   'Content-Security-Policy': [
     "default-src 'self'",
-    // Ant Design adds its styles to the page while it runs.
-    "style-src 'self' 'unsafe-inline'",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

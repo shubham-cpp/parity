@@ -81,14 +81,9 @@ test('what is chosen can be seen when the system sets the colours', async ({ pag
   await page.goto('/');
   await button(page, /^Skip ahead/).click();
   await page.getByRole('link', { name: 'See the answers' }).click();
-  const border = (name: string) =>
-    page
-      .getByRole('radiogroup')
-      .first()
-      .locator('label', { hasText: name })
-      .locator('.ant-radio')
-      .evaluate((dot) => getComputedStyle(dot).borderTopWidth);
-  await expect.poll(() => border('Yes')).toBe('5px');
-  expect(await border('No')).toBe('1px');
+  // The browser draws a chosen radio in the system colours, once it is not hidden behind its box.
+  const yes = page.getByRole('radiogroup').first().getByRole('radio', { name: 'Yes' });
+  await expect(yes).toBeChecked();
+  await expect.poll(() => yes.evaluate((input) => getComputedStyle(input).opacity)).toBe('1');
   expect(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)).toBe(true);
 });

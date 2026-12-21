@@ -18,7 +18,7 @@ const scripts = ['scripts/**', 'packages/evals/src/**', 'packages/samples/src/**
 export default defineConfig({
   extends: [cloudflare],
   jsPlugins: ['ai-deslop'],
-  // Not `react-perf`: React Compiler memoizes, so hand-made memoization is not needed.
+  // Not `react-perf`: the lists are short, so hand-made memoization is not needed.
   plugins: [
     'eslint',
     'typescript',
@@ -85,7 +85,7 @@ export default defineConfig({
     'typescript/array-type': ['error', { default: 'array' }],
     // Money is kept in cents and written as dollars and cents: `1_000_000_00` is $1,000,000.00.
     'unicorn/numeric-separators-style': 'off',
-    'import/no-unassigned-import': ['error', { allow: ['**/*.css', '**/zod-config.js'] }],
+    'import/no-unassigned-import': ['error', { allow: ['**/*.css'] }],
     // Allows `const { left, ...rest } = value` to leave a property out.
     'no-unused-vars': [
       'error',
@@ -240,10 +240,11 @@ export default defineConfig({
       rules: { 'no-console': 'off' },
     },
     {
-      // These lists listen to the keys and presses of the buttons inside them.
+      // These lists and the form listen to the keys and presses of the controls inside them.
       files: [
         'apps/web/src/agent/CarrierCards.tsx',
         'apps/web/src/agent/Item.tsx',
+        'apps/web/src/agent/ItemForm.tsx',
         'apps/web/src/agent/Values.tsx',
       ],
       rules: {

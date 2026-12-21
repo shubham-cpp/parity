@@ -1,5 +1,4 @@
 import type { OfferItem, OfferView, ReviewView } from '@parity/contracts';
-import { ParityTheme } from '@parity/ui';
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -50,9 +49,7 @@ async function open(path = '/policies/p1/offer') {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ParityTheme>
-        <RouterProvider router={router} />
-      </ParityTheme>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
   await screen.findByRole('heading', { level: 1 });

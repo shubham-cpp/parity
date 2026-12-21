@@ -2,10 +2,10 @@ import type { ReadPolicy, Source } from '@parity/contracts';
 import { itemIds } from '@parity/coverage';
 import type { ItemId, Value } from '@parity/coverage';
 import { StatusLabel } from '@parity/ui';
-import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
+import { Button } from './controls';
 import { Item } from './Item';
 import type { Shown } from './PolicyText';
 import { groupText, hasCoverage } from './wording';

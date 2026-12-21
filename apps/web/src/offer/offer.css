@@ -1,5 +1,17 @@
 /* The client's page. It is read on a phone first, so one column is the normal case. */
 
+/* In offer.html, while the page loads. If the script does not load, nothing else can say so. */
+.late {
+  visibility: hidden;
+  animation: late 0s 10s forwards;
+}
+
+@keyframes late {
+  to {
+    visibility: visible;
+  }
+}
+
 .layout:has(.offer-summary, .offer-done, .offer-problem) {
   /* Large text or a long address breaks inside a word before the page scrolls sideways. */
   overflow-wrap: anywhere;
@@ -260,6 +272,11 @@ h2 + .offer-fold {
 .offer-done > .button,
 .offer-problem > .button {
   margin-top: 1.25rem;
+}
+
+/* The footer stays below the screen, where the page that loaded put it, so that it does not jump up. */
+main:has(.offer-problem) {
+  min-height: 100dvh;
 }
 
 @media (forced-colors: active) {

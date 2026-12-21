@@ -9,27 +9,23 @@
     <meta name="robots" content="noindex" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Your new insurance policy | Parity</title>
-    <style>
-      /* If the script does not load, nothing else can say so. No script is allowed in this file. */
-      .late {
-        visibility: hidden;
-        animation: late 0s 10s forwards;
-      }
-      @keyframes late {
-        to {
-          visibility: visible;
-        }
-      }
-    </style>
   </head>
   <body>
+    <!-- The same as the page while it loads, so that nothing moves when the script takes over. -->
     <div id="root">
-      <div style="padding: 2rem; font-family: sans-serif">
-        <p>Loading your offer…</p>
-        <p class="late">
-          This takes longer than usual. If nothing appears, your offer did not load. Check your
-          connection, then load this page again.
-        </p>
+      <div class="layout">
+        <header class="header">
+          <div class="frame">
+            <span class="wordmark"><span class="mark" aria-hidden="true"></span>Parity</span>
+          </div>
+        </header>
+        <main class="frame">
+          <p class="page-loading">Loading your offer…</p>
+          <p class="late">
+            This takes longer than usual. If nothing appears, your offer did not load. Check your
+            connection, then load this page again.
+          </p>
+        </main>
       </div>
     </div>
     <noscript>This page needs JavaScript to show your offer.</noscript>

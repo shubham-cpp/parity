@@ -28,3 +28,10 @@ export function forget(key: string) {
     // Then there is nothing to forget.
   }
 }
+
+/** What `remember` stored as JSON. Another version of the page may have stored something else. */
+export function recallValid<T>(key: string, isValid: (value: unknown) => value is T): T | null {
+  const text = recall(key);
+  const value: unknown = text ? JSON.parse(text) : null;
+  return isValid(value) ? value : null;
+}

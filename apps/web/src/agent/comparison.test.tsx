@@ -10,7 +10,6 @@ import {
 import type { Carrier } from '@parity/carriers';
 import type { QuotesView, ReviewItem, ReviewView, SubmissionView } from '@parity/contracts';
 import type { Finding, ItemId, Value } from '@parity/coverage';
-import { ParityTheme } from '@parity/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Matcher } from '@testing-library/react';
@@ -43,9 +42,7 @@ function open(path: string, client = new QueryClient()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <QueryClientProvider client={client}>
-      <ParityTheme>
-        <RouterProvider router={router} />
-      </ParityTheme>
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
   return router;
@@ -788,7 +785,6 @@ describe('the form', () => {
       const item = card(name).closest('li') as HTMLElement;
       fireEvent.pointerEnter(item, { pointerType });
       fireEvent.pointerEnter(card(name), { pointerType });
-      fireEvent.mouseEnter(card(name));
       await pause(200);
     };
     const shown = () => document.querySelector('.carrier-list')?.textContent ?? '';

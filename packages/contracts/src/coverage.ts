@@ -2,15 +2,8 @@ import { catalogue, itemIds, materialities, results } from '@parity/coverage';
 import type { CoverageItem, Finding, ItemId, Policy, Value } from '@parity/coverage';
 import { z } from 'zod';
 
-import { maxCents } from './answers.js';
+import { maxStated } from './limits.js';
 import { nonEmpty } from './non-empty.js';
-
-/** The most that a policy can state. Far above any real one, so more is a mistake. */
-export const maxStated = {
-  money: maxCents,
-  months: 120,
-  hours: 8_760, // a year
-} as const;
 
 function statedSchema(item: CoverageItem): z.ZodType {
   switch (item.type) {

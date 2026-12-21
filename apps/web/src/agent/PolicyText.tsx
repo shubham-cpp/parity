@@ -1,8 +1,9 @@
 import type { Source } from '@parity/contracts';
 import { labelOf } from '@parity/coverage';
 import type { ItemId } from '@parity/coverage';
-import { Button } from 'antd';
 import { useEffect, useRef } from 'react';
+
+import { Button } from './controls';
 
 /** The part of the text to mark. */
 export interface Shown {

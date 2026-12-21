@@ -2,16 +2,11 @@ import { hasText } from '@parity/coverage';
 import { z } from 'zod';
 
 import { anyValueSchema, findingSchema, itemIdSchema } from './coverage.js';
+import { reasonLength } from './limits.js';
 import { carrierNameSchema, policyRefSchema } from './submission.js';
 
 export const textSchema = (max: number) =>
   z.string().trim().max(max).refine(hasText, 'Enter at least one letter or number');
-
-/** What the agent and the client can write to each other. */
-export const noteLength = 500;
-
-/** Long enough for a short sentence. Nobody can check that it is a good one. */
-export const reasonLength = { min: 10, max: 500 } as const;
 
 /**
  * `PUT …/acceptances/:itemId`: why the client may accept this. What it is about is not sent,

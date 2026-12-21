@@ -234,7 +234,10 @@ test('the words of the policy open with a finger and with the keyboard', async (
   await expect(excerpt).toContainText('Damage to rented premises $100,000');
   await checkPage(page);
   // Text at twice the size, as a person who sees badly sets it.
-  await page.addStyleTag({ content: 'html { font-size: 200% !important }' });
+  // Through the CSSOM, because the page allows no inline style.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('font-size', '200%', 'important');
+  });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -264,7 +267,7 @@ test('a row keeps its height when it is confirmed, and a change can be cancelled
 
   const change = first.getByRole('button', { name: /^Change/ });
   await change.click();
-  const main = page.locator('.item .ant-btn-primary');
+  const main = page.locator('.item .button-main');
   await expect(main).toHaveCount(1); // only the marked value has one
   if (isMobile) {
     await words(page, 'each_occurrence').click();

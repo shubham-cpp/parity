@@ -18,14 +18,15 @@ export const messageOf = (error: unknown) =>
 export const isUnanswered = (error: unknown) => error instanceof RequestError && error.status === 0;
 
 /**
- * Returns the JSON of a reply, or throws a `RequestError`. The client's page uses this without the
- * schemas of the API, which would be a third of its size.
+ * Returns the JSON of a reply as `T`, or throws a `RequestError`. The reply is trusted, not parsed:
+ * the server validates what it stores, and the API tests parse every reply that a page reads with
+ * the schemas of `@parity/contracts`. Parsing here too would ship zod with every page.
  */
-export async function send(
+export async function send<T>(
   path: string,
   init: RequestInit = {},
   timeoutMs = 20_000,
-): Promise<unknown> {
+): Promise<T> {
   const timeout = AbortSignal.timeout(timeoutMs);
   let response: Response;
   let body: unknown;
@@ -41,7 +42,10 @@ export async function send(
   } catch {
     throw new RequestError(0, 'Parity could not be reached. Check your connection and try again.');
   }
-  if (response.ok) return body;
+  if (response.ok) {
+    // SAFETY: a reply of our own API, whose shape its tests check. TypeScript cannot know it.
+    return body as T;
+  }
   // Something in between, such as a proxy, may have answered instead of the API.
   const reason: object = hasError(body) ? body.error : {};
   const message = 'message' in reason && typeof reason.message === 'string' ? reason.message : null;

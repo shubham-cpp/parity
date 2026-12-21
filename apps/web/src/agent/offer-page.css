@@ -73,9 +73,9 @@
   max-width: 12rem;
 }
 
-/* The card is its edge. */
-:root .share-code .ant-qrcode {
-  padding: 0;
+.share-code svg {
+  display: block;
+  color: var(--ink);
 }
 
 .share-code figcaption {

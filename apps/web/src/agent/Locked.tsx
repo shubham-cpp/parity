@@ -1,11 +1,10 @@
 import type { OfferState, Sent } from '@parity/contracts';
-import { colors } from '@parity/ui/tokens';
-import { ConfigProvider } from 'antd';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { FreshDemo } from '../FreshDemo';
 import { Note } from '../Note';
+import { Locked } from './controls';
 
 const reasons: Record<OfferState, string> = {
   sent: 'An offer is out with the client, so nothing here can be changed. Take it back first.',
@@ -28,14 +27,7 @@ export function LockedNote({ policyId, sent }: { policyId: string; sent: Sent })
   );
 }
 
-/** It stays readable, because the agent may have to look something up. */
-const lockedTheme = { token: { colorTextDisabled: colors.body } };
-
 /** What is inside can be used only while no offer is out. */
 export function Lockable({ sent, children }: { sent: Sent; children: ReactNode }) {
-  return (
-    <ConfigProvider componentDisabled={sent !== null} theme={lockedTheme}>
-      {children}
-    </ConfigProvider>
-  );
+  return <Locked value={sent !== null}>{children}</Locked>;
 }

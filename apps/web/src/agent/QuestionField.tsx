@@ -1,16 +1,22 @@
 import type { FormQuestion } from '@parity/contracts';
 import { labelOf } from '@parity/coverage';
-import { Button, Radio } from 'antd';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { AmountInput } from './AmountInput';
 import { parseDollars, parseWhole } from './amounts';
+import { Button, RadioGroup } from './controls';
+import type { Option } from './controls';
 import { describe } from './wording';
 
 export type Answer = boolean | number | string;
 /** What is in the field: the text as it was typed, or the chosen answer. */
 export type Entry = boolean | string | undefined;
+
+const yesNo: readonly Option<boolean>[] = [
+  { value: true, label: 'Yes' },
+  { value: false, label: 'No' },
+];
 
 type Kind = Pick<FormQuestion, 'type'>;
 
@@ -120,7 +126,6 @@ export function QuestionField(props: Props) {
             inputMode={type === 'money' ? 'decimal' : 'numeric'}
             prefix={type === 'money' ? '$' : undefined}
             value={String(entry ?? '')}
-            status={error ? 'error' : ''}
             aria-invalid={error ? true : undefined}
             aria-describedby={described}
             onChange={(typed) => {
@@ -135,24 +140,14 @@ export function QuestionField(props: Props) {
             }}
           />
         ) : (
-          <Radio.Group
+          <RadioGroup<string | boolean>
+            name={id}
             aria-labelledby={`${id}-label`}
             aria-describedby={described}
             className={type === 'choice' ? 'choices' : 'yes-no'}
-            value={entry ?? null}
-            options={
-              type === 'choice'
-                ? question.options
-                : [
-                    { value: true, label: 'Yes' },
-                    { value: false, label: 'No' },
-                  ]
-            }
-            onChange={({ target }) => {
-              // The options are the choices' texts, or yes and no.
-              const chosen: unknown = target.value;
-              if (typeof chosen === 'string' || typeof chosen === 'boolean') onChange(chosen);
-            }}
+            value={entry}
+            options={type === 'choice' ? question.options : yesNo}
+            onChange={onChange}
           />
         )}
         {error && (

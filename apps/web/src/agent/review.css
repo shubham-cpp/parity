@@ -138,7 +138,7 @@
   gap: 0.75rem;
 }
 
-.resolve h4 + .ant-btn {
+.resolve h4 + .button {
   margin-top: 0.5rem;
 }
 

@@ -1,7 +1,6 @@
 import type { CarrierName, FormQuestion } from '@parity/contracts';
-import { Popover } from 'antd';
-import { useRef, useState } from 'react';
-import type { ComponentProps, Dispatch, SetStateAction } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 
 export interface Asked {
   question: FormQuestion;
@@ -79,8 +78,30 @@ function CarrierCard(props: CardProps) {
   const content = useRef<HTMLDivElement>(null);
   /** A finger also enters and leaves, but it cannot only look. */
   const isTouch = useRef(false);
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
   const open = asked.filter(({ answer }) => answer === undefined);
   const done = asked.filter(({ answer }) => answer !== undefined);
+
+  /** A short wait, so that a pointer that only passes over a card does not open it. */
+  function point(isIn: boolean) {
+    clearTimeout(wait.current);
+    wait.current = setTimeout(
+      () => {
+        onPoint(isIn);
+      },
+      isIn ? 150 : 300,
+    );
+  }
+  useEffect(
+    () => () => {
+      clearTimeout(wait.current);
+    },
+    [],
+  );
+  // In the middle of a phone's screen, it fits neither above the button nor below it.
+  useEffect(() => {
+    if (isShown && isStaying) content.current?.scrollIntoView({ block: 'nearest' });
+  }, [isShown, isStaying]);
 
   const list = (
     // It can take the focus, so that a press on its text does not count as leaving it.
@@ -129,6 +150,10 @@ function CarrierCard(props: CardProps) {
     <li
       onPointerEnter={({ pointerType }) => {
         isTouch.current = pointerType === 'touch';
+        if (!isTouch.current) point(true);
+      }}
+      onPointerLeave={() => {
+        if (!isTouch.current) point(false);
       }}
       onBlur={({ currentTarget, relatedTarget }) => {
         if (isShown && !currentTarget.contains(relatedTarget)) onShow(false);
@@ -139,56 +164,32 @@ function CarrierCard(props: CardProps) {
         button.current?.focus();
       }}
     >
-      <Popover
-        open={isShown}
-        content={list}
-        trigger="hover"
-        placement="bottomLeft"
-        mouseEnterDelay={0.15}
-        mouseLeaveDelay={0.3}
-        destroyOnHidden
-        classNames={{ root: 'carrier-popover' }}
-        // Right after the button, so that the next Tab goes into it.
-        getPopupContainer={(trigger) => trigger.parentElement ?? document.body}
-        onOpenChange={(isHovered) => {
-          if (!isTouch.current) onPoint(isHovered);
+      <button
+        ref={button}
+        type="button"
+        className="carrier"
+        aria-expanded={isStaying}
+        onFocus={({ currentTarget }) => {
+          if (!isShown && currentTarget.matches(':focus-visible')) onShow(true);
         }}
-        // In the middle of a phone's screen, it fits neither above the button nor below it.
-        afterOpenChange={(isOpen) => {
-          if (isOpen && isStaying) content.current?.scrollIntoView({ block: 'nearest' });
+        onClick={({ currentTarget }) => {
+          currentTarget.focus(); // Safari does not, and the list closes when the focus leaves it
+          onShow(!isStaying, !isStaying);
         }}
       >
-        <CardButton
-          ref={button}
-          type="button"
-          className="carrier"
-          aria-expanded={isStaying}
-          onFocus={({ currentTarget }) => {
-            if (!isShown && currentTarget.matches(':focus-visible')) onShow(true);
-          }}
-          onClick={({ currentTarget }) => {
-            currentTarget.focus(); // Safari does not, and the list closes when the focus leaves it
-            onShow(!isStaying, !isStaying);
-          }}
-        >
-          <span className="carrier-name">{carrier.name}</span>{' '}
-          <span className="carrier-state">
-            {open.length === 0 ? (
-              '✓ All answered'
-            ) : (
-              <>
-                <span className="visually-hidden">Needs</span> {open.length} more
-              </>
-            )}
-          </span>
-          <progress max={asked.length} value={done.length} aria-hidden />
-        </CardButton>
-      </Popover>
+        <span className="carrier-name">{carrier.name}</span>{' '}
+        <span className="carrier-state">
+          {open.length === 0 ? (
+            '✓ All answered'
+          ) : (
+            <>
+              <span className="visually-hidden">Needs</span> {open.length} more
+            </>
+          )}
+        </span>
+        <progress max={asked.length} value={done.length} aria-hidden />
+      </button>
+      {isShown && <div className="carrier-popover">{list}</div>}
     </li>
   );
 }
-
-/** Without the description that Ant Design adds, which would read the whole list with the name. */
-const CardButton = ({ 'aria-describedby': _, ...props }: ComponentProps<'button'>) => (
-  <button type="button" {...props} />
-);

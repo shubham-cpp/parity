@@ -1,7 +1,6 @@
 import type { Offer, OfferState, OfferView } from '@parity/contracts';
 import { Icon } from '@parity/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -12,6 +11,7 @@ import { OfferRecord } from '../OfferRecord';
 import { PageLoading, PageMessage } from '../PageStates';
 import { PageTitle } from '../PageTitle';
 import { useOneAtATime } from '../useOneAtATime';
+import { Button } from './controls';
 import { useFocusReturn } from './focus-return';
 import { LoadProblem } from './LoadProblem';
 import { linkOf } from './offer-link';
@@ -387,7 +387,12 @@ function BindPanel({ offer: { snapshot, blocks }, isBinding, isBusy, onBind }: B
         Binding checks once more that the quote is exactly what the client signed. It cannot be
         undone.
       </p>
-      <Button type="primary" loading={isBinding} disabled={isBusy && !isBinding} onClick={onBind}>
+      <Button
+        variant="primary"
+        loading={isBinding}
+        disabled={isBusy && !isBinding}
+        onClick={onBind}
+      >
         Pay and bind (demo)
       </Button>
     </section>

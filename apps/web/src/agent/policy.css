@@ -322,7 +322,7 @@
   min-width: 0;
 }
 
-:root .item-answer .ant-form-item {
+.item-answer .form-field {
   margin-bottom: 0.75rem;
 }
 
@@ -330,7 +330,7 @@
   padding-inline: 0.75rem;
 }
 
-:root :is(.item-answer, .back-to-item) .ant-btn {
+:root :is(.item-answer, .back-to-item) .button {
   max-width: 100%;
   height: auto;
   min-height: 2.75rem;
@@ -353,7 +353,7 @@
   min-width: 4.25rem;
 }
 
-.item-confirm > span:not(.ant-btn-icon) {
+.item-confirm > span:not(.spinner) {
   display: inline-flex;
   align-items: center;
   gap: 0.75rem;
@@ -372,13 +372,13 @@
     box-shadow var(--fast);
 }
 
-.items .item-confirm:is(.ant-btn-primary, :hover) .parity-icon {
+.items .item-confirm:is(.button-main, :hover) .parity-icon {
   background: var(--teal-tint);
   box-shadow: inset 0 0 0 1.5px var(--teal);
   color: var(--teal);
 }
 
-.items .item-confirm.ant-btn-loading .parity-icon {
+.items .item-confirm[aria-busy='true'] .parity-icon {
   opacity: 0.5;
 }
 

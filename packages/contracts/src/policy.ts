@@ -7,8 +7,6 @@ import { nonEmpty } from './non-empty.js';
 
 const { shape } = policySchema;
 
-export const pdfLimits = { bytes: 2 * 1024 * 1024, pages: 15 } as const;
-
 /** Why a value that was read was refused. The value is then `unknown`. */
 export const failures = [
   'not_found', // the reading found nothing about this item
